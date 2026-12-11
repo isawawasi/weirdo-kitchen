@@ -1,0 +1,220 @@
+// =====================================================================
+// Weirdo Kitchen - presentation settings that are NOT in the spreadsheets.
+//
+// Ingredients, tastes and dishes come from Weirdo_Kitchen_Final_Menu.xlsx and every
+// balance number (prices, budgets, market, rewards, thresholds, seasoning) comes from
+// Weirdo_Kitchen_Economy.xlsx. Both are converted by tools/build_data.py into
+// data/menu.js and data/economy.js. Edit the spreadsheets, then run:
+//     python3 tools/build_data.py
+// (These are .js files instead of .json so the game runs by double-clicking index.html;
+//  browsers block loading .json files from disk.)
+// =====================================================================
+window.GAME_DATA = {
+  // Star tiers, lowest first. Two items of the same type and stars merge into the next tier.
+  // A dish has the LOWER star tier of its two ingredients.
+  qualities: [
+    { id: "1", name: "1★" },
+    { id: "2", name: "2★" },
+    { id: "3", name: "3★" }
+  ],
+
+  // Colors of the five taste tags (keys = the Taste names in the menu sheet).
+  tasteColors: {
+    Sweet:   "#F07AA6",
+    Seafood: "#3B8ED8",
+    Fresh:   "#43A85A",
+    Strong:  "#8A5A3B",
+    Spicy:   "#F0701E"
+  },
+
+  // Interface art in art/ (copied from the paper-prototype art).
+  ui: {
+    coin: "ui_coin.png",
+    wok: "ui_wok.png",
+    awning: "ui_awning.png",
+    lock: "ui_lock.png",
+    cardBack: "ui_cardback.png",
+    // The title screen's background: the round-table room. The classmates and the title are drawn over it
+    // (coverLayout below), so the team can move people without redrawing the picture (UI brief 12/10).
+    cover: "restaurant_round_table_background_v2.png",
+    // A drawn title logo for the cover, e.g. "title_logo.png" in art/. Empty: "Weirdo Kitchen" in the display font.
+    titleLogo: "",
+    // Jay rides in on his scooter with every order (2026-12-04). Not a customer, so not "customer_".
+    delivery: "delivery_jay.png",
+    // Order slips (UI brief v5, Feier's chosen style): each order is a slip clipped with a clothespin to one red
+    // string over the counter. The art has no text: names and labels are written on it by the game.
+    orderSlip: "ui_order_slip.png",
+    // UI brief v7 (14.16): the serve picker's paper and the payment card after serving, a blank menu sheet drawn as a
+    // 9-slice (missing: the wooden frame's own board colour instead)
+    menuPaper: "ui_menu_paper.png",
+    // UI brief v7 (14.17): the customer-type stamp on the slip, darker than the types' own colours so the words read
+    // on the cream paper (at least 4.5:1 with the stamp's 12% fill). Regular is a little darker than the brief's
+    // #2E7D4F, which gives only 3.7:1 there.
+    typeStampColors: { student: "#2F5FA8", regular: "#276A43", critic: "#7A3FA0" },
+    clothespin: "ui_clothespin.png",
+    orderString: "ui_order_string.png", // only its two knots are used; the string itself is drawn by the game
+    stamps: "ui_stamps.png",
+    penMarks: "ui_pen_marks.png",
+    // Pieces of the sheets above: [x, y, width, height] in pixels of the sheet (sheetSizes = the sheet's size).
+    // If a sheet is redrawn with its pieces elsewhere, change these numbers.
+    sheetSizes: { stamps: [2172, 724], penMarks: [1774, 887], orderString: [2172, 724], marketShelf: [1774, 887] },
+    sprites: {
+      stampRound:  { sheet: "stamps", rect: [60, 90, 540, 545] },
+      stampRect:   { sheet: "stamps", rect: [712, 160, 726, 420] },
+      stampSquare: { sheet: "stamps", rect: [1550, 95, 555, 535] },
+      penX:        { sheet: "penMarks", rect: [180, 165, 585, 585] },
+      penStar:     { sheet: "penMarks", rect: [980, 150, 610, 580] },
+      knotLeft:    { sheet: "orderString", rect: [62, 196, 215, 360] },
+      knotRight:   { sheet: "orderString", rect: [1895, 196, 215, 360] },
+      shelfPost:   { sheet: "marketShelf", rect: [138, 122, 126, 656] },
+      shelfBoard:  { sheet: "marketShelf", rect: [190, 205, 1395, 162] }
+    },
+    // UI brief v6: every panel is a physical object in the restaurant: a wooden frame (9-slice), the market's
+    // shelf, a cubby per food in the pantry, the brick stove under the wok, the serving tray, the chalkboard.
+    panelFrame: "panel_wood_frame.png",
+    marketShelf: "ui_market_shelf.png",
+    // (UI brief v6 14.9: the pantry no longer draws a cubby frame per food, so ui_pantry_cubby is not used)
+    stove: "ui_stove.png",
+    dishTray: "ui_dish_tray.png",
+    chalkboard: "ui_chalkboard.png",
+    // UI brief v7 (15.2): each classmate's three faces, the same size and crop as their customer picture, so they
+    // swap without jumping: {name}_wait while waiting, {name}_happy after a dish that meets every demand,
+    // {name}_disgust after one that doesn't (or when a dish is ruined in front of them). {name} = the classmate's
+    // short name (classmateArtNames below). A missing face falls back to art/customer_<name>.png.
+    faceArt: "{name}_{mood}.png",
+    // (15.1) the cover's reaction poses, one per classmate; a missing one falls back to the customer picture
+    coverArt: "cover_{name}.png",
+    // UI brief v6 (14.4): the paper price tag that hangs from the market shelf under each food (its string and
+    // hole at the top; drawn as a 9-slice, so the tag can grow taller for a two-line name)
+    priceTag: "ui_price_tag.png",
+    // The stir-fry wok (UI brief v5): the side view replaces the top-down wok; flames, steam and smoke for Cook.
+    wokSide: "ui_wok_side.png",
+    flame: "ui_flame.png",
+    steam: "ui_steam.png",
+    smoke: "ui_smoke.png",
+    // The counter scene: the diner background without characters (lanterns, windows,
+    // steamers, counter, floor). sceneBgSize = how big it is drawn (CSS background-size: "cover", or
+    // "118% auto" = 118% of the scene's width); sceneBgY = which part shows vertically (0% top .. 100% bottom).
+    // UI brief v6: Feier's plain-wall counter (no glowing "?" plate or sign behind the customers), drawn the
+    // width of the scene from its top, so the counter is the bottom quarter.
+    // UI brief v7 (14.15) and the user's bigger slip writing (12/11 night): drawn 13% bigger than the scene's width
+    // ("113% auto", from its top), so the counter line is 62px lower than with "cover" (counterTopY 74.7 -> 84.4) and
+    // the order slips still end above the tallest classmate's head. Change counterTopY with it: the counter line is at
+    // 63.58% of the picture's height; counterTopY = 63.58 x (scene width x zoom x 941 / 1672) / scene height (640).
+    sceneBg: "restaurant_counter_plain_wall.png",
+    sceneBgSize: "113% auto",
+    sceneBgY: "0%",
+    // Customers stand behind the counter (UI brief 12/10): the front of the counter in sceneBg is drawn
+    // again over them, so the countertop cuts each one at the waist, and the ready dishes stand on it.
+    // counterTopY = the countertop's line, counterLeftX / counterRightX = the counter's two ends, all in %
+    // of the scene (0 = top / left). Tune them together with sceneBgSize / sceneBgY.
+    // false = everyone stands on the floor, in front of the counter, as before.
+    // UI brief v2: the counter takes at most the bottom third of the scene, so the customers and their order cards
+    // are the main thing; customerScale = how much bigger the classmates are drawn behind the counter.
+    customersBehindCounter: true,
+    counterTopY: 84.4,
+    counterLeftX: 0,
+    counterRightX: 100,
+    customerScale: 1.2,
+    // If sceneBg is missing, the back wall is the top part of the cover instead, down to this fraction of
+    // its height, with a drawn counter and floor.
+    coverWallFraction: 0.45
+  },
+
+  // The title screen, in layers (UI brief 12/10): ui.cover, then the ten classmates placed by this table,
+  // then the title and the Start button. One line per classmate; change the numbers to move people:
+  //   name  = the picture art/customer_<name>.png
+  //   x     = the middle of the classmate, in % of the screen's width from the left
+  //   y     = where the feet are, in % of the screen's height from the top
+  //   scale = 1 for the front row, smaller further back (with the old customer pictures each classmate's own
+  //           height, classmateSizes, is applied on top; the cover poses (ui.coverArt) are all drawn alike)
+  //   flip  = true to face the other way
+  //   z     = depth: 1 back, 2 middle, 3 front (front covers back)
+  coverPersonHeight: 46, // % of the screen's height for a front-row classmate (scale 1)
+  // UI brief v7 (15.1): the pictures are the reaction poses (ui.coverArt, cover_<short name>.png); everyone looks
+  // at the mystery dish, so the left side faces right and the right side faces left (flip). Back row behind the
+  // table's ends (~0.7), middle row beside it (~0.85), front row in the bottom corners (1; cut at the bottom only).
+  // The top ~20% (the title) and the bottom middle (Start) stay clear of faces.
+  // (flip: the poses of Yuchen, Sicheng, Fonda, Xiaolong, Feier face right; Boke, Ty, Max face left; Junyu and
+  // Jessie face right, so on the right side they are flipped)
+  coverLayout: [
+    { name: "yuchen_wang", x: 21,   y: 57, scale: 0.7,  flip: false, z: 1 },
+    { name: "sicheng",     x: 29,   y: 55, scale: 0.7,  flip: false, z: 1 },
+    { name: "boke",        x: 71,   y: 55, scale: 0.7,  flip: false, z: 1 },
+    { name: "ty",          x: 79,   y: 57, scale: 0.7,  flip: false, z: 1 },
+    { name: "fonda",       x: 11,   y: 76, scale: 0.85, flip: false, z: 2 },
+    { name: "xiaolong",    x: 32,   y: 81, scale: 0.85, flip: false, z: 2 },
+    { name: "max",         x: 68,   y: 81, scale: 0.85, flip: false, z: 2 },
+    { name: "junyu",       x: 89,   y: 76, scale: 0.85, flip: true,  z: 2 },
+    { name: "feier",       x: 8,    y: 104, scale: 1,   flip: false, z: 3 },
+    { name: "jessie",      x: 92,   y: 102, scale: 1,   flip: true,  z: 3 }
+  ],
+  // (15.1) the mystery dish on the cover: steam rises from (x, y) (% of the screen; the plate), and sparkles
+  // twinkle at the points in sparkles. null = a still cover.
+  coverDish: { x: 50.5, y: 40.5, sparkles: [[45, 16.5], [41.5, 24.5], [58.5, 23.5], [44.5, 33], [56, 34.5], [53.5, 11]] },
+  // the short names the newer art files use (yuchen_wang -> yuchen_wait.png, cover_yuchen.png)
+  classmateArtNames: { yuchen_wang: "yuchen" },
+  // Optional: Jay on his scooter rides past a back window of the cover now and then. window = the part of
+  // ui.cover he is seen through [left, top, right, bottom] in % of the screen; every = seconds between rides.
+  // null = no Jay on the cover.
+  coverJay: { window: [85.2, 33.6, 92.2, 42.6], every: 12 },
+
+  counterSlotsFallback: 3, // only used if COUNTER_CAPACITY is missing from the Economy sheet
+
+  // Customer types. Budgets come from the Economy sheet (<KEY>_BUDGET); "key" is the prefix used
+  // there. Each arriving customer looks like a random classmate (art/customer_<name>.png); "art" is
+  // used only if there are none.
+  // Rules from the 2026-12-04 playtest. Since the 12/10 evening Economy sheet these are only fallbacks:
+  // the sheet's <KEY>_..._MIN_STARS_<n>_PROBABILITY and <KEY>_DEMANDS_<n>_PROBABILITY win (js/game.js starOdds):
+  //   stars:   chance of each minimum star tier. Students 1★; regulars 1★ 40% / 2★ 60%; critics 3★.
+  //   demands: relative odds of ordering 1, 2 or 3 things. 1 = a taste; 2 = a taste + an ingredient
+  //            they'd like; 3 = both + an ingredient they won't eat. Students order at most 2.
+  customerTypes: {
+    student: { key: "STUDENT",     name: "Student",     openAtStart: true,  art: "customer_student.png", color: "#5B8DD6",
+               stars: { 1: 1 },          demands: { 1: 1, 2: 1 } },
+    regular: { key: "REGULAR",     name: "Regular",     openAtStart: true,  art: "customer_regular.png", color: "#5FA35A",
+               stars: { 1: 0.4, 2: 0.6 }, demands: { 1: 1, 2: 1, 3: 1 } },
+    critic:  { key: "FOOD_CRITIC", name: "Food Critic", openAtStart: false, art: "customer_critic.png",  color: "#8E5BB5",
+               stars: { 3: 1 },          demands: { 1: 1, 2: 1, 3: 1 } }
+  },
+
+  // Also from the 2026-12-04 playtest (an Economy sheet key of the same name in capitals wins):
+  // each customer's budget is the sheet's budget for the type, up to this much higher or lower (rounded),
+  budgetSpread: 0.2,     // CUSTOMER_BUDGET_SPREAD
+  // and food bought after the shop opens (the first bell of the day) costs this much more, rounded up.
+  daytimeMarkup: 0.5,    // DAYTIME_PURCHASE_MARKUP
+
+  // One six-sided die roll picks the arriving customer. A roll for a type that is not open
+  // yet is rolled again (Economy: "Reroll locked customer outcomes").
+  customerRollTable: [
+    { min: 1, max: 3, type: "student" },
+    { min: 4, max: 5, type: "regular" },
+    { min: 6, max: 6, type: "critic" }
+  ],
+
+  // Which customer type opens at FOOD_CRITIC_UNLOCK_STAGE (number of new ingredients unlocked).
+  stageCustomer: "critic",
+
+  // Size of each classmate's picture at the counter (1 = full size). Measured from the cover so
+  // their real heights match: Yuchen Wang is the tallest, Jessie the smallest. Ty's and Sicheng's
+  // pictures have room above the head (light bulb, empty space), so their numbers are a bit
+  // higher than their heights. Ty's new picture (2026-12-04, bulb beside the head) keeps his height:
+  // hair to feet is 82% of it, as in the old one. Key = the file name without "customer_" and ".png".
+  classmateSizes: {
+    yuchen_wang: 1, sicheng: 0.94, boke: 0.84, ty: 0.83, fonda: 0.78,
+    xiaolong: 0.77, max: 0.75, junyu: 0.75, feier: 0.71, jessie: 0.52
+  },
+  classmateSizeDefault: 0.8, // a new classmate picture that is not listed above
+  // Behind the counter, where each classmate's figure is in their picture, as parts of its height from the top:
+  // top = where the hair starts, waist = where the top (hoodie, jacket, coat) ends. The counter cuts everyone at the
+  // waist, so they all stand alike (the user, 12/10: "人物模型有点怪 站的不一致"). Ty's light bulb and Sicheng's speech
+  // bubble take room above the head, so their figures start lower. Measured from the pictures; a new classmate
+  // gets classmateFigureDefault.
+  classmateFigures: {
+    yuchen_wang: { top: 0.05, waist: 0.75 }, sicheng: { top: 0.09, waist: 0.75 }, boke: { top: 0.02, waist: 0.77 },
+    ty: { top: 0.17, waist: 0.83 }, fonda: { top: 0.04, waist: 0.80 }, xiaolong: { top: 0.01, waist: 0.77 },
+    max: { top: 0.01, waist: 0.70 }, junyu: { top: 0.01, waist: 0.77 }, feier: { top: 0.01, waist: 0.77 },
+    jessie: { top: 0.02, waist: 0.72 }
+  },
+  classmateFigureDefault: { top: 0.02, waist: 0.76 }
+};
