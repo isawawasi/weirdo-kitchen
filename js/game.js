@@ -3008,12 +3008,19 @@ function placeTip(tip, target, side) {
 // Payloads: { kind: "stack", type, q } from the pantry, { kind: "dish", id } from the tray.
 let dragging = null; // kept here because dataTransfer is unreadable during dragover
 
-// With a mouse: the browser's drag and drop. With a finger (phones and tablets have no drag and drop for this), hold a
-// food or a dish a moment and move it (touchDrag below); a quick swipe still scrolls, a tap is still a tap.
+// With a mouse: the browser's drag and drop. With a finger or a pen (phones and tablets have no drag and drop for this),
+// hold a food or a dish a moment and move it (the finger drag below); a quick swipe still scrolls, a tap is still a tap.
 const NO_HOVER = window.matchMedia && matchMedia("(hover: none)").matches; // a touch screen with no mouse
 function makeDraggable(node, payload, artNode) {
   node.draggable = !NO_HOVER; // (a phone's own drag of a draggable picture would fight the finger drag)
-  node.addEventListener("touchstart", e => touchHold(e, node, payload, artNode), { passive: true });
+  // each press says which: a mouse gets the browser's drag (draggable), a finger or a pen the finger drag, with the
+  // browser's own switched off for it (an iPad lifts a draggable thing by itself after a long press, which would take the
+  // finger away from the game; an iPad with a trackpad, or a touch laptop, has both)
+  node.addEventListener("pointerdown", e => {
+    if (e.pointerType === "mouse") { node.draggable = true; return; }
+    node.draggable = false;
+    fingerHold(e, node, payload, artNode);
+  });
   node.addEventListener("dragstart", e => {
     dragging = payload;
     if (e.dataTransfer) { // (none on the finger drag's stand-in event: it has its own picture)
@@ -3138,29 +3145,48 @@ function headSpan(img, f) {
   return span;
 }
 
-// The finger drag (the user, 12/12, the phone layout). A finger held still on a food or a dish for TOUCH_HOLD_MS lifts
-// it: a copy follows the finger, whatever would take it lights up as with a mouse (the same makeDropTarget handlers),
-// and letting go there drops it. A finger that moves first is a scroll (the tray, a long pantry) and lifts nothing.
-// The page does not scroll during a drag, and the tap the browser may send after it is swallowed.
+// The finger drag (the user, 12/12, the phone layout). A finger (or a pen) held still on a food or a dish for
+// TOUCH_HOLD_MS lifts it: a copy follows the finger, whatever would take it lights up as with a mouse (the same
+// makeDropTarget handlers), and letting go there drops it. It listens to POINTER events since 12/13 evening (the user:
+// "pad玩怎么不能拖拽菜给客人"): it used to start from touchstart, and Safari on an iPad, which shows sites in its desktop
+// mode, may send no touch events at all. style.css gives every draggable thing touch-action: none, so no browser takes a
+// lifted food away to scroll (that ends a pointer's gesture); a finger that moves before the lift is a swipe, and the
+// game scrolls the pantry or the tray it is in by hand. The tap the browser may send after a drag or a swipe is swallowed.
 const TOUCH_HOLD_MS = 170, TOUCH_SLOP = 10;
-let touchDrag = null, swallowClickUntil = 0;
-function touchHold(e, node, payload, artNode) {
-  if (e.touches.length !== 1 || touchDrag || state.over) return;
-  const t0 = e.touches[0], x = t0.clientX, y = t0.clientY;
-  let timer = 0;
+let touchDrag = null, fingerWait = false, swallowClickUntil = 0;
+function fingerHold(e, node, payload, artNode) {
+  if (!e.isPrimary || touchDrag || fingerWait || state.over) return;
+  const id = e.pointerId, x = e.clientX, y = e.clientY;
+  const box = node.closest("#tray, #pantry"), across = !!box && box.id === "tray"; // (the tray scrolls sideways)
+  let timer = 0, swipe = null;
+  fingerWait = true;
   const off = () => {
     clearTimeout(timer);
-    node.removeEventListener("touchmove", move);
-    node.removeEventListener("touchend", off);
-    node.removeEventListener("touchcancel", off);
+    fingerWait = false;
+    document.removeEventListener("pointermove", move, true);
+    document.removeEventListener("pointerup", off, true);
+    document.removeEventListener("pointercancel", off, true);
+    if (swipe) { box.style.scrollBehavior = ""; swallowClickUntil = Date.now() + 400; }
   };
-  const move = ev => { const t = ev.touches[0]; if (!t || Math.hypot(t.clientX - x, t.clientY - y) > TOUCH_SLOP) off(); };
-  node.addEventListener("touchmove", move, { passive: true });
-  node.addEventListener("touchend", off);
-  node.addEventListener("touchcancel", off);
-  timer = setTimeout(() => { off(); startTouchDrag(node, payload, artNode, x, y); }, TOUCH_HOLD_MS);
+  const move = ev => {
+    if (ev.pointerId !== id) return;
+    if (!swipe) {
+      if (Math.hypot(ev.clientX - x, ev.clientY - y) <= TOUCH_SLOP) return;
+      clearTimeout(timer); // moved before the lift: a swipe
+      if (!box) return off();
+      swipe = { left: box.scrollLeft, top: box.scrollTop };
+      box.style.scrollBehavior = "auto"; // (the tray scrolls smoothly for its "+N" button; a finger wants it at once)
+    }
+    const k = stageScale || 1; // (a screen pixel is 1 / stageScale of the stage's)
+    if (across) box.scrollLeft = swipe.left - (ev.clientX - x) / k;
+    else box.scrollTop = swipe.top - (ev.clientY - y) / k;
+  };
+  document.addEventListener("pointermove", move, true);
+  document.addEventListener("pointerup", off, true);
+  document.addEventListener("pointercancel", off, true);
+  timer = setTimeout(() => { off(); startTouchDrag(node, payload, artNode, x, y, id); }, TOUCH_HOLD_MS);
 }
-function startTouchDrag(node, payload, artNode, x, y) {
+function startTouchDrag(node, payload, artNode, x, y, id) {
   if (!node.isConnected) return;
   const art = artNode || node;
   const size = Math.round((art.offsetWidth || 80) * 1.25 * stageScale);
@@ -3169,19 +3195,16 @@ function startTouchDrag(node, payload, artNode, x, y) {
   const img = art.querySelector("img");
   if (img) { const copy = img.cloneNode(); copy.removeAttribute("style"); ghost.appendChild(copy); }
   document.body.appendChild(ghost);
-  touchDrag = { node, payload, ghost, size, x, y, moved: false, target: null };
+  touchDrag = { node, payload, ghost, size, x, y, id, moved: false, target: null };
   node.dispatchEvent(new Event("dragstart")); // the same side effects as a mouse drag (dragging, the glow, ...)
   dragging = payload;
   moveTouchGhost(x, y);
   if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate(8); // a tiny buzz
-  // (on the lifted node too: if the pantry or the tray is drawn anew during the drag, the finger's events still come to
-  // the old node, which is no longer in the page, so they would never reach the document; night of 12/13, a phone that
-  // "can't merge by dragging")
-  for (const n of [document, node]) {
-    n.addEventListener("touchmove", touchDragMove, { passive: false });
-    n.addEventListener("touchend", touchDragEnd);
-    n.addEventListener("touchcancel", touchDragEnd);
-  }
+  // (on the document, as the events go down: they still come if the pantry or the tray is drawn anew during the drag and
+  // the lifted node leaves the page; night of 12/13, a phone that "can't merge by dragging")
+  document.addEventListener("pointermove", touchDragMove, true);
+  document.addEventListener("pointerup", touchDragEnd, true);
+  document.addEventListener("pointercancel", touchDragEnd, true);
 }
 function moveTouchGhost(x, y) {
   const g = touchDrag.ghost, half = touchDrag.size / 2;
@@ -3189,16 +3212,12 @@ function moveTouchGhost(x, y) {
   g.style.top = (y - half - touchDrag.size * .35) + "px"; // a little above the finger, so it can be seen
 }
 function touchDragMove(e) {
-  if (!touchDrag || e.wkSeen) return;
-  e.wkSeen = true; // (heard on the node and again on the document)
-  e.preventDefault(); // no scrolling while a food is lifted
-  const t = e.touches[0];
-  if (!t) return;
-  if (Math.hypot(t.clientX - touchDrag.x, t.clientY - touchDrag.y) > TOUCH_SLOP) touchDrag.moved = true;
-  moveTouchGhost(t.clientX, t.clientY);
+  if (!touchDrag || e.pointerId !== touchDrag.id) return;
+  if (Math.hypot(e.clientX - touchDrag.x, e.clientY - touchDrag.y) > TOUCH_SLOP) touchDrag.moved = true;
+  moveTouchGhost(e.clientX, e.clientY);
   // what lies under the lifted picture (drawn a little above the finger) is where it goes: the player aims with the
   // picture, not with the finger under it (night of 12/13)
-  let n = document.elementFromPoint(t.clientX, Math.max(1, t.clientY - touchDrag.size * .35));
+  let n = document.elementFromPoint(e.clientX, Math.max(1, e.clientY - touchDrag.size * .35));
   while (n && !(n._drop && dragging && n._drop.accepts(dragging))) n = n.parentElement;
   if (n !== touchDrag.target) {
     if (touchDrag.target) touchDrag.target.classList.remove("drop-ok");
@@ -3208,22 +3227,21 @@ function touchDragMove(e) {
   }
   if (n && n._drop.onOver) n._drop.onOver(dragging);
 }
-function touchDragEnd() {
-  if (!touchDrag) return;
+function touchDragEnd(e) {
+  if (!touchDrag || e.pointerId !== touchDrag.id) return;
   const { node, ghost, target, moved } = touchDrag;
-  for (const n of [document, node]) {
-    n.removeEventListener("touchmove", touchDragMove);
-    n.removeEventListener("touchend", touchDragEnd);
-    n.removeEventListener("touchcancel", touchDragEnd);
-  }
+  document.removeEventListener("pointermove", touchDragMove, true);
+  document.removeEventListener("pointerup", touchDragEnd, true);
+  document.removeEventListener("pointercancel", touchDragEnd, true);
   touchDrag = null;
   ghost.remove();
   if (target) target.classList.remove("drop-ok");
   const d = dragging;
   dragging = null;
   swallowClickUntil = Date.now() + 400;
-  // dropped only after a real move (a lifted pile let go where it was is not "dropped on itself": no merge)
-  if (moved && target && d && target._drop.accepts(d)) target._drop.onDrop(d);
+  // dropped when the finger lets go after a real move (a lifted pile let go where it was is not "dropped on itself": no
+  // merge); a gesture the browser or the system took away (pointercancel) drops nothing
+  if (e.type === "pointerup" && moved && target && d && target._drop.accepts(d)) target._drop.onDrop(d);
   node.dispatchEvent(new Event("dragend"));
 }
 

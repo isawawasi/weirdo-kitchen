@@ -1177,3 +1177,19 @@ Then "英文版这里不太适配" (a screenshot: "After opening" + "now" ran ou
 line at its foot (13px up, so Chinese looks as before) and in English the "now" pill always sits above the current
 column's name (`html[lang="en"] .price-col`, column-reverse), in the morning too; in any language a pill with no room beside
 its name wraps above it (`flex-wrap: wrap-reverse`). The head's 食材 / Food cell takes the head's size and line height.
+
+## The finger drag on an iPad (12/13 evening)
+"pad玩怎么不能拖拽菜给客人": the finger drag started from `touchstart`, and Safari on an iPad shows sites in its desktop
+mode, where it may send no touch events at all, so nothing ever lifted (iPhones are in the mobile mode and kept working).
+It now listens to pointer events (`fingerHold` on `pointerdown` with a finger or a pen, then `pointermove` / `pointerup` /
+`pointercancel` on the document in the capture phase), which every current browser sends, the iPad's desktop mode
+included. The same press decides the browser's own drag: a mouse turns `draggable` on (the browser's drag and drop, as
+before), a finger or a pen turns it off for that gesture (an iPad lifts a draggable thing by itself after a long press,
+which would take the finger away). Piles and dishes have `touch-action: none`, so no browser takes a lifted food away to
+scroll (that ends a pointer's gesture); a finger that moves before the lift is a swipe, and the game scrolls the tray
+(sideways) or the pantry (up and down) it started in by hand. A drag the system cancels drops nothing. Also
+`-webkit-user-select: none` beside `user-select` (Safari knows only the prefixed one): a finger held still on a pile's
+name no longer starts a text selection. Checked with simulated finger presses in a touch-enabled window, in the computer
+layout (what an iPad held sideways gets) and the phone layout (an iPad held upright): dish onto a slip and onto a
+customer, pile into the wok, two dishes merged, a quick tap, a cancelled drag, a swipe on a full tray; the mouse drag on
+a computer still serves. Not tried on a real iPad.
