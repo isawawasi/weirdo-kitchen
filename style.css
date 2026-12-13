@@ -925,7 +925,7 @@ p { text-wrap: pretty; } /* no lone last character on a line of its own, where t
 .price-row { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) var(--col) var(--col); align-items: center;
   min-height: 58px; margin: 0 var(--pad-r) 0 var(--pad-l); border-bottom: 1.5px dashed rgba(110, 80, 50, .24); }
 .price-table.one-col .price-row { grid-template-columns: minmax(0, 1fr) var(--col); }
-.price-head { flex: none; min-height: 64px; margin-right: calc(var(--pad-r) + var(--sb)); border-bottom: 2px solid rgba(150, 110, 62, .32);
+.price-head { flex: none; min-height: 64px; padding: 6px 0 13px; align-items: end; margin-right: calc(var(--pad-r) + var(--sb)); border-bottom: 2px solid rgba(150, 110, 62, .32);
   font-family: var(--display); font-weight: 800; font-size: 22px; color: #3A2410; }
 .price-scroll { position: relative; flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .price-scroll::-webkit-scrollbar { width: 6px; }
@@ -937,7 +937,11 @@ p { text-wrap: pretty; } /* no lone last character on a line of its own, where t
 .price-food { display: flex; align-items: center; gap: 16px; min-width: 0; font-family: var(--display); font-weight: 800;
   font-size: 22px; line-height: 1.15; color: #3A2410; }
 .price-food .art { flex: none; width: 52px; height: 52px; }
-.price-col { display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; }
+.price-col { display: inline-flex; flex-wrap: wrap-reverse; align-items: center; justify-content: center; gap: 2px 8px; white-space: nowrap; }
+/* (the head's names sit on one line at its foot, 13px up: Chinese looks as before. English "After opening" + "now" is wider
+   than its column (the user, 12/13: "英文版这里不太适配"), so in English the pill always sits above the column's name, in
+   the morning too; in any language a pill with no room beside its name goes above it rather than out of the column) */
+html[lang="en"] .price-col { flex-direction: column-reverse; gap: 0; }
 .price-now { padding: 3px 11px 4px; border-radius: 999px; background: #B5651D; color: #FFF5E2; font-style: normal; font-size: 16px; line-height: 1.2; }
 .price-num { display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-family: var(--display); font-weight: 800;
   font-size: 26px; line-height: 1; color: #A08C76; }
@@ -963,6 +967,8 @@ p { text-wrap: pretty; } /* no lone last character on a line of its own, where t
 #stage.portrait .price-now { font-size: 18px; }
 #stage.portrait .price-num { font-size: 29px; }
 #stage.portrait .price-num img { width: 29px; height: 29px; }
+/* the head's 食材 / Food: the same size and line as the other column names, so all three sit on one line */
+#stage #modal .price-head .price-food { font-size: inherit; line-height: normal; }
 #shop { flex: 1; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: 110px; gap: 8px; align-content: start; overflow-y: auto; padding: 12px 4px 0; } /* room for the known-recipe tag */
 .crate {
   position: relative; border: 0; padding: 8px 4px 6px; border-radius: 14px; cursor: pointer;

@@ -1173,3 +1173,7 @@ its right; upright phones get it above the market, sideways phones left of it. A
 (`dismiss`); the market can't be used behind it. `showModal` options `beside`, `dismiss`; ordinary pop-ups now call their
 `fit` on opening too. Strings: priceListMorning "早市价" / "Morning", priceListSub (was priceListNote); priceListStars and
 priceListLocked removed.
+Then "英文版这里不太适配" (a screenshot: "After opening" + "now" ran out of its column): the head's names now sit on one
+line at its foot (13px up, so Chinese looks as before) and in English the "now" pill always sits above the current
+column's name (`html[lang="en"] .price-col`, column-reverse), in the morning too; in any language a pill with no room beside
+its name wraps above it (`flex-wrap: wrap-reverse`). The head's 食材 / Food cell takes the head's size and line height.
