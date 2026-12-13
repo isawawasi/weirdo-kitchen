@@ -1152,14 +1152,18 @@ button { font: inherit; }
 @keyframes jay-pass { 0% { left: 100%; } 28% { left: -90%; } 100% { left: -90%; } }
 /* the cover's actions at the bottom centre, on the floor in front of the table (the user, 12/12 night): 开始营业 /
    继续营业 (with the real progress under it), then 怎么玩 | 通关记录 (| 新游戏) */
-#title-screen .title-actions { position: absolute; left: 50%; bottom: 64px; transform: translateX(-50%); z-index: 30;
+#title-screen .title-actions { position: absolute; left: 50%; bottom: 80px; transform: translateX(-50%); z-index: 30;
   display: flex; flex-direction: column; align-items: center; gap: 10px; }
 #title-screen .title-actions #start-btn { font-size: 40px; padding: 18px 72px; white-space: nowrap; }
 #title-progress { margin: 0; padding: 4px 18px; border-radius: 999px; background: rgba(42, 25, 14, .72); color: var(--paper);
   font-family: var(--body); font-weight: 800; font-size: 20px; white-space: nowrap; }
 #title-progress:empty { display: none; }
-#title-screen .title-row { display: flex; gap: 14px; margin-top: 4px; }
-#title-screen .title-row .btn { font-size: 22px; padding: 11px 28px; white-space: nowrap; }
+/* the buttons in one column (the user, 12/12 night: "封面的几个按钮竖着排布"): 开始营业 / 继续营业 on top (its progress under
+   it), then 怎么玩, 通关记录 and, with a saved game, 新游戏, each as wide as the main button */
+#title-screen .title-actions { align-items: stretch; }
+#title-screen .title-actions #title-progress { align-self: center; }
+#title-screen .title-row { display: flex; flex-direction: column; gap: 10px; margin-top: 2px; }
+#title-screen .title-row .btn { font-size: 22px; padding: 10px 28px; white-space: nowrap; }
 #title-screen .hidden { display: none; }
 /* what is saved in this browser (or that the game saves itself) */
 #save-note { position: absolute; z-index: 30; left: 50%; bottom: 24px; transform: translateX(-50%); margin: 0; padding: 6px 20px; border-radius: 999px;
@@ -1633,15 +1637,16 @@ button { font: inherit; }
 
 /* the title screen: the cover keeps its shape, as a band across the middle; the title over it, the buttons under it */
 #stage.portrait #title-screen { background: radial-gradient(ellipse at 50% 45%, #6A3A1E 0%, #2A190E 70%); }
-#stage.portrait #cover-bg, #stage.portrait #cover-people { top: 29%; bottom: auto; height: auto; aspect-ratio: 16 / 9; }
+#stage.portrait #cover-bg, #stage.portrait #cover-people { top: min(25%, calc(88.5% - 732px)); bottom: auto; height: auto; aspect-ratio: 16 / 9; }
+/* (25% from the top, higher on a short phone, so the column of buttons under the picture never covers it) */
 #stage.portrait #cover-people { clip-path: inset(0 -20% -40% -20%); } /* the steam rises no higher than the picture */
 #stage.portrait #cover-title { top: 12%; font-size: 92px; }
 #stage.portrait #cover-title.logo img { height: 130px; }
-#stage.portrait #title-screen .title-actions { left: 0; right: 0; transform: none; bottom: 15%; gap: 14px; }
-#stage.portrait #title-screen .title-actions #start-btn { font-size: 40px; padding: 18px 64px; }
+#stage.portrait #title-screen .title-actions { left: 50%; right: auto; transform: translateX(-50%); bottom: 11.5%; gap: 12px; }
+#stage.portrait #title-screen .title-actions #start-btn { font-size: 40px; padding: 16px 64px; }
 #stage.portrait #title-progress { font-size: 24px; }
-#stage.portrait #title-screen .title-row { flex-wrap: wrap; justify-content: center; gap: 12px; }
-#stage.portrait #title-screen .title-row .btn { font-size: 26px; padding: 12px 26px; }
+#stage.portrait #title-screen .title-row { gap: 10px; }
+#stage.portrait #title-screen .title-row .btn { font-size: 24px; padding: 10px 26px; }
 #stage.portrait #save-note { left: 40px; right: 40px; transform: none; bottom: 7%; white-space: normal; text-align: center; font-size: 20px; border-radius: 18px; }
 #stage.portrait #title-screen .title-top { top: 20px; right: 20px; }
 #stage.portrait #title-screen #title-lang-btn { font-size: 24px; padding: 12px 20px; }

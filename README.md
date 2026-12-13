@@ -922,3 +922,10 @@ tooltips.
 - The English names are unchanged on purpose: a dish's id, picture and colour come from its English name, so renaming it
   would break saved games and clear records. Fonts re-fetched (tools/fetch_fonts.py) for 呛川暗汽特盐神酪.
 
+## The cover's buttons in one column (12/12 late night)
+"封面的几个按钮竖着排布": 开始营业 / 继续营业 (its progress under it), then 怎么玩, 通关记录 and, with a saved game, 新游戏,
+top to bottom, each as wide as the main button (`.title-actions` stretches its children; `.title-row` is a column). The
+column sits 80px above the stage's foot on computers so it stays clear of the save note. On phones the cover picture moved
+up from 29% to `min(25%, 88.5% - 732px)` and the column sits at 11.5% from the foot, buttons a little tighter, so the column
+fits between the picture and the save note on short phones too.
+
