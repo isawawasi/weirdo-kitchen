@@ -43,11 +43,13 @@ window.STRINGS_ZH = {
   triedMark: "试过 ✗",
   knownStamp: "已发现 ✓",
   knownMark: "已发现 ✓",
+  inWokMark: "锅里", // (a pile whose last food is in the wok: its cell, faded: 12/13)
+  inWokTitle: "{name}在锅里，点这里拿回来",
   potKnown: "这样会做出{dish}，已经发现过了（在菜谱里）。",
   knownWith: "和{name}一起：{dish}，已经发现过了",
   triedWith: "和{name}试过了，没有这道菜",
   cook: "开炒！",
-  noDishes: "做好的菜会放在这里。",
+  noDishes: "还没有菜，先去开炒吧。", // (was "做好的菜会放在这里。", the same words as the tray's title: 12/13)
   trayTitle: "做好的菜",
   trayHint: "把菜拖到一样的菜上（同一道菜、同样星级）可以合成",
   trayPick: "点一道菜，再调味",
@@ -55,21 +57,29 @@ window.STRINGS_ZH = {
   seasonStatus: "已调味 {used}/{max}",
   serveGood: "上菜 ✓",
   serveHalf: "半价上菜",
+  serveView: "查看菜品", // (no dish they'd take: opens the picker anyway, every dish and why it is refused: 12/13)
+  serveViewTitle: "{name}不收托盘里的菜：点开看看为什么",
+  pickNeedStars: "需 {n} 星",
+  pickRefDislike: "含忌口食材",
+  pickRefNeither: "口味与指定食材均不符",
+  pickUpgrade: "升到 {n} 星即可上菜",
   servePart: "{zhe}卖出",
   slipWants: "想要：",
   slipLikes: "想吃：",
   slipNo: "不要：",
+  pickHalfFood: "含{name}只付半价",
   servedStamp: "已上菜",
   budgetTitle: "预算：这道菜最多付 {n} 金币",
   serveGoodTitle: "有一道做好的菜 {name} 会付全价。",
-  serveRewardTitle: "有一道做好的菜完全合 {name} 的单：全价，再加 {n} 金币全对奖励。",
+  serveRewardTitle: "有一道做好的菜完全合 {name} 的单：全价，再加 {n} 金币（完美匹配）。",
   servePartTitle: "有合 {name} 口味的菜，但没有想吃的食材：{zhe}卖出。",
   serveHalfTitle: "{name} 会收做好的菜，但没有一道合单：只付一半。",
   serveConfirmTitle: "给 {name} 上菜？",
   serveConfirmBtn: "上菜 · 收 {n} 金币",
   cancel: "取消",
   pickTitle: "给 {name} 上哪道菜？",
-  pickTotal: "本单到账", // (the serve picker, the user's notes of 12/12 night: what the order brings in, big)
+  pickTotal: "实际到账", // (the serve picker: small, under the dish's price "菜价 🪙36", the user's spec of 12/13)
+  pickPrice: "菜价",
   pickServe: "上菜",
   pickRequest: "顾客需求",
   pickBudget: "预算 {n}", // ("菜钱" dropped: the user, 12/12 night)
@@ -77,15 +87,11 @@ window.STRINGS_ZH = {
   pickWith: "有{name}",
   payTitle: "上菜成功！",
   payTitleFirst: "新菜首卖！",
-  payDish: "菜钱",
-  payDishPart: "菜钱（{zhe}）",
-  payDishHalf: "菜钱（半价）",
-  paySeason: "调味加价",
-  payReward: "全对奖励",
-  payWant: "想吃的{name}",
-  payFirst: "发现奖励",
-  payTotal: "这单赚到",
-  payFirstNote: "📖 这道菜第一次卖出，发现奖励到手！",
+  payCustomer: "顾客支付", // the card after a serve: what the customer paid, one line (the bill is in the serve picker; 12/13)
+  payReward: "完美匹配", // (was 全对奖励: the user, 12/13 "全对奖励改为 完美匹配")
+  payFirst: "首次出售", // (the first-sale reward: "系统奖励分为完美匹配 首次出售", the user, 12/13)
+  payTotal: "实际到账", // (was 这单赚到: the same word as the serve picker's total, 12/13)
+  payFirstNote: "📖 这道菜第一次卖出，首次出售奖励到手！",
   payGood: "全价：",
   payHalfTaste: "口味不对，半价：",
   payHalfDisliked: "有{name}（不吃），半价：",
@@ -108,7 +114,7 @@ window.STRINGS_ZH = {
   closingTitle: "打烊时间",
   closingServed: "今天的 {n} 位客人都接待完了",
   closingShop: "市场里有食材，可以囤货",
-  closeDay: "打烊 · 下一天",
+  closeDay: "下一天", // (was "打烊 · 下一天": the user, 12/13 "把打烊俩字删了 就保留下一天")
   allArrived: "今天的 {n} 位都来了",
   refreshLabel: "换人",
   refreshFree: "免费",
@@ -170,14 +176,18 @@ window.STRINGS_ZH = {
     "今天的饭钱，全押这盘！", "预算刚刚好，开饭！", "兜里这些，正好够吃！", "钱花到位，饭吃到嘴！"],
   quote: "“{text}”",
   priceDetail: "价格明细", // (a card's working, folded until asked for: "原价11＋食材加价2＝13，按预算收12")
-  detailBase: "菜品原价：", // 价格明细, one figure a line (the user's second reference picture, 12/12 night)
-  detailMarkup: "指定食材加价：",
-  detailCap: "预算封顶：",
-  detailPart: "{zhe}：",
-  detailHalf: "半价：",
-  detailReward: "全对奖励：",
-  detailFirst: "首卖奖励：",
-  detailTotal: "本单到账：",
+  detailGroupPay: "顾客支付", // 价格明细 as a bill in two groups (the user's spec, 12/13)
+  detailGroupBonus: "系统奖励",
+  detailBase: "菜品售价",
+  detailMarkup: "指定食材加价",
+  detailCap: "预算封顶",
+  detailPart: "{zhe}",
+  detailHalf: "半价",
+  detailSubtotal: "菜钱小计",
+  detailReward: "完美匹配",
+  detailFirst: "首次出售",
+  detailNoBonus: "无", // the bill's 系统奖励 column with no bonus (left-right bill, 12/13)
+  detailTotal: "实际到账",
   seasonDone: "调味成功 · 售价 +{n}",
   seasonRolling: "正在给{name}调味……",
   seasonOk: "{n}！好吃！+{bonus} → {price}",
@@ -186,7 +196,7 @@ window.STRINGS_ZH = {
   dislikeChip: "不吃{name}",
   dislikeTitle: "不吃{name}：菜里有它只付一半",
   dislikeRefuseTitle: "不吃{name}：菜里有它就不要",
-  wantRewardTitle: "想吃{name}：{taste}口味又有{name}（没有不吃的），再给 {r} 金币全对奖励；有{name}菜价也加 {m}（最多到预算）。{taste}口味但没有{name}：{miss}。",
+  wantRewardTitle: "想吃{name}：{taste}口味又有{name}（没有不吃的），再给 {r} 金币（完美匹配）；有{name}菜价也加 {m}（最多到预算）。{taste}口味但没有{name}：{miss}。",
   wantMissFull: "还是全价",
   wantMissPct: "打{zhe}",
 
@@ -215,7 +225,7 @@ window.STRINGS_ZH = {
   servedDisliked: "{customer} 不吃{name}，只付一半：+{n}（{parts}）",
   partPay: "菜钱 {n}",
   partTip: "小费 {n}",
-  partDiscovery: "新菜奖励 {n}",
+  partDiscovery: "首次出售 {n}",
   partWant: "{name}奖励 {n}",
 
   ok: "好的！",
@@ -224,9 +234,19 @@ window.STRINGS_ZH = {
 
   recipeBook: "菜谱 {n}/{total}",
   recipeBtn: "菜谱",
+  rotateHint: "把手机竖过来玩吧：横着的时候字太小，看不清。",
+  rotateAnyway: "仍然横着玩",
   homeBtn: "首页",
   homeTitle: "保存进度，回到封面（在封面点“继续营业”接着玩）",
   homeNoSave: "这里存不了档：先留在游戏里，免得进度丢掉。",
+  priceListBtn: "价目表", // (the market's price list: the user, 12/13)
+  priceListHint: "每种食材的早市价（原价）和开门后的价格",
+  priceListTitle: "食材价目表",
+  priceListFood: "食材",
+  priceListMorning: "早市价", // (the user's picture, 12/13 evening)
+  priceListDay: "开门后",
+  priceListNow: "现在",
+  priceListSub: "开门后贵 {pct}%，向上取整。",
   recipeBookHint: "菜谱：你会做的每道菜用哪两种食材（按口味分类）、新菜提示、试过失败的组合",
   recipeBookTitle: "菜谱 {n}/{total}",
   bookLine: "{a} + {b} · 基础售价 {n}",
@@ -283,15 +303,15 @@ window.STRINGS_ZH = {
   unlockTaste: "新口味：客人开始点“{taste}”口味的菜了！",
 
   summaryTitle: "第 {n} 天打烊",
-  sumRewards: "全对奖励 {rewards} · 新菜奖励 {discovery} · 没付全价的单 {discounted}",
+  sumRewards: "完美匹配 {rewards} · 首次出售 {discovery} · 没付全价的单 {discounted}",
   // the day's summary (the user's brief of 12/12, laid out like her reference picture 2)
   sumSign: "打烊啦",
   sumDay: "第 {n} 天",
   sumIncome: "今日收入",
   sumCoins: "金币",
   sumServedShort: "上菜",
-  sumPerfect: "全对奖励",
-  sumNewBonus: "新菜奖励",
+  sumPerfect: "完美匹配",
+  sumNewBonus: "首次出售",
   sumNotFullShort: "未付全价",
   sumSeasonOk: "调味成功",
   sumSeasonBad: "调味失败",
@@ -347,8 +367,8 @@ window.STRINGS_ZH = {
   clearServed: "接待顾客",
   unitDays: "天",
   unitGuests: "位",
-  csRewards: "全对奖励：{n} 金币",
-  csDiscovery: "新菜奖励：{n} 金币",
+  csRewards: "完美匹配：{n} 金币",
+  csDiscovery: "首次出售：{n} 金币",
   csDiscounted: "未付全价：{n} 单",
   csMerges: "合成次数：{n} 次",
   csMisses: "无效组合尝试：{n} 次",
@@ -377,8 +397,8 @@ window.STRINGS_ZH = {
   memoDay: "第 {n} 天",
   memoEarned: "这单赚到 {n} 金币",
   memoPaid: "菜钱 {n}",
-  memoReward: "全对奖励 {n}",
-  memoFirstSale: "首卖奖励 {n}",
+  memoReward: "完美匹配 {n}",
+  memoFirstSale: "首次出售 {n}",
   memoTiedOrders: "共 {n} 单并列",
   memoLast: "菜单的最后一块拼图",
   memoLastDay: "第 {n} 天，怪味菜单集齐！",
@@ -404,6 +424,7 @@ window.STRINGS_ZH = {
   // 怎么玩 (the user's four reference pictures, 12/12 night): four pages, each a tab; "**…**" is drawn bold; a line given
   // as { c, t } takes that colour (good = gold, bad = red). Every rule here is the game's own (checked against the code).
   howBack: "返回游戏",
+  howMore: "↓ 下滑查看更多",
   howSign: "打烊",
   howPages: [
     { tab: "开始营业", items: [
@@ -423,7 +444,7 @@ window.STRINGS_ZH = {
     { tab: "调味与打烊", items: [
       { icon: "season", title: "试试调味", lines: ["选中做好的菜，点击“调味”，确认后掷骰。", "弹窗会预告成功售价，每道菜最多调味 **2** 次。"] },
       { icon: "dice", title: "骰子决定结果", lines: [{ c: "good", t: "3、4、5、6：调味成功，菜品售价提高。" }, { c: "bad", t: "1、2：调味失败，菜品损毁。" }] },
-      { icon: "closing", title: "打烊前的准备", lines: ["当天 **5** 位客人接待完后，仍可购买食材、做菜或合成。", "准备好后，点击“打烊 · 下一天”。"] },
+      { icon: "closing", title: "打烊前的准备", lines: ["当天 **5** 位客人接待完后，仍可购买食材、做菜或合成。", "准备好后，点击纸条上的“下一天”。"] },
       { icon: "keep", title: "留食材，不留成品", lines: ["未售出的菜品会被丢弃，未使用的食材保留。", "次日市场重新进货，开门前购买是原价。"] }] }
   ],
 
@@ -441,8 +462,8 @@ window.STRINGS_ZH = {
     serve:   { title: "上菜", icon: "served", paras: ["点订单上的「上菜」，|就能看到每道菜能赚多少金币。", "选好要端给客人的菜，|再点「上菜」。"] },
     sales:   { title: "解锁食材", paras: [{ icon: "coin", text: "累计销售额达到目标，|就能解锁第一种食材。" }, { icon: "book", text: "之后每次解锁，|还要在本阶段发现足够的新菜。" }] },
     season:  { title: "调味", paras: ["想让这道菜卖得更贵？\n选中它，|试试掷骰调味！", { icon: "die", lines: [{ cls: "ok", text: "掷出 **3–6**，|售价提高。" }, { cls: "bad", text: "掷出 **1–2**，|菜品损毁。" }] }] },
-    critic:  { title: "美食家来了！", paras: ["他们的预算和全对奖励都更高。", "菜里有忌口食材，|或口味和指定食材都没对上，|就会被拒收噢。", "做不出来？\n点订单上的 ↻ 换一位客人。"] },
-    closing: { title: "打烊时间", icon: "basket", paras: ["最后一位客人走了以后，|先不会马上到下一天：|可以去市场多买些食材留到明天|（价格还是贵 {pct}%），|也能接着做菜、合成。", "做好的菜留不到明天，|明天开门前 Jay 会收走。", "准备好了就点打烊纸条上的“打烊 · 下一天”。"] },
+    critic:  { title: "美食家来了！", paras: ["他们的预算和完美匹配都更高。", "菜里有忌口食材，|或口味和指定食材都没对上，|就会被拒收噢。", "做不出来？\n点订单上的 ↻ 换一位客人。"] },
+    closing: { title: "打烊时间", icon: "basket", paras: ["最后一位客人走了，|还不会马上到下一天。", "可以去市场多囤些食材|（价格还是贵 {pct}%），|也能接着做菜、合成。", "做好的菜留不到明天，|开门前 Jay 会收走。", "准备好了，|就点纸条上的「下一天」。"] },
     dishMerge: { title: "合成菜", icon: "star", paras: ["两份一样的菜|（同一道菜、同样星级）|可以合成：|在托盘里把一份拖到另一份上，|变成多一颗 ★ 的一份菜，|调味加价会保留。"] },
     swap:    { title: "换客人", icon: "swap", paras: ["谁都卖不了？\n点客人身上的 ↻ 换一位新客人：|新客人的口味和想吃的食材|都不会跟原来一样。", "每天第一次免费，|之后每次更贵。"] }
   }

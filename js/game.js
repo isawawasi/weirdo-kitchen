@@ -54,6 +54,8 @@ const TEST_DAYS = econ("TEST_DAYS", 0); // 0 = no day limit
 // All of it is drawn once when the customer walks in and kept (CUSTOMER_ORDER_FIXED_AT_ARRIVAL).
 const BUDGET_SPREAD = econ("CUSTOMER_BUDGET_SPREAD", D.budgetSpread ?? 0);
 function typeKey(type) { return D.customerTypes[type].key; }
+// a customer who turns down a dish with the food they won't eat (Food Critics); the others pay half for it
+function refusesDisliked(c) { return econ(typeKey(c.type) + "_REJECT_DISLIKED_INGREDIENT", 0) === 1; }
 function customerPhase() {
   const sales = state.earnedTotal || 0;
   if (sales >= econ("CUSTOMER_GROWTH_LATE_SALES", Infinity)) return "LATE";
@@ -186,8 +188,14 @@ const missingArt = new Set();
 function artEl(file, label, color, qualityIdx = 0, opaque = false) {
   const box = el("div", "art" + (opaque ? " white-bg" : ""));
   const addStars = () => {
-    // 2★ and 3★ show that many gold stars on the same image.
-    if (qualityIdx > 0) box.appendChild(el("div", "star", "★".repeat(qualityIdx + 1)));
+    // 2★ and 3★ show that many stars on the same image: the order slips' pen-drawn star (the user, 12/13: "这里的五角星
+    // 换成订单上的那种五角星"; they were text ★ in pale gold)
+    if (qualityIdx <= 0) return;
+    const stars = el("div", "star");
+    stars.setAttribute("role", "img");
+    stars.setAttribute("aria-label", "★".repeat(qualityIdx + 1));
+    for (let i = 0; i <= qualityIdx; i++) stars.appendChild(sprite("penStar", "pen-star"));
+    box.appendChild(stars);
   };
   const showPlaceholder = () => {
     box.innerHTML = "";
@@ -315,6 +323,15 @@ let stageScale = 1;
 // bar, the counter scene, the kitchen, then the market or the pantry under two tabs (style.css #stage.portrait).
 // Any other window keeps the 1920x1080 stage. sceneUi(): the scene's numbers for this layout (data/game_data.js ui.portrait).
 const PORTRAIT_W = 720, PORTRAIT_MIN_H = 1220;
+// A tall phone (12/13 playtest at 390x844: the orders were the tightest part, the pantry the loosest): the counter scene
+// (404px) takes the height that the market or the pantry below don't need, up to PORTRAIT_SCENE_GROW more. The rows
+// other than the scene and the bottom panel take some 508px, and the bottom keeps at least 420px (a full market, 10
+// foods in two rows), so the scene can grow on a stage taller than PORTRAIT_SCENE_FROM; it does from 90px more on.
+const PORTRAIT_SCENE = 404, PORTRAIT_SCENE_GROW = 140, PORTRAIT_SCENE_FROM = 1334;
+// A phone held sideways (12/13): a window lower than LAND_MAX_VH screen px and wider than tall gets a stage LAND_H tall
+// (about the phone layout's size on the screen) and as wide as the window's shape, at least LAND_MIN_W (16:9).
+const LAND_H = 720, LAND_MIN_W = 1280, LAND_MAX_VH = 560;
+let land = false;
 let portrait = false, STAGE_W = 1920, STAGE_H = 1080, viewW = 1920; // viewW: the window's width in screen pixels
 function sceneUi(key) { const p = portrait && D.ui.portrait; return p && p[key] !== undefined ? p[key] : D.ui[key]; }
 // Centre of an element in stage coordinates (the stage is scaled to fit the window).
@@ -369,10 +386,10 @@ function bumpCoins() {
 }
 // After serving (UI brief v6 14.14; the user, 12/11: no boxes of different sizes above the customer's head, "结算界面
 // 参考图2"): one paper card on the counter in front of the customer, below their face (which shows how they liked it):
-// the title (a first sale: "New dish, first sale!"), the dish, each part of the payment on its own line (the dish,
-// the taste tip, the liked food, the discovery reward for a first sale, when the recipe book glows once), then the
-// total, which counts up; its coins fly to the coin counter, which counts up too, and the card goes. About 2.5 s; a
-// click anywhere skips it. Every number is what serve() added; nothing new is paid here.
+// the title (a first sale: "New dish, first sale!"), the dish, what the customer paid and each system reward on its own
+// line (only when there is a reward; the recipe book glows once on a first sale), then the total, which counts up; its
+// coins fly to the coin counter, which counts up too, and the card goes. About 2.5 s; a click anywhere skips it. Every
+// number is what serve() added; nothing new is paid here.
 let coinShown = null; // what the coin counter shows while coins are on their way (null: state.coins)
 function sceneXY(node) { // a node's centre in the counter scene
   const r = node.getBoundingClientRect(), s = $("scene").getBoundingClientRect();
@@ -388,12 +405,10 @@ function countCoins() { // the counter runs up to the coins the player has (stop
   };
   requestAnimationFrame(step);
 }
-const PAY_CARD_W = 420;
 function showPayment(at, head, recipe, dish, p, cust, done) {
   const stage = $("stage"), scene = $("scene");
   const sr = scene.getBoundingClientRect(), st = stage.getBoundingClientRect();
   const sx = (sr.left - st.left) / stageScale, sy = (sr.top - st.top) / stageScale;
-  const line = scene.clientHeight * (sceneUi("counterTopY") ?? 66) / 100; // the countertop
   const card = el("div", "pay-card" + (p.discovery ? " first" : ""));
   card.appendChild(el("div", "pay-title", t(p.discovery ? "payTitleFirst" : "payTitle")));
   const pic = el("div", "pay-dish");
@@ -407,20 +422,21 @@ function showPayment(at, head, recipe, dish, p, cust, done) {
     r.append(el("span", "pay-label", label), amt);
     card.appendChild(later(r));
   };
-  // the dish (full, 80% / 70% or half price), what the food they'd like added to it (12/11 sheet: inside the budget),
-  // the full-match reward and the first-sale reward (both outside it)
-  row("p-price", p.level === "full" ? t("payDish") : p.level === "part" ? t("payDishPart", partVars(p)) : t("payDishHalf"),
-    p.pay - p.markupGain - p.seasonGain);
-  if (p.seasonGain) row("p-season", t("paySeason"), p.seasonGain); // (so the player sees what the seasoning earned)
-  if (p.markupGain) row("p-want", t("payWant", { name: ingName(cust.want) }), p.markupGain);
-  if (p.reward) row("p-tip", t("payReward"), p.reward);
+  // Every serve goes through the serve picker, whose 价格明细 lists the bill line by line just before (the user's spec of
+  // 12/13), so the card does not list it again (the user, 12/13: "这个新菜首卖的窗口会和价格明细太重复吗"): what the
+  // customer paid as one line (the picker's 菜钱小计), the system rewards on their own lines (完美匹配, 首次出售), then
+  // the total; with no reward, the total alone (the customer's line would only repeat it).
+  if (p.reward || p.discovery) {
+    row("p-price", t("payCustomer"), p.pay);
+    if (p.reward) row("p-tip", t("payReward"), p.reward);
+    if (p.discovery) row("p-first", t("payFirst"), p.discovery);
+    card.appendChild(later(el("div", "pay-rule")));
+    delay -= 120;
+  }
   if (p.discovery) {
-    row("p-first", t("payFirst"), p.discovery);
     const book = $("recipe-btn");
     book.classList.remove("glow-once"); void book.offsetWidth; book.classList.add("glow-once");
   }
-  card.appendChild(later(el("div", "pay-rule")));
-  delay -= 120;
   const total = el("div", "pay-total"), amt = el("span", "pay-amt"), num = el("b", "", "0"), coin = uiImg(D.ui.coin);
   amt.append(num, coin);
   total.append(el("span", "pay-label", t("payTotal")), amt);
@@ -430,8 +446,24 @@ function showPayment(at, head, recipe, dish, p, cust, done) {
   stage.appendChild(card);
   // centred on the customer, inside the scene; its top just below the countertop (so even the shortest classmate's
   // face shows above it), and all of it on the stage
-  card.style.left = Math.round(Math.max(sx + 10, Math.min(sx + scene.clientWidth - PAY_CARD_W - 10, sx + at.x - PAY_CARD_W / 2))) + "px";
-  card.style.top = Math.round(Math.min(sy + line + 6, stage.clientHeight - card.offsetHeight - 6)) + "px";
+  // Over the order just served, from the top of the scene, all of it inside the scene (drawn smaller only if the scene
+  // is too short for it). It used to stand on the counter in front of the customer, and the countertop is low in the
+  // scene, so the card hung over the stove and the dish tray for two seconds, on a phone and on a computer alike (12/13
+  // playtest: "成交卡盖住灶台操作区", "成交反馈缩到刚完成的订单旁"); the customer's happy face shows below it.
+  // A new dish's first sale is a moment of its own: its card stands in the middle of the screen instead (the user, 12/13:
+  // "挪到屏幕正中间会不会好一点"), like the 发现新菜 window; taps still go through it (pointer-events: none).
+  const W = card.offsetWidth, H = card.offsetHeight;
+  if (p.discovery) {
+    const s = Math.min(1, (stage.clientHeight - 32) / H, (stage.clientWidth - 24) / W);
+    if (s < 1) { card.style.transformOrigin = "50% 50%"; card.style.scale = s.toFixed(3); }
+    card.style.left = Math.round((stage.clientWidth - W) / 2) + "px";
+    card.style.top = Math.round((stage.clientHeight - H) / 2) + "px";
+  } else {
+    const s = Math.min(1, (scene.clientHeight - 16) / H), w = W * s;
+    if (s < 1) { card.style.transformOrigin = "50% 0"; card.style.scale = s.toFixed(3); }
+    card.style.left = Math.round(Math.max(sx + 8 - (W - w) / 2, Math.min(sx + scene.clientWidth - 8 - (W + w) / 2, sx + at.x - W / 2))) + "px";
+    card.style.top = Math.round(sy + 8) + "px";
+  }
   const n = Math.max(1, Math.min(8, Math.ceil(p.total / 3))), fly = countAt + 520;
   const timers = [];
   let over = false;
@@ -702,6 +734,65 @@ function makeMarket() {
 function marketPrice(type) {
   const base = D.ingredients[type].price;
   return state.shopOpen ? Math.ceil(base * (1 + DAYTIME_MARKUP) - 1e-9) : base;
+}
+// 价目表 (the user, 12/13: "加一个价目表的按钮 就是告诉大家这些食材原价多少 然后早市多少 方便我们计算价格"), laid out after the
+// user's reference picture of 12/13 evening ("价目表按钮位置需要调整，然后里面显示也需要参考参考图来摆放"): the red title, one
+// line on the markup ("开门后贵 50%，向上取整。"), then a light table 食材 | 早市价 | 开门后 whose column that applies now is
+// marked "现在" and lit by a pale band from its head to its foot (its prices dark, the other column's faded); the unlocked
+// foods by taste under the taste's name in its colour, cheapest first, a dashed line under each; only the rows scroll; 好的！.
+// The picture has no notes under the table, so the earlier ones (how a dish's star bonus comes from its foods' prices, how
+// many foods are still locked) are gone. The card sits beside the market, which stays in sight (placeBeside); a click
+// outside the card closes it too.
+function showPriceList() {
+  const markup = DAYTIME_MARKUP > 0, open = state.shopOpen && markup;
+  const dayPrice = base => Math.ceil(base * (1 + DAYTIME_MARKUP) - 1e-9);
+  const body = el("div", "price-list");
+  if (markup) body.appendChild(el("p", "price-sub", t("priceListSub", { pct: MARKUP_PCT })));
+  const table = el("div", "price-table" + (open ? " day-now" : "") + (markup ? "" : " one-col"));
+  const coin = (n, now) => { const s = el("span", "price-num" + (now ? " now" : "")); s.append(uiImg(D.ui.coin), el("b", "", n)); return s; };
+  const col = (key, now) => { const h = el("span", "price-col", t(key));
+    if (now) h.appendChild(el("i", "price-now", t("priceListNow"))); return h; };
+  const head = el("div", "price-row price-head");
+  head.append(el("span", "price-food", t("priceListFood")), col("priceListMorning", !open));
+  if (markup) head.appendChild(col("priceListDay", open));
+  const rows = el("div", "price-scroll");
+  for (const taste of D.tastes.map(x => x.id)) {
+    const foods = state.unlocked.filter(k => D.ingredients[k].taste === taste)
+      .sort((a, b) => D.ingredients[a].price - D.ingredients[b].price || ingName(a).localeCompare(ingName(b)));
+    if (!foods.length) continue;
+    const tag = el("div", "price-taste", tasteName(taste));
+    tag.style.color = (D.tasteColors && D.tasteColors[taste]) || "";
+    rows.appendChild(tag);
+    for (const k of foods) {
+      const base = D.ingredients[k].price, row = el("div", "price-row");
+      const name = el("span", "price-food");
+      name.append(fitArt(ingredientArt(k)), el("span", "", ingName(k)));
+      row.append(name, coin(base, !open));
+      if (markup) row.appendChild(coin(dayPrice(base), open));
+      rows.appendChild(row);
+    }
+  }
+  table.append(el("i", "price-band"), head, rows);
+  body.appendChild(table);
+  // (the head and the band keep in line with the rows over a scroll bar that takes room: a mouse's does, a phone's not)
+  const fit = () => { placeBeside(); table.style.setProperty("--sb", Math.max(0, rows.offsetWidth - rows.clientWidth) + "px"); };
+  showModal({ title: t("priceListTitle"), body, cardClass: "price-card", beside: true, dismiss: true, fit });
+}
+// A pop-up beside the market (the price list, after the user's picture of 12/13 evening): the card is centred in the rest
+// of the stage and only that rest is dimmed, so the market stays in sight (on the computer the whole left column, market
+// and pantry). The rest is right of it on the computer, above it on an upright phone, left of it on one held sideways.
+// #modal still takes every click (the market can't be used behind the card).
+function placeBeside() {
+  const m = $("modal"), st = $("stage"), s = st.getBoundingClientRect(), k = s.width / st.offsetWidth || 1;
+  const box = id => { const b = $(id).getBoundingClientRect();
+    return { l: (b.left - s.left) / k, t: (b.top - s.top) / k, r: (b.right - s.left) / k, b: (b.bottom - s.top) / k }; };
+  const h = box("market-panel");
+  if (!portrait) { const p = box("pantry-panel");
+    Object.assign(h, { l: Math.min(h.l, p.l), t: Math.min(h.t, p.t), r: Math.max(h.r, p.r), b: Math.max(h.b, p.b) }); }
+  const W = st.offsetWidth, H = st.offsetHeight, g = 24;
+  const pad = !portrait ? [g, g, g, h.r + g] : land ? [g, W - h.l + g, g, g] : [g, g, H - h.t + g, g]; // (top right bottom left)
+  m.style.padding = pad.map(v => Math.round(v) + "px").join(" ");
+  for (const [n, v] of [["--hl", h.l], ["--ht", h.t], ["--hr", h.r], ["--hb", h.b]]) m.style.setProperty(n, Math.round(v) + "px");
 }
 function openShop() {
   state.shopOpen = true;
@@ -1049,10 +1140,8 @@ function finishCook(a, b, recipe, animated) {
   setTimeout(() => {
     for (const c of state.counter) { const h = mergeHint(c); if (h && h.recipe.id === recipe.id) { toast(mergeHintText(c, h)); break; } }
   }, animated ? 1200 : 0);
-  if (state.log.filter(l => l.action === "cook" && l.result === "hit").length === 1) {
-    showTip("discover", "#wok-area", "right");
-    showTip("serve", [["#order-rail .slip.arrived .serve-stamp:not(.none)", "below"], ["#tray-area", "above"]]); // (an order's 上菜, else the tray)
-  }
+  if (state.log.filter(l => l.action === "cook" && l.result === "hit").length === 1) showTip("discover", "#wok-area", "right");
+  serveTipWhenReady();
   if (isNew && hasWon()) return endGame("win");
   checkStuck();
 }
@@ -1284,11 +1373,13 @@ function updateRefreshButtons() {
     curl.append(el("span", "curl-art"), el("span", "curl-icon", "↻"));
     // UI brief v7 (14.15): what a swap costs, small, next to the curl and saying what it is for
     // (on a phone's narrow slip only the price: "Free" / "2" and a coin; the curl's ↻ says it is a swap)
-    const price = el("span", "swap-cost", cost === 0 ? t(portrait ? "refreshFree" : "swapFree")
+    const costTag = el("span", "swap-cost", cost === 0 ? t(portrait ? "refreshFree" : "swapFree")
       : portrait ? String(cost) : t("swapCostN", { n: cost }));
-    if (cost > 0) price.appendChild(uiImg(D.ui.coin));
-    b.append(curl, price);
+    if (cost > 0) costTag.appendChild(uiImg(D.ui.coin));
+    b.append(curl, costTag);
     b.disabled = !ok;
+    // (the price in words: the tag above was named price too and its element ended up here, so a screen reader said
+    // "[object HTMLSpanElement]": 12/13 playtest)
     b.title = t("refreshTitle", { name: guestName(c), cost: price });
     b.setAttribute("aria-label", b.title);
   }
@@ -1313,6 +1404,13 @@ function drawRollCaption() {
 function rollForCustomer(targetSlot = null, replaced = null) {
   const swap = targetSlot !== null;
   if (swap ? state.over || state.counter[targetSlot] !== null : !canRollCustomer()) return;
+  // A player's very first ring while the 早市 tip ("记得开门前囤货") is still unread (waiting behind the welcome, say):
+  // that tip comes now and the shop stays shut; the next ring opens it (12/13 playtest: the tip only came after the
+  // first ring, when the market was already 50% dearer, and it covered the first customer's order)
+  if (!swap && !state.shopOpen && DAYTIME_MARKUP > 0 && !tipsSeen.has("buy") && !(tipActive && tipActive.key === "buy")) {
+    showTip("buy", BUY_TIP_AT);
+    if (promoteTip("buy")) return;
+  }
   if (!state.shopOpen) openShop(); // the first bell of the day opens the shop
   const rerolls = [];
   let roll, type;
@@ -1568,8 +1666,12 @@ function showModal(opts) {
 }
 
 function openNextModal() {
-  const opts = modalQueue[0];
-  if (!opts) return $("modal").classList.add("hidden");
+  const opts = modalQueue[0], m = $("modal");
+  // (beside: the card leaves the market in sight, placeBeside; dismiss: a click outside the card closes it, like its button)
+  m.classList.toggle("beside", !!(opts && opts.beside));
+  if (!(opts && opts.beside)) m.style.padding = "";
+  m.onclick = opts && opts.dismiss ? e => { if (e.target === m && modalQueue[0] === opts) closeModal(); } : null;
+  if (!opts) return m.classList.add("hidden");
   const card = $("modal-card");
   card.innerHTML = "";
   if (opts.custom) { // a pop-up that lays itself out (the day's summary); its own button calls done()
@@ -1616,6 +1718,7 @@ function openNextModal() {
     card.appendChild(paper);
   }
   $("modal").classList.remove("hidden");
+  if (opts.fit) opts.fit(); // (fitStage calls it again when the window changes)
 }
 
 // ---------- unlocks, days, end of game ----------
@@ -1653,9 +1756,11 @@ function upcomingUnlocks() {
 
 // Unlocks (the Economy sheet's unlock candidate of 12/13, "解锁方式有修改"): stage k needs both Total Sales of
 // UNLOCK_THRESHOLD_k and UNLOCK_NEW_RECIPES_k recipes discovered since the last unlock (state.unlockBaseline: the
-// recipes known then, or at the start). With UNLOCK_ALLOW_FEWER_RECIPES the recipe target is never more than the
+// recipes counted so far, the ones known at the start plus each unlocked stage's need). With UNLOCK_ALLOW_FEWER_RECIPES the recipe target is never more than the
 // recipes still to find with the foods unlocked so far, and none left asks for none: so stage 1 needs sales only (the
-// four starters make just the two recipes known at the start). Recipes found beyond a target don't carry over.
+// four starters make just the two recipes known at the start). Recipes found beyond a target, while the sales are still
+// short, count towards the next stage (the user, 12/13: "新菜做完了 但是销售额没到，在这期间新做出来的菜 得计入下一阶段吧？";
+// they were lost until then): an unlock moves the baseline on by the recipes that stage needed, not to all known.
 function knownInPool() { return state.knownRecipes.filter(id => state.poolRecipes.includes(id)).length; }
 function possibleNow() { return state.poolRecipes.filter(id => recipeById(id).ingredients.every(i => state.unlocked.includes(i))).length; }
 function stageNeeds() {
@@ -1664,7 +1769,7 @@ function stageNeeds() {
   const base = Number.isFinite(state.unlockBaseline) ? state.unlockBaseline : knownInPool();
   let recipes = RECIPE_TARGETS[stage] || 0;
   if (econ("UNLOCK_ALLOW_FEWER_RECIPES", 1) === 1) recipes = Math.min(recipes, Math.max(0, possibleNow() - base));
-  return { stage, from: stage > 0 ? THRESHOLDS[stage - 1] : 0, sales: THRESHOLDS[stage], recipes,
+  return { stage, from: stage > 0 ? THRESHOLDS[stage - 1] : 0, sales: THRESHOLDS[stage], recipes, base,
     found: Math.max(0, knownInPool() - base) };
 }
 function stageReady(n) { return !!n && state.earnedTotal >= n.sales && n.found >= n.recipes; }
@@ -1688,7 +1793,7 @@ function checkUnlocks() {
     roadHold++;
     state.unlocked.push(type);
     state.unlockOrder.push(type);
-    state.unlockBaseline = knownInPool(); // the next stage counts the recipes found from here on
+    state.unlockBaseline = n.base + n.recipes; // (the recipes found beyond this stage's need count for the next one)
     state.upcoming = (state.upcoming || []).filter(k => k !== type);
     state.nextUnlock = null;
     upcomingUnlocks();
@@ -1942,7 +2047,13 @@ function buildDaySummary(d, done) {
   if (D.collectLeftoverDishes && !d.last && d.leftovers) body.appendChild(withIcon(el("p", "sum-discard", t("sumDiscard", { n: d.leftovers })), "discard"));
 
   const foot = el("div", "sum-foot");
-  if (!d.last) foot.appendChild(withIcon(el("p", "sum-hint", t("sumRestock")), "restock"));
+  if (!d.last) { // (in Chinese the note breaks only at its " · ": night of 12/13, a phone left "价" alone on a second line)
+    const note = el("span", "sum-hint-text");
+    t("sumRestock").split(" · ").forEach((piece, i) => { if (i) note.append(" · "); note.appendChild(el("span", "seg", piece)); });
+    const hint = el("p", "sum-hint");
+    hint.appendChild(note);
+    foot.appendChild(withIcon(hint, "restock"));
+  }
   const next = el("button", "btn red sum-next");
   next.type = "button";
   next.append(el("span", "", d.last ? t("seeResults") : t("nextDay")), el("span", "sum-arrow", "→"));
@@ -1962,6 +2073,7 @@ function startNextDay() {
   if (leftovers.length) {
     state.dishes = [];
     selectedDish = null;
+    dishPicked = false;
     logAction("leftovers_taken", { n: leftovers.length, dishes: leftovers.map(d => d.recipeId).join("|") });
   }
   state.day++;
@@ -2766,6 +2878,19 @@ function nextTip() {
   tipActive = tipQueue.shift() || null;
   drawTip();
 }
+// A waiting tip shows now; the one on screen waits right behind it. True when that tip is (now) on screen.
+function promoteTip(key) {
+  if (tipActive && tipActive.key === key) return true;
+  const i = tipQueue.findIndex(q => q.key === key);
+  if (i < 0) return false;
+  const [entry] = tipQueue.splice(i, 1);
+  if (tipActive) tipQueue.unshift(tipActive);
+  tipActive = entry;
+  drawTip();
+  return true;
+}
+// the 早市 tip points at the market (on a phone showing the pantry, at the market's tab)
+const BUY_TIP_AT = [["#market-panel", "right"], ['#bottom-tabs .bottom-tab[data-tab="market"]', "above"]];
 function tipTarget(entry) {
   const list = Array.isArray(entry.targetSel) ? entry.targetSel : [[entry.targetSel, entry.side]];
   for (const [sel, side] of list) {
@@ -2971,6 +3096,24 @@ function placeBubble(b, node, c, flip) {
   if (flip) { b.style.left = "auto"; b.style.right = Math.round(nr.width / k - (x + head.left * w) + 14) + "px"; }
   else { b.style.right = "auto"; b.style.left = Math.round(x + head.right * w + 14) + "px"; }
 }
+// Three customers can react at once, and bubbles beside their heads covered the one in the middle on a phone and met
+// between two of them on a computer (12/13): a reaction bubble sits on the countertop in front of its customer instead,
+// centred on them, its point up at them, in a layer of its own over the counter (the counter is drawn over the
+// customers, so it would hide a bubble of theirs).
+function sayLayer() {
+  let layer = $("say-layer");
+  if (!layer) { layer = el("div", ""); layer.id = "say-layer"; $("scene").insertBefore(layer, $("order-rail")); }
+  return layer;
+}
+function placeSayOnCounter(b, c) {
+  const scene = $("scene"), slot = state.counter.indexOf(c);
+  if (slot < 0) return;
+  // the customer's own spot (where they stand once they have walked in), not where they are this instant
+  const line = scene.clientHeight * (sceneUi("counterTopY") ?? 66) / 100, half = b.offsetWidth / 2;
+  const x = scene.clientWidth * slotX(slot) / 100;
+  b.style.left = Math.round(Math.max(half + 4, Math.min(scene.clientWidth - half - 4, x))) + "px"; // (its middle: translate -50%)
+  b.style.top = Math.round(line - 2) + "px"; // (on the countertop's edge, its point up at them)
+}
 // how far a classmate's head reaches left and right, as fractions of the picture's width: the outline (hair included)
 // from the top of the hair to 30% further down, read once from the picture's see-through pixels
 const headSpans = new Map();
@@ -3031,9 +3174,14 @@ function startTouchDrag(node, payload, artNode, x, y) {
   dragging = payload;
   moveTouchGhost(x, y);
   if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate(8); // a tiny buzz
-  document.addEventListener("touchmove", touchDragMove, { passive: false });
-  document.addEventListener("touchend", touchDragEnd);
-  document.addEventListener("touchcancel", touchDragEnd);
+  // (on the lifted node too: if the pantry or the tray is drawn anew during the drag, the finger's events still come to
+  // the old node, which is no longer in the page, so they would never reach the document; night of 12/13, a phone that
+  // "can't merge by dragging")
+  for (const n of [document, node]) {
+    n.addEventListener("touchmove", touchDragMove, { passive: false });
+    n.addEventListener("touchend", touchDragEnd);
+    n.addEventListener("touchcancel", touchDragEnd);
+  }
 }
 function moveTouchGhost(x, y) {
   const g = touchDrag.ghost, half = touchDrag.size / 2;
@@ -3041,13 +3189,16 @@ function moveTouchGhost(x, y) {
   g.style.top = (y - half - touchDrag.size * .35) + "px"; // a little above the finger, so it can be seen
 }
 function touchDragMove(e) {
-  if (!touchDrag) return;
+  if (!touchDrag || e.wkSeen) return;
+  e.wkSeen = true; // (heard on the node and again on the document)
   e.preventDefault(); // no scrolling while a food is lifted
   const t = e.touches[0];
   if (!t) return;
   if (Math.hypot(t.clientX - touchDrag.x, t.clientY - touchDrag.y) > TOUCH_SLOP) touchDrag.moved = true;
   moveTouchGhost(t.clientX, t.clientY);
-  let n = document.elementFromPoint(t.clientX, t.clientY);
+  // what lies under the lifted picture (drawn a little above the finger) is where it goes: the player aims with the
+  // picture, not with the finger under it (night of 12/13)
+  let n = document.elementFromPoint(t.clientX, Math.max(1, t.clientY - touchDrag.size * .35));
   while (n && !(n._drop && dragging && n._drop.accepts(dragging))) n = n.parentElement;
   if (n !== touchDrag.target) {
     if (touchDrag.target) touchDrag.target.classList.remove("drop-ok");
@@ -3059,10 +3210,12 @@ function touchDragMove(e) {
 }
 function touchDragEnd() {
   if (!touchDrag) return;
-  document.removeEventListener("touchmove", touchDragMove);
-  document.removeEventListener("touchend", touchDragEnd);
-  document.removeEventListener("touchcancel", touchDragEnd);
   const { node, ghost, target, moved } = touchDrag;
+  for (const n of [document, node]) {
+    n.removeEventListener("touchmove", touchDragMove);
+    n.removeEventListener("touchend", touchDragEnd);
+    n.removeEventListener("touchcancel", touchDragEnd);
+  }
   touchDrag = null;
   ghost.remove();
   if (target) target.classList.remove("drop-ok");
@@ -3246,19 +3399,40 @@ function renderPantry(popStack) {
   const items = onHand();
   if (pantryTaste !== "all" && !items.some(i => D.ingredients[i.type].taste === pantryTaste)) pantryTaste = "all";
   drawPantryTabs(items);
-  for (const i of items) {
+  // A food in the wok still counts towards its pile's place, and a pile whose last food is in the wok leaves its cell
+  // empty: the piles stay where they were while the player picks two foods, so the second tap lands on the food they saw
+  // there (night of 12/13: on a phone, 草莓 then 大蒜 put 咖啡 in the wok, the piles having moved under the finger).
+  // They take their sorted places again once the wok is emptied (cooked, or the foods taken back).
+  const inWok = state.pot.filter(Boolean);
+  for (const i of [...items, ...inWok]) {
     if (pantryTaste !== "all" && D.ingredients[i.type].taste !== pantryTaste) continue;
     const k = stackKey(i.type, i.q);
-    if (!piles.has(k)) piles.set(k, { type: i.type, q: i.q, items: [] });
-    piles.get(k).items.push(i);
+    if (!piles.has(k)) piles.set(k, { type: i.type, q: i.q, items: [], wok: 0 });
+    if (inWok.includes(i)) piles.get(k).wok++;
+    else piles.get(k).items.push(i);
   }
   // the most stars first (the user, 12/12 night: "食材柜里高星级的排在最前面"), then the biggest piles ("食材柜的食材要按照
   // 数量从高到低排列"), then the foods' usual order
-  const list = [...piles.values()].sort((a, b) => b.q - a.q || b.items.length - a.items.length || order.indexOf(a.type) - order.indexOf(b.type));
-  if (!list.length) grid.appendChild(el("div", "empty-note", "…"));
-  const inWok = state.pot.filter(Boolean);
+  const size = p => p.items.length + p.wok;
+  const list = [...piles.values()].sort((a, b) => b.q - a.q || size(b) - size(a) || order.indexOf(a.type) - order.indexOf(b.type));
+  if (!list.some(p => p.items.length)) grid.appendChild(el("div", "empty-note", "…"));
   const partner = inWok.length === 1 ? inWok[0].type : null;
   for (const pile of list) {
+    // a pile whose last food sits in the wok keeps its cell, drawn faded with "锅里" (the user, 12/13: "食材柜怎么第一个空了",
+    // then "改成淡色剪影"; it was left empty); tapping it takes the food back out of the wok, like tapping it there
+    if (!pile.items.length) {
+      if (!list.some(p => p.items.length)) continue;
+      const ghost = el("div", "stack ghost");
+      ghost.appendChild(fitArt(ingredientArt(pile.type, pile.q)));
+      ghost.append(el("div", "wok-mark", t("inWokMark")), el("div", "label", ingName(pile.type)));
+      ghost.title = t("inWokTitle", { name: ingName(pile.type) });
+      ghost.addEventListener("click", () => {
+        const slot = state.pot.findIndex(i => i && i.type === pile.type && i.q === pile.q);
+        if (slot >= 0) removeFromPot(slot);
+      });
+      grid.appendChild(ghost);
+      continue;
+    }
     const k = stackKey(pile.type, pile.q);
     const canMerge = pile.items.length >= 2 && pile.q < QUALITY_COUNT - 1;
     const tried = partner && pile.type !== partner && state.failedPairs.includes(pairKey(partner, pile.type));
@@ -3286,25 +3460,36 @@ function renderPantry(popStack) {
     node.addEventListener("click", () => {
       const now = Date.now(), twice = pileTap.key === k && now - pileTap.at < 300;
       clearTimeout(pileTap.timer);
-      if (twice) { pileTap.key = ""; pileTap.merged = now; return mergeStack(pile.type, pile.q); }
-      Object.assign(pileTap, { key: k, at: now });
-      pileTap.timer = setTimeout(() => {
-        pileTap.key = "";
-        const item = onHand().find(i => i.type === pile.type && i.q === pile.q);
+      if (twice) { pileTap.key = ""; pileTap.pending = null; pileTap.merged = now; return mergeStack(pile.type, pile.q); }
+      // A tap on another pile while the last tap still waits puts that last one in the wok first, now: it can't be
+      // half of a double tap any more (12/13 playtest: coffee then scallop within 40ms left only the scallop in the wok)
+      runPileTap();
+      const { type, q } = pile;
+      Object.assign(pileTap, { key: k, at: now, pending: () => {
+        const item = onHand().find(i => i.type === type && i.q === q);
         if (item) putInPot(item.id);
-      }, 300);
+      } });
+      pileTap.timer = setTimeout(runPileTap, 300);
     });
     node.addEventListener("dblclick", () => { // a slower double click with a mouse
       if (Date.now() - pileTap.merged < 700) return;
       clearTimeout(pileTap.timer);
       pileTap.key = "";
+      pileTap.pending = null;
       mergeStack(pile.type, pile.q);
     });
     grid.appendChild(node);
   }
 }
 
-const pileTap = { key: "", at: 0, timer: 0, merged: 0 }; // the last tap on a pile, to tell one tap from two
+const pileTap = { key: "", at: 0, timer: 0, merged: 0, pending: null }; // the last tap on a pile, to tell one tap from two
+function runPileTap() { // the waiting single tap, if any: its food goes into the wok
+  clearTimeout(pileTap.timer);
+  const run = pileTap.pending;
+  pileTap.key = "";
+  pileTap.pending = null;
+  if (run) run();
+}
 
 // UI brief v6 (14.5, 14.9): the pantry never scrolls. The foods stand right on the panel (no cubby frames), 76px, 5 a
 // row, 16px apart, with the name always under each (two lines for a long English name while there is room, else one
@@ -3666,18 +3851,18 @@ function serveOptions(c) {
   return state.dishes.filter(d => takesDish(d, c)).map(d => ({ dish: d, p: paymentFor(d, c) }))
     .sort((a, b) => PAY_RANK[a.p.level] - PAY_RANK[b.p.level] || b.p.total - a.p.total || b.p.mult - a.p.mult || a.dish.id - b.dish.id);
 }
-// A customer's reaction to the dish the player picked (the user, 12/12 night), in warm brown on their slip: in the
-// blank under their order when there is room, else on a little tag just under the slip, never over what they asked
-// for or the buttons. Over their budget: "老板，便宜2金币呗！"; just at it (full price): one of the happy lines ("刚好花光，
-// 吃顿好的！"); too few stars: the stars they need instead ("这道才1★，我要2★！"), no haggling. Picking another dish changes it, un-picking hides it; the serve picker then spells the deal out
-// ("菜价 9 → 按预算收 7 金币").
+// A customer's reaction to the dish the player picked (the user, 12/12 night), in a speech bubble by their head, the
+// same as a dragged dish's haggling (the user, 12/13: "谈价还价风味文字只能以气泡的形式出现在人物附近 不可以出现在订单上";
+// it was written on their slip). Over their budget: "老板，便宜2金币呗！"; just at it (full price): one of the happy lines
+// ("刚好花光，吃顿好的！"); too few stars: the stars they need instead ("这道才1★，我要2★！"), no haggling. Picking another
+// dish changes it, un-picking hides it; the serve picker then spells the deal out ("菜价 9 → 按预算收 7 金币").
 function pairHash(a, b) { return [...(a + "|" + b)].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) | 0, 7); }
 function updateSlipReactions() {
-  const dish = glowDish();
+  const dish = glowDish(), layer = sayLayer(), here = new Set();
   for (const c of state.counter) {
-    const slip = c && slipNodes.get(c.id);
-    if (!slip) continue;
-    let line = slip.querySelector(".slip-react"), text = "";
+    const slip = c && slipNodes.get(c.id), node = c && guestNodes.get(c.id);
+    if (!slip || !node) continue;
+    let bubble = layer.querySelector(`.say-bubble[data-cust="${c.id}"]`), text = "";
     if (dish) {
       const why = refusalOf(dish, c), budget = c.budget ?? budgetOf(c.type, c.minQ + 1);
       if (why === "stars") text = t("reactStars", { have: qName(dish.q), need: qName(c.minQ) });
@@ -3687,15 +3872,22 @@ function updateSlipReactions() {
         else if (quote === budget && p.level === "full") text = tPick("evenLines", pairHash(c.id, dish.id)); // (the same line for this pair)
       }
     }
-    if (!text) { if (line) line.remove(); continue; }
-    if (!line) { line = el("div", "slip-react"); slip.querySelector(".slip-paper").appendChild(line); }
-    if (line.dataset.text !== text) { // (its "★" drawn as the game's star)
-      line.dataset.text = text; line.textContent = ""; starred(line, text);
-      line.classList.remove("in"); void line.offsetWidth; line.classList.add("in");
+    if (!text) { if (bubble) bubble.remove(); continue; }
+    here.add(String(c.id));
+    if (!bubble) {
+      bubble = el("div", "say-bubble on-counter");
+      bubble.dataset.cust = c.id;
+      bubble.setAttribute("role", "status");
+      layer.appendChild(bubble);
     }
-    const rows = slip.querySelector(".slip-rows"), slot = slip.querySelector(".serve-slot");
-    line.classList.toggle("below", slot.offsetTop - (rows.offsetTop + rows.offsetHeight) < 24);
+    if (bubble.dataset.text !== text) { // (its "★" drawn as the game's star; it pops in again when it changes)
+      bubble.dataset.text = text; bubble.textContent = ""; starred(bubble, text);
+      bubble.style.animation = "none"; void bubble.offsetWidth; bubble.style.animation = "";
+    }
+    placeSayOnCounter(bubble, c);
   }
+  // (a customer who left: their bubble goes too)
+  layer.querySelectorAll(".say-bubble").forEach(b => { if (!here.has(b.dataset.cust)) b.remove(); });
 }
 // The user, 12/12 night ("对方想要高星级的菜但是我合成了一个一星的 他没有提醒我 只要在合成一个一星的就可以上菜了"): when no
 // ready dish has the stars a customer needs, but one they would otherwise take is on the tray, their slip's Serve spot
@@ -3727,7 +3919,9 @@ function updateServeButtons() {
     const opts = serveOptions(c);
     const best = opts.reduce((a, o) => !a || o.p.mult > a.p.mult ? o : a, null);
     const hint = best ? null : mergeHint(c);
-    const kind = !best ? (hint ? "merge" : "none") : best.p.level === "full" ? "good" : best.p.level;
+    // (no dish they'd take and no merge to suggest, but dishes on the tray: "查看菜品" opens the picker with every dish
+    // and why they refuse it: the user, 12/13 "即使当前没有任何菜能卖，也可以通过「查看菜品」打开同一个列表")
+    const kind = !best ? (hint ? "merge" : state.dishes.length ? "view" : "none") : best.p.level === "full" ? "good" : best.p.level;
     b.className = "serve-stamp " + kind;
     const text = b.querySelector(".stamp-text");
     text.innerHTML = "";
@@ -3745,6 +3939,9 @@ function updateServeButtons() {
     } else if (kind === "half") {
       text.append(el("span", "", t("serveHalf")));
       b.title = t("serveHalfTitle", { name });
+    } else if (kind === "view") {
+      text.append(el("span", "", t("serveView")));
+      b.title = t("serveViewTitle", { name });
     } else b.title = "";
     b.disabled = kind === "none" || state.over;
   }
@@ -3757,9 +3954,27 @@ function updateServeButtons() {
 // at full price; otherwise a quiet cream button that says what happens ("半价上菜"), so five buttons don't all shout.
 // The card's outline: green at full price, yellow at 80% / 70%, light brown at half. Every figure comes from
 // paymentFor (12/11 sheet), which also pays the coins. Dishes they'd refuse are not listed.
+// Every dish on the tray for this customer, identical ones (same dish, stars, price and seasoning) as one, in four groups
+// (the user's table, 12/13: "按能不能卖、口味对不对来排，金额只在同组内决定顺序"): 1 they'd take it and it meets every demand
+// (green), 2 they'd take it, their taste, another demand missed (amber), 3 they'd take it, the wrong taste (half price,
+// beige), 4 they refuse it (last, faded, the reason on a dead button; too few stars first, as more stars would sell it).
+// Within a group, the most coins first. Until then the picker listed only the dishes they'd take, by price level.
+function pickGroups(c) {
+  const groups = [];
+  for (const dish of state.dishes) {
+    const g = groups.find(x => x.dish.recipeId === dish.recipeId && x.dish.q === dish.q && x.dish.price === dish.price
+      && x.dish.seasonUsed === dish.seasonUsed);
+    if (g) { g.ids.push(dish.id); continue; }
+    const p = paymentFor(dish, c), why = refusalOf(dish, c);
+    const rank = why ? 4 : p.tasteOk && (!c.want || p.wantOk) && !p.disliked ? 1 : p.tasteOk ? 2 : 3;
+    groups.push({ dish, p, why, rank, ids: [dish.id] });
+  }
+  const starsFirst = g => g.rank === 4 && g.why !== "stars" ? 1 : 0;
+  return groups.sort((a, b) => a.rank - b.rank || starsFirst(a) - starsFirst(b) || b.p.total - a.p.total || a.dish.id - b.dish.id);
+}
 function pickRow(g, c, onServe) {
-  const { dish, p } = g, r = recipeById(dish.recipeId), level = p.level;
-  const row = el("div", "pick-row haggle " + level + (dishPicked && g.ids.includes(selectedDish) ? " selected" : ""));
+  const { dish, p } = g, r = recipeById(dish.recipeId), level = p.level, refused = g.rank === 4;
+  const row = el("div", "pick-row haggle g" + g.rank + (dishPicked && g.ids.includes(selectedDish) ? " selected" : ""));
   const info = el("div", "pick-info");
   const head = el("div", "pick-head");
   head.appendChild(el("span", "pick-name", dishName(r))); // (no ★ after the name since the user's notes, 12/12 night)
@@ -3776,12 +3991,25 @@ function pickRow(g, c, onServe) {
   if (c.dislike) check(!p.disliked, t(p.disliked ? "pickWith" : "pickWithout", { name: ingName(c.dislike) }));
   info.append(head, checks); // (no 全价 / 八折 / 半价 after the checks since the user's reference picture, 12/12 night: the
   // button and the card's colour say it)
+  if (refused) { // a dish they refuse: its checks, then why on a dead button; with the stars only short, how to sell it
+    if (g.why === "stars" && !refusalOf({ ...dish, q: c.minQ }, c)) info.appendChild(el("div", "pick-upgrade", t("pickUpgrade", { n: c.minQ + 1 })));
+    const why = el("button", "pick-btn refused", g.why === "stars" ? t("pickNeedStars", { n: c.minQ + 1 })
+      : g.why === "dislike" ? t("pickRefDislike") : t("pickRefNeither"));
+    why.type = "button";
+    why.disabled = true;
+    row.append(dishArt(r, dish.q), info, why);
+    return row;
+  }
   // outside, only what the order brings in ("本单到账 🪙22") and the button (the user's notes, 12/12 night: "金额拆分全部收进
   // '价格明细'"); the button says what happens, never a sum: 上菜, 八折卖出 or 半价上菜
+  // (since the user's spec of 12/13: two lines level with the button, "菜价 🪙36" big and dark brown, the dish's price as
+  // it stands, stars and seasoning in it; under it small "实际到账 58", the number green; it was "本单到账 🪙22")
   const price = el("div", "pick-price");
-  const num = el("span", "pick-num");
-  num.append(uiImg(D.ui.coin), el("b", "", p.total));
-  price.append(el("small", "pick-total", t("pickTotal")), num);
+  const dishPrice = el("div", "pick-dish-price");
+  dishPrice.append(el("span", "pick-price-label", t("pickPrice")), uiImg(D.ui.coin), el("b", "", dish.price));
+  const got = el("div", "pick-got");
+  got.append(el("span", "", t("pickTotal")), el("b", "", p.total));
+  price.append(dishPrice, got);
   const btn = el("button", "pick-btn " + (level === "full" ? "good" : "soft"),
     level === "full" ? t("pickServe") : level === "part" ? t("servePart", partVars(p)) : t("serveHalf"));
   btn.type = "button";
@@ -3792,31 +4020,43 @@ function pickRow(g, c, onServe) {
   // line, label left, value right (the user's second reference picture, 12/12 night): 菜品原价, 指定食材加价 (the rule's
   // standard amount), 预算封顶 19 → 16, 八折 / 半价 X → Y, 全对奖励, 首卖奖励 (only when there is one), and under a dashed
   // line 本单到账 in green; no note under it ("按图就好"). The dish keeps its price on the tray; only this sale is capped.
-  const budget = c.budget ?? budgetOf(c.type, c.minQ + 1), quote = dish.price + (p.markup || 0);
-  const over = quote > budget, even = !over && quote === budget && level === "full";
+  const budget = c.budget ?? budgetOf(c.type, c.minQ + 1), quote = dish.price + (p.markup || 0), over = quote > budget;
+  // (no haggling or happy words on the card since 12/13, the user: "谈价还价风味文字只能以气泡的形式出现在人物附近": the customer
+  // says them in a bubble at the counter when the dish is picked; the figures below still show the budget's cap)
   const bar = el("div", "pick-bargain");
-  if (over || even) {
-    const v = { price: dish.price, budget, gap: quote - budget, pay: p.pay, ...partVars(p) };
-    bar.appendChild(el("span", "pick-say", t("quote", { text: over
-      ? tPick("haggleLines", Math.random() < 0.35 ? 0 : 1 + Math.floor(Math.random() * 99), v)
-      : tPick("evenLines", pairHash(c.id, dish.id), v) }))); // (the same happy line as on this customer's slip)
-  }
   const toggle = el("button", "pick-detail-btn", t("priceDetail")), list = el("div", "pick-detail");
-  const line = (label, value, cls = "") => {
+  // the bill (the user's spec, 12/13): 顾客支付 (菜品售价, 指定食材加价 in blue, the budget's cap and the discount as they
+  // apply so it adds up, 菜钱小计), 系统奖励 (完美匹配, 首次出售 in gold-brown; left out with neither), a thin line and
+  // 实际到账 in green. Figures from paymentFor, the same that are paid: price + markup, capped, times the discount,
+  // rounded down, is the subtotal; the bonuses come on top, outside the budget.
+  // Laid out left and right after the user's reference picture (12/13, "上菜界面应该是这样的设计 左右的"): 顾客支付 in the
+  // left column, 系统奖励 in the right one (each under a pill), a thin line between them, and 实际到账 in a band across
+  // the foot. With no bonus the right column says so ("无"), so the two halves keep their places.
+  const line = (into, label, value, cls = "") => {
     const d = el("div", "pick-detail-row" + cls);
     d.append(el("span", "", label), el("b", "", value));
-    list.appendChild(d);
+    into.appendChild(d);
+  };
+  const column = (cls, label) => {
+    const col = el("div", "pick-detail-col " + cls);
+    col.appendChild(el("div", "pick-detail-group", label));
+    list.appendChild(col);
+    return col;
   };
   let now = quote;
   const plus = isZh() ? "＋" : "+";
-  line(t("detailBase"), dish.price);
-  if (p.markup) line(t("detailMarkup"), plus + p.markup);
-  if (over) { line(t("detailCap"), quote + " → " + budget); now = budget; }
-  if (level === "part") line(t("detailPart", partVars(p)), now + " → " + p.pay);
-  if (level === "half") line(t("detailHalf"), now + " → " + p.pay);
-  if (p.reward) line(t("detailReward"), plus + p.reward);
-  if (p.discovery) line(t("detailFirst"), plus + p.discovery);
-  line(t("detailTotal"), p.total, " total");
+  const pay = column("pay", t("detailGroupPay"));
+  line(pay, t("detailBase"), dish.price);
+  if (p.markup) line(pay, t("detailMarkup"), plus + p.markup, " markup");
+  if (over) { line(pay, t("detailCap"), quote + " → " + budget, " adjust"); now = budget; }
+  if (level === "part") line(pay, t("detailPart", partVars(p)), now + " → " + p.pay, " adjust");
+  if (level === "half") line(pay, t("detailHalf"), now + " → " + p.pay, " adjust");
+  line(pay, t("detailSubtotal"), p.pay, " subtotal");
+  const bonus = column("bonus", t("detailGroupBonus"));
+  if (p.reward) line(bonus, t("detailReward"), plus + p.reward, " bonus");
+  if (p.discovery) line(bonus, t("detailFirst"), plus + p.discovery, " bonus");
+  if (!p.reward && !p.discovery) bonus.appendChild(el("div", "pick-detail-none", t("detailNoBonus")));
+  line(list, t("detailTotal"), p.total, " total");
   toggle.type = "button";
   toggle.setAttribute("aria-expanded", "false");
   list.hidden = true;
@@ -3842,7 +4082,8 @@ function pickRequest(c) {
   if (c.want || c.dislike) {
     const foods = el("span", "pick-req-foods");
     if (c.want) foods.appendChild(el("span", "pick-req-food", t("slipLikes") + ingName(c.want)));
-    if (c.dislike) foods.appendChild(el("span", "pick-req-food no", t("slipNo") + ingName(c.dislike)));
+    if (c.dislike) foods.appendChild(el("span", "pick-req-food no", refusesDisliked(c) ? t("slipNo") + ingName(c.dislike)
+      : t("pickHalfFood", { name: ingName(c.dislike) }))); // ("含草莓只付半价" for a Regular: 12/13 playtest)
     wants.appendChild(foods);
     // a food that starts a line has no bar before it (it starts a line when it begins below the one before it: sizes differ,
     // so a mere baseline shift is not a new line)
@@ -3860,25 +4101,20 @@ function pickRequest(c) {
 function closeModal() { modalQueue.shift(); openNextModal(); }
 function serveClicked(custId) {
   const c = state.counter.find(x => x && x.id === custId);
-  if (!c || state.over || seasoning) return;
-  const opts = serveOptions(c);
-  if (!opts.length) { // (the slip's merge hint: say it in full and pick that dish on the tray)
+  if (!c || state.over || seasoning || !state.dishes.length) return;
+  if (!serveOptions(c).length) { // (the slip's merge hint: say it in full and pick that dish on the tray)
     const h = mergeHint(c);
-    if (h) { toast(mergeHintText(c, h)); selectDish(h.dish.id); }
-    return;
-  }
+    if (h) { toast(mergeHintText(c, h)); selectDish(h.dish.id); return; }
+  } // (else, nothing they'd take: "查看菜品" opens the same list, every dish refused and why: the user, 12/13)
   hideDishTip();
-  const groups = [];
-  for (const o of opts) {
-    const g = groups.find(x => x.dish.recipeId === o.dish.recipeId && x.dish.q === o.dish.q && x.dish.price === o.dish.price
-      && x.dish.seasonUsed === o.dish.seasonUsed);
-    if (g) g.ids.push(o.dish.id); else groups.push({ ...o, ids: [o.dish.id] });
-  }
+  const groups = pickGroups(c);
   // the customer's spot is looked up again when the player answers; of identical dishes, the selected one goes
   const go = g => {
     const slot = state.counter.findIndex(x => x && x.id === custId);
     if (slot >= 0) serve(g.ids.includes(selectedDish) ? selectedDish : g.ids[0], slot);
   };
+  // (the picker opens for one dish too: the user, 12/13 afternoon, "只剩一份菜可以上的时候也需要上菜按钮 点开的那个界面吧？";
+  // a single dish at full price went straight to the customer for a few hours that day, from a playtest report)
   const body = el("div", "pick-body");
   const list = el("div", "pick-list");
   for (const g of groups) list.appendChild(pickRow(g, c, () => { closeModal(); go(g); }));
@@ -4044,10 +4280,12 @@ function fillSlip(slip, c) {
       foods.appendChild(like);
     }
     // the food they won't eat, faded, one red pen line through it (a Food Critic refuses a dish with it)
+    // ("不要：" on every slip: a Regular's read "含🍓半价" for a few hours on 12/13, then the user: "这里只显示想吃和不要的食材
+    // 含半价这三个字删除"; the tooltip says what it costs: half for a Regular, a refusal from a Food Critic)
     if (c.dislike) {
       const no = el("span", "slip-no food-no match m-dislike");
-      no.title = t(econ(typeKey(c.type) + "_REJECT_DISLIKED_INGREDIENT", 0) === 1 ? "dislikeRefuseTitle" : "dislikeTitle",
-        { name: ingName(c.dislike) });
+      no.title = t(refusesDisliked(c) ? "dislikeRefuseTitle" : "dislikeTitle", { name: ingName(c.dislike) });
+      no.setAttribute("aria-label", no.title);
       const food = el("span", "no-food");
       food.appendChild(fitArt(ingredientArt(c.dislike)));
       no.append(el("span", "slip-label", t("slipNo")), food);
@@ -4178,8 +4416,17 @@ function walkIn(node, slot, slip) {
     setTimeout(() => {
       node.classList.remove("walking"); node.classList.add("arrived");
       if (slip) { slip.classList.remove("arriving"); slip.classList.add("arrived"); }
+      serveTipWhenReady();
     }, WALK_MS);
   }, delay + 30);
+}
+
+// The 上菜 tip ("点订单上的「上菜」…") points at an order's 上菜 stamp, so it opens once a dish is ready and an order on the
+// string would take one: a first dish cooked before anyone came in waits for the customer (night of 12/13: on a phone it
+// opened over an empty counter, its point on the tray)
+const SERVE_STAMP_SEL = "#order-rail .slip.arrived .serve-stamp:not(.none)";
+function serveTipWhenReady() {
+  if (state.dishes.length && document.querySelector(SERVE_STAMP_SEL)) showTip("serve", [[SERVE_STAMP_SEL, "below"], ["#tray-area", "above"]]);
 }
 
 function walkOut(node, leave) {
@@ -4229,7 +4476,11 @@ function figureOf(c) {
   const key = c.look.split("/").pop().replace(/\.[a-z]+$/i, "").replace(/^customer_/i, "").toLowerCase();
   return Object.assign({ top: 0.02, waist: 0.76 }, D.classmateFigureDefault, (D.classmateFigures || {})[key]);
 }
-function guestSize(c) { return lookSize(c.look) * (behindCounter() ? (sceneUi("customerScale") || 1) : 1); }
+function guestSize(c) {
+  // (a tall phone's taller counter, a phone held sideways: fitStage)
+  const key = land ? "landCustomerScale" : portrait && $("stage").classList.contains("roomy") ? "roomyCustomerScale" : "customerScale";
+  return lookSize(c.look) * (behindCounter() ? (sceneUi(key) || sceneUi("customerScale") || 1) : 1);
+}
 function placeGuest(node, c) {
   if (!behindCounter()) { // on the floor in front of the counter, as before
     node.style.setProperty("--size", lookSize(c.look));
@@ -4241,6 +4492,8 @@ function placeGuest(node, c) {
   const tall = 340 * guestSize(c);
   node.style.setProperty("--size", tall / 340);
   node.style.setProperty("--cut", Math.round(f.waist * tall) + "px"); // the counter's edge, from the picture's top
+  node.style.setProperty("--shade", Math.round(Math.min(60, tall * .14)) + "px"); // its shadow on them: 60px on a computer,
+  // in proportion on a phone, where they are drawn half as big (it covered a third of them there: night of 12/13)
   node.style.bottom = Math.round(h - line - (1 - f.waist) * tall) + "px";
   node.dataset.head = Math.round(line - (f.waist - f.top) * tall); // the top of the hair, from the scene's top
 }
@@ -4434,27 +4687,61 @@ function toast(msg, bad = false) {
 function fitStage() {
   const stage = $("stage"), vv = window.visualViewport;
   const vw = vv ? vv.width * vv.scale : window.innerWidth, vh = vv ? vv.height * vv.scale : window.innerHeight;
-  const was = portrait;
-  portrait = vw < vh * 0.82; // taller than wide: a phone held upright, a tablet standing
-  STAGE_W = portrait ? PORTRAIT_W : 1920;
-  STAGE_H = portrait ? Math.max(PORTRAIT_MIN_H, Math.round(PORTRAIT_W * vh / vw)) : 1080;
+  const was = portrait, wasLand = land;
+  // a phone held sideways, or any window this low and wide (the user, 12/13: "移动端横屏你也做一下适配吧"; the desktop
+  // stage was drawn a third its size there): the phone's own parts, side by side (style.css #stage.land), on a stage
+  // LAND_H tall and as wide as the window's shape. It counts as the phone layout (portrait) everywhere else.
+  land = vw >= vh * 0.82 && vh < LAND_MAX_VH;
+  portrait = vw < vh * 0.82 || land; // taller than wide: a phone held upright, a tablet standing
+  STAGE_W = land ? Math.max(LAND_MIN_W, Math.round(LAND_H * vw / vh)) : portrait ? PORTRAIT_W : 1920;
+  STAGE_H = land ? LAND_H : portrait ? Math.max(PORTRAIT_MIN_H, Math.round(PORTRAIT_W * vh / vw)) : 1080;
   stage.classList.toggle("portrait", portrait);
+  stage.classList.toggle("land", land);
   // the bell: in the scene's corner on the desktop stage; on a phone, in the bar under the kitchen beside the two tabs,
   // where it covers no customer and a thumb reaches it
   const bell = $("bell-area"), home = portrait ? $("bottom-tabs") : $("scene");
   if (bell && home && bell.parentElement !== home) home.appendChild(bell);
+  // the price list's button: beside the market's sign on the computer (the user's picture, 12/13 evening); a phone has no
+  // sign (its tab says 今日市场), so there it sits in the market's top right corner
+  const prices = $("price-list-btn"), pricesHome = portrait ? $("market-panel") : $("market-sign");
+  if (prices && pricesHome && prices.parentElement !== pricesHome) pricesHome.appendChild(prices);
   stage.style.width = STAGE_W + "px";
   stage.style.height = STAGE_H + "px";
   stage.style.setProperty("--stage-h", STAGE_H + "px"); // (style.css: the recipe book's height on a phone)
+  // the counter scene's height on a phone, and on a tall one ("roomy") the order slips' (style.css #stage.portrait.roomy)
+  // (below 90px more the bigger slips would not fit above the heads: the phone layout stays as it was)
+  const room = portrait && !land ? Math.min(PORTRAIT_SCENE_GROW, STAGE_H - PORTRAIT_SCENE_FROM) : 0, extra = room >= 90 ? room : 0;
+  const rowWas = stage.style.getPropertyValue("--scene-row") + (land ? "land" : "");
+  stage.style.setProperty("--scene-row", PORTRAIT_SCENE + extra + "px");
+  const rail = $("order-rail");
+  if (land) {
+    // sideways: the kitchen, tabs and market or pantry in a column on the right (45% of the stage, 520-700px, and the
+    // counter keeps at least 690px, room for three 200px slips), the counter on the left, as tall as the stage under the
+    // top bar; its slips as wide as its three spots allow (31% of its width apart), the bigger ("roomy") ones from 222px
+    const right = Math.max(520, Math.min(700, STAGE_W - 748, Math.round(STAGE_W * .45)));
+    const slipW = Math.max(200, Math.min(250, Math.floor((STAGE_W - 58 - right) * .31) - 6));
+    stage.style.setProperty("--land-right", right + "px");
+    rail.style.setProperty("--w", slipW + "px");
+    stage.classList.toggle("roomy", slipW >= 222);
+    if (slipW >= 222) rail.style.setProperty("--h", "290px"); else rail.style.removeProperty("--h");
+  } else {
+    rail.style.removeProperty("--w");
+    stage.classList.toggle("roomy", extra > 0);
+    if (extra) rail.style.setProperty("--h", Math.round(206 + extra * .6) + "px");
+    else rail.style.removeProperty("--h");
+  }
   stageScale = Math.min(vw / STAGE_W, vh / STAGE_H);
   stage.style.setProperty("--px", (1 / stageScale).toFixed(4) + "px"); // one screen pixel (the day's summary is sized in them)
   viewW = vw;
   stage.style.transform = `scale(${stageScale})`;
   stage.style.left = (vw - STAGE_W * stageScale) / 2 + "px";
   stage.style.top = (vh - STAGE_H * stageScale) / 2 + "px";
-  if (portrait !== was && state) relayout();
+  if ((portrait !== was || land !== wasLand || rowWas !== stage.style.getPropertyValue("--scene-row") + (land ? "land" : "")) && state) relayout();
   if (!$("modal").classList.contains("hidden") && modalQueue[0] && modalQueue[0].fit) modalQueue[0].fit();
+  // (no more "把手机竖过来玩吧" for a phone held sideways: it has a layout of its own since 12/13, above)
+  document.body.classList.remove("sideways");
 }
+let rotateDismissed = false; // "仍然横着玩" (the sideways hint, unused since the sideways layout of 12/13)
 // The layout changed (a phone turned, a window resized across the line): the scene's picture, where the customers stand
 // and how big the slips are follow, then everything is drawn again.
 function relayout() {
@@ -4483,6 +4770,10 @@ function initStaticText() {
   $("pot-hint").textContent = t("potHint");
   $("cook-btn").textContent = t("cook");
   $("recipe-btn").title = t("recipeBookHint");
+  $("price-list-btn").textContent = t("priceListBtn");
+  $("price-list-btn").title = t("priceListHint");
+  $("rotate-text").textContent = t("rotateHint");
+  $("rotate-anyway").textContent = t("rotateAnyway");
   $("home-label").textContent = t("homeBtn");
   $("home-btn").title = t("homeTitle");
   $("tray-title").textContent = t("trayTitle");
@@ -4520,7 +4811,9 @@ function init() {
   $("cook-btn").addEventListener("click", cook);
   $("wok").addEventListener("click", e => { if (cookAnim && !e.target.closest(".pot-slot")) cookAnim.finish(); });
   $("recipe-btn").addEventListener("click", () => showRecipeBook());
+  $("price-list-btn").addEventListener("click", () => showPriceList());
   $("home-btn").addEventListener("click", goHome);
+  $("rotate-anyway").addEventListener("click", () => { rotateDismissed = true; document.body.classList.remove("sideways"); });
   $("tray-more").addEventListener("click", scrollTray);
   $("tray").addEventListener("scroll", () => { hideDishTip(); requestAnimationFrame(updateTrayMore); }, { passive: true });
   $("tray").addEventListener("wheel", e => { // a mouse wheel scrolls the strip sideways
@@ -4741,15 +5034,23 @@ function showHowTo() {
 function fitHowTo() {
   const card = $("modal-card");
   if (!card.classList.contains("how-card")) return;
-  if ($("stage").classList.contains("portrait")) return card.style.removeProperty("--u"); // (the page scrolls there)
+  const page = card.querySelector(".how-page"), hint = () => page && page.dispatchEvent(new Event("scroll")); // (its "more" hint)
+  if ($("stage").classList.contains("portrait")) { card.style.removeProperty("--u"); return hint(); } // (the page scrolls there)
   card.style.maxHeight = "none"; // (measured at its full size)
   fitCardU("how-card", 48);
   card.style.maxHeight = "";
+  hint();
 }
 function buildHowTo() {
   const pages = S.howPages || LANGS.en.howPages;
   const all = document.createDocumentFragment(), wrap = el("div", "how-wrap"), tabs = el("div", "how-tabs"), page = el("div", "how-page");
   tabs.setAttribute("role", "tablist");
+  // when the page runs on below the card's foot (a small phone), its foot fades and says so (12/13 playtest at 320x568:
+  // the words were cut off above 返回游戏, with nothing to say there was more)
+  const more = el("p", "how-more", t("howMore"));
+  more.setAttribute("aria-hidden", "true");
+  const hint = () => page.classList.toggle("more", page.scrollTop + page.clientHeight < page.scrollHeight - 6);
+  page.addEventListener("scroll", hint, { passive: true });
   const draw = () => {
     tabs.innerHTML = "";
     pages.forEach((pg, i) => {
@@ -4775,6 +5076,8 @@ function buildHowTo() {
       row.append(howIcon(it.icon), words);
       page.appendChild(row);
     }
+    page.appendChild(more);
+    requestAnimationFrame(hint);
   };
   draw();
   wrap.append(tabs, page);
@@ -4877,7 +5180,7 @@ function leaveTitle() {
   $("title-screen").classList.add("gone");
   setTimeout(() => {
     showTip("welcome", "#scene-panel", "center");
-    showTip("buy", "#market-panel", "right");
+    showTip("buy", BUY_TIP_AT);
     showTip("bell", "#roll-btn", "right");
     showTip("cook", "#wok-area", "right");
   }, 500);

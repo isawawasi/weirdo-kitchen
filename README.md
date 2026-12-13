@@ -928,15 +928,20 @@ players' accounts stay stored on claude.ai but the game no longer reads them; ea
 own save. A game moves to another computer or browser only by playing it there from the start.
 
 ## Unlocks need new recipes too (12/13)
-"解锁方式有修改 对应的游戏内的也要修改一下哈", with the team's `Weirdo_Kitchen_Economy_Unlock_Multistage_Candidate.xlsx`, which is
-now `../Weirdo_Kitchen_Economy.xlsx` (the sheet before it is kept as `../Weirdo_Kitchen_Economy_old_2026-12-12.xlsx`;
-`python3 tools/build_data.py` rebuilt `data/economy.js`; the menu did not change).
-- Stage k unlocks once Total Sales reach `UNLOCK_THRESHOLD_k` (23, 48, 78, 110, 155, 200, 250, 300, 355, 415, 480, 550, 630,
-  725, 835, 960, 1100) and `UNLOCK_NEW_RECIPES_k` recipes (1 for stages 1-4, 2 for 5-9, 3 for 10-13, 4 for 14-16, 5 for
-  17) have been discovered since the last unlock (`state.unlockBaseline`: the recipes known at that unlock). With
+"解锁方式有修改 对应的游戏内的也要修改一下哈", with the team's `Weirdo_Kitchen_Economy_Unlock_Multistage_Candidate.xlsx`
+(kept as `../Weirdo_Kitchen_Economy_old_2026-12-13_multistage.xlsx`; the sheet before it as
+`../Weirdo_Kitchen_Economy_old_2026-12-12.xlsx`). At midday "新的解锁 更新一下" brought the team's
+`Weirdo_Kitchen_Economy_Unlock_2345_Paced_Candidate.xlsx`, now `../Weirdo_Kitchen_Economy.xlsx`: only the unlock numbers
+differ from the morning's sheet; `python3 tools/build_data.py` rebuilt `data/economy.js` (the menu did not change).
+- Stage k unlocks once Total Sales reach `UNLOCK_THRESHOLD_k` (23, 85, 220, 255, 315, 385, 465, 565, 650, 725, 800, 875,
+  950, 1025, 1100, 1170, 1240; the morning's sheet: 23, 48, 78, 110, 155, 200, 250, 300, 355, 415, 480, 550, 630, 725,
+  835, 960, 1100) and `UNLOCK_NEW_RECIPES_k` recipes (2 for stages 1-7, 3 for 8-12, 4 for 13-15, 5 for 16-17; the
+  morning's: 1 for 1-4, 2 for 5-9, 3 for 10-13, 4 for 14-16, 5 for 17) have been discovered since the last unlock (`state.unlockBaseline`: the recipes known at that unlock). With
   `UNLOCK_ALLOW_FEWER_RECIPES` the target is never more than the recipes still to find with the unlocked foods, so stage 1
   needs sales only (the starters make just the two recipes known at the start). Checked after every sale and every
-  discovery (a discovery's unlock pops up after its 发现新菜 card); recipes found beyond a target don't carry over.
+  discovery (a discovery's unlock pops up after its 发现新菜 card). Recipes found beyond a target while the sales are
+  still short count towards the next stage (the user, 12/13: "新菜做完了 但是销售额没到，在这期间新做出来的菜 得计入下一阶段吧？";
+  until then they did not carry over): an unlock moves `unlockBaseline` on by the stage's need, not to all known.
 - A save from before this version keeps its place: its baseline comes from its log (recipes found since its last unlock).
 - The foods block's note: "总销售额 50 / 48 · 新菜 0/1 · 下一个：…" (the recipe part only when the stage needs recipes).
   Sales reached and recipes still missing: the block is `.wait` and the recipe count is underlined. On phones the note
@@ -947,6 +952,11 @@ now `../Weirdo_Kitchen_Economy.xlsx` (the sheet before it is kept as `../Weirdo_
 - With all 21 foods unlocked (`SECOND_INGREDIENT_TASTE_HINT`) the recipe book's 待探索 view shows, for an opened food, the
   taste of the unknown food of each recipe still to find (one taste tag per recipe, never its name); the last unlock's
   popup says so.
+- Bots on the same seeds (10 smart, 2 rich, 2 random on each sheet; no script errors on either): with the morning's
+  sheet 8 of the 10 smart bots reached 18-21 foods and the rich ones won in 49 and 53 days; with the midday sheet 8 of
+  the 10 smart bots were held at 6-8 foods by days 5-11 (two lost, stuck; the rest met a Food Critic order the bot cannot
+  fill), one rich bot won in 61 days and the other was stuck on day 5. Food Critics come at 53 sales and orders want
+  more stars from 120, both now before the 3rd unlock (220). Reported to the user; no numbers were changed.
 - Not in the game (the user chose "只改解锁"): the sheet's character budgets (`JUNYU_BUDGET_ADD`, `BOKE_*`,
   `FEIER_BUDGET_SPREAD`) are in `data/economy.js` but nothing uses them yet.
 
@@ -997,3 +1007,169 @@ keep their words and take the same look.
   button, the unlock panel, a slip's swap corner); `showTip` takes a selector or a list of `[selector, side]` tried in
   order (上菜: an order's stamp, else the tray; 调味: the Season button, else the tray). Where the asked side has no room the
   bubble goes to the other side, then above / below, so it never covers its target. Fonts re-fetched for 「」供厅噢拒越足错.
+
+## Phone checks (night of 12/13)
+"手机版拖动无法合成2星 然后人物下边有黑色灰蒙蒙的 还有一些适配的按钮 还有大小 还有想吃的文字漏了 ，以及超出边框的 都检查一下".
+Checked at phone sizes (375×667, 375×812, 600×1067/1298/1022, 768×1024) and on the desktop in both languages, with an
+overflow audit of every screen and 32 automated playthroughs (no script errors).
+- Finger drag: what a lifted food or dish is dropped on is what lies under its picture (drawn a little above the finger),
+  not under the finger, so players aim with the picture. The drag also keeps working when the pantry or tray is drawn
+  anew while the finger is down (the move / end listeners sit on the lifted node too, which a redraw takes out of the
+  page). Letting go of a pile where it was lifted, without moving, still merges nothing; two quick taps still merge.
+- The shade under the customers is sized to each figure (14% of its height, at most 60px) instead of a fixed 60px band
+  that covered a third of a phone's smaller figures; lighter in the phone layout.
+- Phone order slips show "想吃" / "不要" again (16px) beside their pictures (26px); the slip names and the next unlock's
+  name have room for letters that hang below the line; the recipe book's taste chips wrap to two rows on a phone.
+- On a phone the 上菜 stamp and the Season button take a finger more easily (an unseen larger hit area; a bigger button).
+  The tab bar is 60px (was 52) and the bell (开门迎客) as tall as the tabs beside it (it was its text's height, some 18
+  screen px on a 375px phone); 首页, EN, ?, the sound, 开炒! and 菜谱 reach a little further, unseen.
+- A touch phone held sideways (under 560px tall) shows "把手机竖过来玩吧" with a 仍然横着玩 button (not asked again that
+  visit): sideways the desktop stage is drawn at about a third of its size.
+- Words: the seasoning caption breaks into two even lines; "明早市场补货 · 开门前购买享原价" breaks only at its dot in
+  Chinese; paragraphs avoid a lone last character (text-wrap: pretty, where the browser has it). In the serve picker the
+  stars stay over the dish's picture, clear of its name. A new day starts with no dish picked.
+- Found while playing: the pantry piles kept their places only until a food went into the wok, then re-sorted by count,
+  so a second tap could land on another food (草莓 then 大蒜 put 咖啡 in the wok). Now a food in the wok still counts
+  towards its pile's place, and a pile whose last food is in the wok leaves its cell empty; the piles take their
+  sorted places again once the wok is emptied. The 上菜 tip waits until an order on the string would take a ready
+  dish (it used to open over an empty counter when the first dish was cooked before the bell, pointing at the tray).
+
+## Playtest fixes (12/13 midday)
+From a playtest report the user pasted (50 fresh starts to the first sale at 1280x720, 390x844, 360x640 and 844x390, and
+one full day), its own order: the lost tap first, then the small orders on a phone.
+- Two foods tapped quickly both go into the wok: a tap on another pile puts the last tap's food in first (`runPileTap`);
+  two quick taps on the same pile still merge. (All piles shared one 300ms wait: coffee then scallop within 40ms left
+  only the scallop, and 开炒! stayed grey.)
+- A tall phone (390x844 with no browser bars, say): the counter scene grows by up to 140px into the height the market
+  and the pantry don't need (`--scene-row`, class `roomy`, `PORTRAIT_SCENE*` in js/game.js; the bottom panel keeps 420px,
+  room for a full market), the classmates are drawn at 0.66 (`roomyCustomerScale`), and the slips are 222 wide and up
+  to 290 tall with bigger writing, a 104x48 Serve stamp (23px words, 20px in English) and a bigger swap corner. On a
+  390x844 screen the Serve stamp went from some 36x15 to 57x27 screen px.
+- Every phone: the counter line 91% down the scene (was 88%; the picture 143.1%, was 138.5%) and the classmates at 0.52
+  (was 0.55), so the slips are 213 tall and no longer drawn at 95% to clear the heads, with an 84x36 Serve stamp in 20px
+  words (was 70x29, 17px): 46x21 screen px on a 390x664 screen (an iPhone under Safari's bars), was 36x16. The swap price
+  17px (was 15).
+- (Undone the same afternoon, the user: "只剩一份菜可以上的时候也需要上菜按钮 点开的那个界面吧？": the picker opens for one
+  dish too.) One dish a customer would take (copies of it count as one), at full price and within their budget: Serve gave it to
+  them at once, without the picker. A choice of dishes, a discount (80% / 70% / half) or a haggle still opens the picker,
+  and so does a player's first Serve (the 上菜 tip describes the picker; kept with the tips seen as `servePicker`).
+- The payment card hangs over the order just served, from the top of the scene, instead of on the counter in front of the
+  customer, where it covered the stove and the dish tray for two seconds (on a computer too); 330 wide on a phone.
+- The 早市 tip ("记得开门前囤货"): a player's first ring while it is unread shows it (`promoteTip`) and the shop stays shut;
+  the next ring opens. On a phone showing the pantry it points at the market's tab.
+- Tips wait, unseen, while a pop-up is open: the 调味 tip had hung behind the first unlock's pop-up.
+- (Undone that afternoon on the slip, the user: "这里只显示想吃和不要的食材 含半价这三个字删除": every slip says "不要："
+  again, its tooltip still says a Regular pays half.) A Regular's slip said "含🍓半价" for the food they won't eat, and
+  the picker says "含草莓只付半价" (kept): "不要" read as a refusal. A Food Critic's slip still says "不要：🍓" (they refuse it): `refusesDisliked`.
+  Fonts re-fetched for 含.
+- The swap corner's title and aria-label said "[object HTMLSpanElement]" for the price (a variable named price hid the
+  price's words); they say "免费" / "2 金币" again.
+- 怎么玩 on a small phone (320x568): a page that runs on below the card fades at its foot with "↓ 下滑查看更多" until its
+  end (`.how-more`).
+- Already fixed when the report came: the recipe book's taste chips at 360x640 (two rows since the night of 12/13). Not
+  done: a layout for a phone held sideways (844x390); the user chose a portrait-only phone layout, and a touch phone held
+  sideways is asked to turn upright (仍然横着玩 keeps it). Asked whether to build one, the user: "先不做".
+- Ten bot games on this version (phone sizes and the desktop): no script errors.
+
+## Phone fixes from the user's screenshots; a layout for a phone held sideways (12/13 afternoon)
+The user's screenshots came from the GitHub Pages copy, which did not have the night's or the day's changes yet.
+- The bell on a phone: as tall as the tabs since the night; ready to ring it no longer grows 6% and tilts 2 degrees out
+  of the bar (the whole pill did, `nudge`): it stays straight, glows, and its bell rings (`bell-glow`, `bell-ring`).
+- Closing time: the slip's button says "下一天" (was "打烊 · 下一天", the user: "把打烊俩字删了 就保留下一天"; English "Next
+  day"); the 打烊时间 tip is shorter (four lines, ending "准备好了，就点纸条上的「下一天」"; the user: "就用这版"), and 怎么玩 says
+  "点击纸条上的“下一天”".
+- The empty tray says "还没有菜，先去开炒吧。" (was "做好的菜会放在这里。", the tray's title again).
+- What a customer says about the dish the player picked ("老板，便宜2金币呗！", "这道才1★，我要2★！", a happy line at their
+  budget) is a speech bubble on the countertop in front of them, centred on them, its point up at them, never on their
+  slip (the user: "谈价还价风味文字只能以气泡的形式出现在人物附近 不可以出现在订单上"). The bubbles are in a layer of their own
+  over the counter (`#say-layer`: the counter is drawn over the customers and would hide one of theirs), so three at
+  once never meet; beside the heads they covered the middle customer on a phone and met on a computer. While a dragged
+  dish makes someone haggle, that bubble by their head speaks instead.
+- 开炒! and 菜谱 are the same size (30px on a computer, 24px on a phone, the same font, as tall) and the book is bigger
+  (32 / 30px).
+- The payment card has more room at its top and foot (the title sat on the frame's line, the purple note on its foot);
+  the note breaks evenly.
+- A phone held sideways (the user: "移动端横屏你也做一下适配吧"): a window lower than 560px and wider than tall gets a stage
+  720 tall and as wide as the window's shape (`land` in js/game.js fitStage, `LAND_*`; at least 1280), with the phone
+  layout's parts (classes `portrait land`): the top bar on one row across, the counter on the left as tall as the rest
+  (the classmates at 0.85, `landCustomerScale`; the slips as wide as the three spots allow, 200-250px, the bigger ones
+  from 222px), and on the right (45% of the stage, 520-700px) the kitchen, the tabs and the market or the pantry. The
+  cover fits (a smaller column of buttons, the note under it), 怎么玩 has its tabs in a column again, the tabs' words
+  keep to one line. "把手机竖过来玩吧" is no longer shown. At 844x390 the writing is as big on the screen as upright.
+- Ten bot games (upright, sideways at 844x390, 667x375 and 932x430, and the desktop): no script errors.
+
+## The cell of a pile in the wok; Serve always asks (12/13, later)
+- A pile whose last food sits in the wok keeps its cell (the night's fix, so a quick second tap lands where it was
+  aimed), no longer empty: the food is drawn faded with "锅里" across it ("In wok"), its name faded, and tapping it takes
+  the food back out of the wok (the user: "食材柜怎么第一个空了", then "改成淡色剪影"). `.stack.ghost`, `.wok-mark`.
+- Serve opens the picker for a single dish too, as designed on 12/12 ("只剩一份菜可以上的时候也需要上菜按钮 点开的那个界面吧？");
+  the midday change that served one full-price dish at once is gone.
+- A food's or a dish's stars on its picture (the pantry, the wok's spots, the picker, the payment card, 怎么玩) are the
+  order slips' pen-drawn star, as on the tray (the user: "这里的五角星换成订单上的那种五角星"; they were a text ★ in pale gold).
+- Every slip says "不要：" for the food a customer won't eat again ("含半价这三个字删除"); the picker keeps "含草莓只付半价".
+- On a small picture (the wok's spots, the picker, the payment card) the pen stars are smaller and sit along its top edge, clear
+  of the food ("挡住食材了 缩小": three 26px stars covered a 46px oyster).
+
+## 价目表 (12/13 evening)
+"我觉得可以加一个价目表的按钮 就是告诉大家这些食材原价多少 然后早市多少 方便我们计算价格": a "价目表" button in the market
+panel's top right corner (`#price-list-btn`) opens every unlocked food by taste with its morning price (the base price:
+the morning market sells at it) and its price once the shop is open (+50%, rounded up); the column that applies now is
+dark and marked "现在". Under the table: the markup's rule, how a dish's star bonus comes from C, its two foods' base
+prices ("2★ 加 C + 2，3★ 加 3C + 4", from the sheet's QUALITY_* numbers), and how many foods are still locked.
+`showPriceList`, `.price-*` in style.css. Fonts re-fetched for 向.
+
+
+## The serve picker as a bill; 完美匹配 and 首次出售; a shorter payment card (12/13 evening)
+After the user's two screenshots, their sorting table and their written spec for the serve picker:
+- Every dish on the tray is listed, in four groups, and the payout only orders the dishes inside a group (`pickGroups`):
+  1. it can be served and meets the whole order (green frame);
+  2. the taste is right but something is off (the liked food is missing, or it has the food they won't eat): 八折 or
+     half price (gold frame);
+  3. the taste is wrong, half price (pale frame);
+  4. the customer refuses it (faded, at the bottom): the button is greyed and says why: "需 N 星", "含忌口食材" or
+     "口味与指定食材均不符"; a dish that only lacks stars also says "升到 N 星即可上菜". Dishes short of stars come first
+     in this group.
+- Each row's price block reads "菜价 🪙36" with a small green "实际到账 58" under it. 价格明细 opens a bill in two groups:
+  顾客支付 (菜品售价, 指定食材加价 in blue, 预算封顶 / 八折 / 半价 adjustments, 菜钱小计) and 系统奖励 (完美匹配,
+  首次出售, in brown), then 实际到账 in green. Labels have no colons.
+- A slip whose customer would refuse every dish on the tray says "查看菜品" (it used to be greyed out); it opens the
+  picker so the player sees why. "再做1份合成" still comes first when one more dish would make a merge.
+- Only the list scrolls: the title, the customer's request and "取消" stay put (`.modal-card.picker` is a flex column).
+- Six settlement cases checked against the spec's own numbers (36 + 6 = 42, +16 = 58; the budget cap 42 → 40; 八折
+  after the cap 23 → 18; a 八折 dish above a 半价 dish; a critic's 2★ dish refused with "升到 3 星即可上菜"; 首次出售
+  only on a first sale).
+- Names (the user: "全对奖励改为 完美匹配", "系统奖励分为完美匹配 首次出售"): the full-match reward is 完美匹配 ("Perfect
+  match") and the first-sale reward 首次出售 ("First sale") everywhere: the slip's titles, the picker, the payment card,
+  the day's summary, the clear screen, 厨房回忆 and the tips.
+- The payment card after a serve (the user: "这个新菜首卖的窗口会和价格明细太重复吗 以及挪到屏幕正中间会不会好一点"):
+  the picker shows the whole bill just before, so the card no longer lists it. With a reward it shows 顾客支付 (one
+  line, the picker's 菜钱小计), then 完美匹配 and 首次出售 when earned, then 实际到账 (was 这单赚到); with no reward,
+  only 实际到账. A new dish's first sale ("新菜首卖！") stands in the middle of the screen; every other sale's card stays
+  over the order just served (the midday playtest fix, so it does not cover the stove). Removed strings: payDish,
+  payDishPart, payDishHalf, paySeason, payWant; new: payCustomer.
+- Fonts re-fetched for 匹即均支系统.
+
+## 价格明细 left and right (12/13 evening)
+After the user's reference picture ("上菜界面应该是这样的设计 左右的 你参考着改一下"): the bill under each picker card is
+two columns, 顾客支付 on the left (菜品售价, 指定食材加价 in blue, 预算封顶 / 折扣, 菜钱小计) and 系统奖励 on the right
+(完美匹配, 首次出售 in brown; "无" when there is none), each under a pill-shaped heading, a thin line between them and
+dashed lines between the rows; under a dashed line, 实际到账 in a pale band across both, the figure green and larger.
+"价格明细 ▼" is a small outlined tab sitting on the card's dashed line (`--row-bg` behind it hides the line), and
+"实际到账 58" under the price is a little stronger (dark label, bigger green figure). `.pick-detail` is a two-column grid,
+`.pick-detail-col.pay` / `.bonus`, `.pick-detail-none`; new string detailNoBonus. The picture's "完美匹配奖励" is kept as
+"完美匹配", the name the user chose earlier the same day.
+
+## 价目表 after the user's picture (12/13 evening)
+"价目表按钮位置需要调整，然后里面显示也需要参考参考图来摆放", with a reference picture. The button now hangs beside the
+market's sign, level with it, a butter-yellow pill with a dark brown line (a phone has no sign, so `fitStage` moves it into
+the market's top right corner, like the bell). The card, laid out like the picture: the red title "食材价目表", one line
+"开门后贵 50%，向上取整。", then a light table 食材 | 早市价 | 开门后; the column that applies now has the "现在" pill and a
+pale yellow band from its head to its foot, its prices dark, the other column's faded (coin and figure). Foods by taste
+under the taste's name in its colour, cheapest first, a dashed line under each row; only the rows scroll (a thin bar);
+"好的！". The notes under the old table (star bonus from C, foods still locked) are gone: the picture has none.
+The card opens beside the market and only the rest of the screen is dimmed (`placeBeside`, `#modal.beside`, the dim a
+`clip-path` with a hole): on a computer the whole left column (market + pantry) stays clear and the card is centred to
+its right; upright phones get it above the market, sideways phones left of it. A click outside the card closes it
+(`dismiss`); the market can't be used behind it. `showModal` options `beside`, `dismiss`; ordinary pop-ups now call their
+`fit` on opening too. Strings: priceListMorning "早市价" / "Morning", priceListSub (was priceListNote); priceListStars and
+priceListLocked removed.

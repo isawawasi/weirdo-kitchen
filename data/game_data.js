@@ -125,7 +125,13 @@ window.GAME_DATA = {
     // The phone layout (portrait, the user 12/12): the scene there is narrow and short, so the picture is drawn by its
     // height (138.5% of the scene's, from its top: the counter line, 63.58% down the picture, lands 88% down the scene),
     // the classmates smaller so their order slips still end above their heads, and no door on the left.
-    portrait: { sceneBgSize: "auto 138.5%", sceneBgY: "0%", counterTopY: 88, customerScale: 0.55, doorArea: 3 },
+    // On a tall phone the counter is up to 140px taller (js/game.js fitStage, "roomy": 12/13 playtest) and the
+    // classmates a little bigger there (roomyCustomerScale), still below their bigger slips.
+    // A phone held sideways (12/13) has the counter on the left, as tall as the stage under the top bar: the classmates
+    // are drawn bigger there (landCustomerScale).
+    // (12/13: the counter line 88% -> 91% down the scene, the picture 138.5% -> 143.1%, and the classmates 0.55 -> 0.52:
+    // some 18px more above their heads, for a taller Serve stamp on a short phone, e.g. an iPhone under Safari's bars)
+    portrait: { sceneBgSize: "auto 143.1%", sceneBgY: "0%", counterTopY: 91, customerScale: 0.52, roomyCustomerScale: 0.66, landCustomerScale: 0.85, doorArea: 3 },
     // If sceneBg is missing, the back wall is the top part of the cover instead, down to this fraction of
     // its height, with a drawn counter and floor.
     coverWallFraction: 0.45

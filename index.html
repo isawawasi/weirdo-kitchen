@@ -13,6 +13,9 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <!-- a phone held sideways: turn it upright (js/game.js fitStage) -->
+  <div id="rotate-hint" role="dialog" aria-live="polite"><div class="rot-phone" aria-hidden="true"></div><p id="rotate-text"></p>
+    <button class="btn cream" id="rotate-anyway" type="button"></button></div>
   <!-- The whole game is drawn on a fixed 1920x1080 stage that scales to the window. -->
   <div id="stage">
     <header id="topbar">
@@ -80,7 +83,10 @@
       <div class="awning">
         <img id="awning-img" alt="">
         <!-- the stall's sign: today's random foods, restocked every morning -->
-        <div id="market-sign"><h2 id="shop-title"></h2><p id="shop-note"></p></div>
+        <!-- 价目表 (the user, 12/13): every unlocked food's morning and after-opening price (js/game.js showPriceList);
+             the button hangs beside the sign (the user's picture, 12/13 evening). A phone has no sign (its tab says
+             今日市场): there js/game.js fitStage moves the button into the market's top right corner. -->
+        <div id="market-sign"><h2 id="shop-title"></h2><p id="shop-note"></p><button class="btn price-list-btn" id="price-list-btn" type="button"></button></div>
       </div>
       <div id="shop"></div>
     </section>
