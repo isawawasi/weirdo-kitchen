@@ -16,30 +16,28 @@ window.STRINGS_EN = {
   statDay: "Day",
   statLeft: "Customers still to serve today",
   statCoins: "Coins",
-  road: "Total sales <b>{n}</b> / {goal}{recipes} · next: {name}",
-  // the new recipes the next unlock needs (12/13 sheet), in the foods block's note; left out when it needs none
-  roadRecipes: " · <span class=\"rec\">new recipes <b>{f}</b>/{need}</span>",
-  // (the phone: a recipe-book mark instead of words, which would not fit next to "Ingredients")
-  roadWaitShort: "<span class=\"rec\"><svg class=\"rec-book\" viewBox=\"0 0 24 24\" aria-label=\"new recipes\"><path d=\"M12 6.5C9.6 4.9 6.4 4.4 3 5.2v13.3c3.4-.8 6.6-.3 9 1.3 2.4-1.6 5.6-2.1 9-1.3V5.2c-3.4-.8-6.6-.3-9 1.3z\"/><path d=\"M12 6.5v13.3\"/></svg><b>{f}</b>/{need}</span>",
-  // the two progress blocks in the middle of the top bar (the user, 12/12); road* are the foods block's note and pictures
-  progIng: "Ingredients",
-  progIngShort: "Foods",
-  progIngTitle: "{n} of the {total} ingredients in this game unlocked. Fill the bar with total sales and discover enough new recipes to unlock the glowing one",
+  // the unlock panel of the top bar (the user's reference picture, 12/13); then the recipe book's panel (12/12;
+  // progBookShort: English phones show the book mark and the count only, the word would not fit)
+  roadNextLabel: "Next unlock",
+  roadRecLabel: "New recipes",
+  roadRecLabelShort: "New",
+  roadSalesLabel: "Total sales",
+  roadSalesLabelShort: "Sales",
+  roadRecTitle: "New recipes found since the last unlock: {f}/{need}. Find them all and reach the total sales to unlock the next ingredient",
+  roadSalesTitle: "Total sales {n} (every coin earned; buying doesn't lower it); the next unlock needs {goal}",
+  progIngTitle: "{n} of the {total} ingredients in this game unlocked. Reach the total sales and find this stage's new recipes to unlock the next one",
   progIngDone: "✓ All ingredients unlocked",
   progIngDoneTitle: "Every ingredient in this game is unlocked · total sales {n}",
   progBook: "Recipes",
+  progBookShort: "",
   progBookTitle: "{n} of the {total} dishes in this game found",
-  roadShort: "<b>{n}</b>/{goal}",
   // the phone layout's two tabs under the kitchen (the user, 12/12)
   tabMarket: "Market",
   tabPantry: "Pantry",
   tabMorning: "regular",
   tabDaytime: "+{pct}%",
-  roadSoon: "A food still to discover · unlocks at {n} total sales and {m} new recipes",
-  roadSoonSales: "A food still to discover · unlocks at {n} total sales",
   roadNextTitle: "{name} · unlocks at {goal} total sales and {need} new recipes",
   roadNextTitleSales: "{name} · unlocks at {goal} total sales",
-  roadMore: "{n} more foods to unlock after these",
 
   pantry: "Pantry",
   pot: "Wok",
@@ -56,7 +54,8 @@ window.STRINGS_EN = {
   noDishes: "Cooked dishes land here.",
   trayTitle: "Ready dishes",
   trayHint: "Drag a dish onto its twin (same dish, same ★) to merge",
-  trayPick: "Tap a dish to see it here and season it.",
+  trayPick: "Tap a dish, then season it",
+  seasonBtnIdle: "Season", // (greyed: no dish picked)
   seasonStatus: "seasoned {used}/{max}",
   serveGood: "Serve ✓",
   serveHalf: "Serve ½",
@@ -234,6 +233,10 @@ window.STRINGS_EN = {
   gotIt: "Got it",
 
   recipeBook: "Recipes {n}/{total}",
+  recipeBtn: "Recipes",
+  homeBtn: "Home",
+  homeTitle: "Save and go back to the cover (Keep the shop going picks it up again)",
+  homeNoSave: "Can't save here, so the game stays open (leaving would lose it).",
   recipeBookHint: "Recipe book: what goes into every dish you know (a tab per taste), hints for new ones, and pairs that failed",
   recipeBookTitle: "Recipe Book {n}/{total}",
   bookLine: "{a} + {b} · base price {n}",
@@ -437,12 +440,12 @@ window.STRINGS_EN = {
 
   // First-time tips, in the order of the onboarding script. Each shows once (the top bar's "?" opens How to play).
   tips: {
-    welcome: { title: "Welcome to Weirdo Kitchen!", text: "Sell weird dishes to your customers and try new pairs: enough total sales plus enough new recipes unlock new ingredients. Watch the Ingredients bar at the top." },
+    welcome: { title: "Welcome to Weirdo Kitchen!", text: "Sell weird dishes to your customers and try new pairs: enough total sales plus enough new recipes unlock new ingredients. Watch the unlock panel at the top." },
     bell:    { title: "Open & let a customer in", text: "Ring the bell when you're ready and a customer walks in. {n} customers come each day; the first ring opens the shop." },
     cook:    { title: "Cook", text: "You already know 2 recipes: the Recipes book next to the wok shows what goes into them. Drag 2 different foods into the wok, then press Cook!" },
     discover:{ title: "Discover dishes", text: "Try any 2 different foods to find new dishes. Only weird combos work: normal ones fail and the food is used up. Failed pairs are marked “Tried ✗” so you don't waste food on them again." },
     serve:   { title: "Serve", text: "Press the Serve stamp on a slip (or drag a dish onto the customer); you choose the dish. Red ✓: full price; 80% / 70%: their taste, but not the food they'd like; yellow ½: wrong taste, or a food they won't eat. Their taste + the food they'd like also earns a full-match reward. Each customer has a budget and a minimum ★ (only 1★ at first). Critics refuse a dish with a food they won't eat, or one with neither their taste nor their food." },
-    sales:   { title: "Total sales", text: "Every coin you earn fills the Ingredients bar. Fill it and discover the number of new recipes shown above it to unlock the glowing ingredient." },
+    sales:   { title: "Total sales", text: "Every coin you earn adds to Total sales and fills the gold bar at the top. Fill it and light up all the New recipes cells to unlock the next ingredient." },
     closing: { title: "Closing time", text: "After the last customer you don't go straight to the next day: buy food at the market to keep for tomorrow (still {pct}% dearer), and cook or merge if you like. Dishes don't keep overnight: Jay takes them away before you open. When you're ready, press “Close up · next day” on the closing slip." },
     buy:     { title: "Morning market", text: "Buy food here before you open: it's the regular price until the first bell of the day, then +{pct}%. The two crates in a gold frame are the two foods of a recipe you know. What you buy drops into the pantry below (and Jay rides by on his scooter). Each crate shows how many are left today; a food that glows, with its name marked in yellow, is one your pantry doesn't have yet." },
     merge:   { title: "Merge for stars", text: "Drag a food onto its own pile (or double-click it) to turn 2 into 1 with an extra ★. Starred dishes sell for more. No rush: customers only want 1★ at first; 2★ orders start once total sales reach {s2}, and Food Critics want 3★ from {s3}." },

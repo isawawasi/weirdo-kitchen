@@ -949,3 +949,32 @@ now `../Weirdo_Kitchen_Economy.xlsx` (the sheet before it is kept as `../Weirdo_
   popup says so.
 - Not in the game (the user chose "只改解锁"): the sheet's character budgets (`JUNYU_BUDGET_ADD`, `BOKE_*`,
   `FEIER_BUDGET_SPREAD`) are in `data/economy.js` but nothing uses them yet.
+
+## The top bar after the user's reference picture; 首页 (12/13)
+One row, as in the reference picture (same wood, dark brown panels, thin gold-brown lines and gold bars):
+- Left: a milk-tea "⌂ 首页" button (`#home-btn`), the title, a thin line, then the day, the customers still to serve and
+  the coins. 首页 saves the game and shows the cover, where 继续营业 loads it again (`goHome`). While a stir-fry, a new
+  recipe's popup, a customer walking in, a seasoning roll or a sale's payment card is under way (`busyNow`: `cookAnim`,
+  `cookPending`, `customerRolling`, `seasoning`, `payingNow`) it waits for that to finish and be saved; popups still queued
+  are dropped (the save has their outcome); where the browser keeps no save the game stays open with a toast.
+- Middle, one dark panel (`#road`), left to right: 下一项解锁 (the food's picture on a cream disc and its name), 本阶段新菜
+  f/n with a cell per new recipe the stage needs (lit as they are found, as many cells as the stage's real target; the
+  group is hidden when the stage needs sales only: `.sales-only`), 累计销售额 sales/threshold over a gold bar filled as
+  sales ÷ threshold (the threshold moves on at each unlock, the sales keep counting). Sales reached and recipes still
+  missing (`.wait`): the cells still to light are ringed in orange. "食材 19/21" is only in the panel's tooltip now; the
+  silhouettes of the foods after the next one and the "+N" are gone. All unlocked (`.done`): "✓ 食材全部解锁" with the
+  gold stamp, then the sales with a full bar.
+- Right: the recipe book's own panel ("菜谱 27/88" over a thin gold bar), then the language, help and sound buttons.
+- The yellow button by the wok only says 菜谱 (`recipeBtn`) and still opens the recipe book.
+- Phones: two rows (首页, day, customers, coins and the three buttons; then the unlock panel and the recipe panel), the
+  labels shortened to 新菜 / 销售额 (English: New / Sales, a long food name set smaller, the recipe panel showing the book
+  mark and the count). Fonts re-fetched (tools/fetch_fonts.py) for 阶段累计区.
+
+## Season only a picked dish (12/13)
+"有两道菜这个调味按钮为啥是这样的 不应该是选中某个菜的时候才会选择是否调味？" — with the tray holding two dishes nobody could
+tell which one the Season button meant (the newest stood in when none was picked). The user chose 先选菜再调味:
+- Only a picked dish (red ring) shows over the tray with its name, stars, price and "调味（0/2）"; a tap on it again un-picks.
+- With dishes but none picked: "点一道菜，再调味" beside a greyed 调味 button (it stays in sight, the 12/12 night worry that
+  players forget seasoning).
+- A dish just cooked is picked for you (red ring), so cooking then seasoning stays one tap; a picked dish narrows the
+  order slips' outline to the customers who'd take it, as before.

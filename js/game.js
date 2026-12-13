@@ -559,6 +559,8 @@ function resetTable() {
   nextArrivalAt = 0;
   customerRolling = false;
   seasoning = false;
+  cookPending = 0;
+  payingNow = 0;
   $("season-overlay").classList.add("hidden");
   setRollCaption(null);
   drawDie($("season-die"), 6);
@@ -955,6 +957,8 @@ function qualityBonus(q, cost) {
 // new: the cooking rules, the messages and the log are as before, and the result is applied to the game
 // once, at the end of the animation (or on skip).
 let cookAnim = null; // the stir-fry under way: { timer, finish }
+let cookPending = 0; // a new recipe's popup (and the unlock it may complete) still to come after a stir-fry
+let payingNow = 0;   // sales whose payment card is still counting (what follows it, an unlock say, has not run yet)
 const COOK_MS = 1200;
 function reducedMotion() { return !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches); }
 function cook() {
@@ -1019,7 +1023,9 @@ function finishCook(a, b, recipe, animated) {
     setTimeout(() => sfx.fanfare(), 300);
     // the new recipe pops up once the dish has popped out of the wok
     const st = state;
+    cookPending++;
     setTimeout(() => {
+      cookPending = Math.max(0, cookPending - 1);
       showModal({ titleNode: () => hangTitle(t("newRecipeTitle")), body: newDishBody(recipe, q), cardClass: "newdish-card",
         button: t("takeRecipe") }); // ("收下菜谱" only closes it: nothing more to do to keep it)
       // a discovery can complete an unlock (12/13 sheet): its celebration comes after the new recipe
@@ -1033,8 +1039,8 @@ function finishCook(a, b, recipe, animated) {
   } else {
     toast(t("cooked", { name: dishName(recipe) }));
   }
-  selectedDish = dish.id; // (the dish just made shows over the tray with its Season button)
-  dishPicked = false;
+  selectedDish = dish.id; // the dish just made is picked for you (red ring), its Season button over the tray
+  dishPicked = true;
   render(null, dish.id);
   if (animated) dishPopsOut(recipe, q, dish.id);
   setTimeout(() => flashOrdersFor(dish), animated ? 900 : 0); // (once it is on the tray)
@@ -1542,7 +1548,8 @@ function serve(dishId, slot) {
   if (show) {
     const at = sceneXY(node);
     render();
-    showPayment(at, +node.dataset.head || at.y, recipe, dish, p, cust, after);
+    payingNow++;
+    showPayment(at, +node.dataset.head || at.y, recipe, dish, p, cust, () => { payingNow = Math.max(0, payingNow - 1); after(); });
   } else {
     bumpCoins();
     after();
@@ -3017,7 +3024,7 @@ function renderTopBar() {
   $("left-num").textContent = Math.max(0, CUSTOMERS_PER_DAY - state.servedToday);
   $("coin-num").textContent = coinShown ?? state.coins;
   const found = state.knownRecipes.filter(id => state.poolRecipes.includes(id)).length;
-  $("recipe-label").textContent = t("recipeBook", { n: found, total: state.poolRecipes.length });
+  $("recipe-label").textContent = t("recipeBtn"); // (the user, 12/13: only "菜谱" by the wok; the progress is in the top bar)
   drawBookProgress(found, state.poolRecipes.length);
 
   if (roadHold) drawRoad(roadSnap); else drawRoad(roadView());
@@ -3056,7 +3063,7 @@ function renderBottomTabs() {
 // The second: the recipes found / all the dishes this game can make, and a bar; the number hops on a new recipe.
 let bookShown = -1;
 function drawBookProgress(found, all) {
-  $("book-name").textContent = t("progBook");
+  $("book-name").textContent = t(portrait ? "progBookShort" : "progBook"); // (English phones: the book mark and the count)
   $("book-num").textContent = `${found}/${all}`;
   $("book-fill").style.width = (all ? found / all * 100 : 0) + "%";
   $("book-prog").title = t("progBookTitle", { n: found, total: all });
@@ -3064,66 +3071,70 @@ function drawBookProgress(found, all) {
   bookShown = found;
 }
 
-// The first block: the foods (once the unlock road of UI brief 12/10). The foods unlocked / all the foods in this game,
-// the bar filling as far as your Total Sales go towards the next unlock, then the next food in colour, the 3 after it
-// as dark silhouettes and "+N" for the rest. Since the 12/13 sheet the note also counts the new recipes the unlock needs
-// ("新菜 1/2", left out when it needs none); with the sales reached and recipes still missing, the block waits ("wait":
-// the recipe count is marked; on phones the note then shows that count instead of the sales). After an unlock's celebration the foods move on one stop (releaseRoad).
-// Every food unlocked (the user, 12/12): "✓ All ingredients unlocked" in 16px bold with a small gold stamp, the bar
-// full, and no food picture any more (the road used to keep the last one unlocked there, e.g. a lone garlic).
+// The unlock panel in the middle of the top bar (the user's reference picture, 12/13; before it the foods block of
+// 12/12 and the unlock road of UI brief 12/10), left to right: the food the next unlock brings (its picture and name),
+// 本阶段新菜 f/n with a cell per recipe the stage needs, lit as they are found (left out when the stage needs none), and
+// 累计销售额 sales/threshold over a gold bar (sales / threshold: the sales keep counting, the threshold moves on at each
+// unlock). Sales reached and recipes still missing: the panel waits ("wait": the cells still to light are ringed). The
+// food count ("食材 19/21") is only in the panel's tooltip now. After an unlock's celebration the panel moves on
+// (releaseRoad): the next food pops in and the bar fills again from empty. Every food unlocked (the user, 12/12): "✓ All
+// ingredients unlocked" with a small gold stamp, and the sales with a full bar.
 let roadHold = 0, roadSnap = null, roadKey = "";
 function roadView() {
   const stage = state.unlockOrder.length;
   const left = Math.max(0, Math.min(THRESHOLDS.length - stage, state.pool.length - state.unlocked.length));
-  const queue = left ? upcomingUnlocks().slice(0, Math.min(portrait ? ROAD_SHOW - 1 : ROAD_SHOW, left)) : [];
-  const n = left ? stageNeeds() : null;
-  const from = n ? n.from : 0, goal = n ? n.sales : 0;
-  const progress = n ? Math.max(0, Math.min(1, (state.earnedTotal - from) / (goal - from))) : 1;
-  return { stage, have: state.unlocked.length, total: state.unlocked.length + left, queue,
-    more: Math.max(0, left - queue.length), goal, progress, need: n ? n.recipes : 0, found: n ? Math.min(n.found, n.recipes) : 0,
+  const next = left ? upcomingUnlocks()[0] || null : null;
+  const n = next ? stageNeeds() : null;
+  const goal = n ? n.sales : 0;
+  return { stage, have: state.unlocked.length, total: state.unlocked.length + left, next, goal,
+    progress: n ? Math.max(0, Math.min(1, state.earnedTotal / goal)) : 1,
+    need: n ? n.recipes : 0, found: n ? Math.min(n.found, n.recipes) : 0,
     wait: !!n && state.earnedTotal >= goal && n.found < n.recipes };
 }
 function drawRoad(v, moveOn = false) {
-  const block = $("road"), done = !v.queue.length, num = $("road-num"), fill = $("road-fill");
+  const block = $("road"), done = !v.next, fill = $("road-fill");
   block.classList.toggle("done", done);
+  block.classList.toggle("sales-only", !done && !v.need);
   block.classList.toggle("wait", !done && !!v.wait);
-  const rec = v.need ? t("roadRecipes", { f: v.found, need: v.need }) : "";
-  block.title = done ? t("progIngDoneTitle", { n: state.earnedTotal }) : t("progIngTitle", { n: v.have, total: v.total })
-    + (portrait ? " · " + t("road", { n: state.earnedTotal, goal: v.goal, name: ingName(v.queue[0]), recipes: rec }).replace(/<[^>]+>/g, "") : "");
-  $("road-name").textContent = t(portrait ? "progIngShort" : "progIng"); // (a shorter English word on phones: the note fits)
-  num.textContent = `${v.have}/${v.total}`;
+  block.title = done ? t("progIngDoneTitle", { n: state.earnedTotal }) : t("progIngTitle", { n: v.have, total: v.total });
   $("road-done-text").textContent = t("progIngDone");
-  // (the phone's note has room for one count: the sales, or once they are reached the new recipes still missing)
-  $("road-label").innerHTML = done ? "" : portrait ? (v.wait ? t("roadWaitShort", { f: v.found, need: v.need })
-    : t("roadShort", { n: state.earnedTotal, goal: v.goal })) : t("road", { n: state.earnedTotal, goal: v.goal, name: esc(ingName(v.queue[0])), recipes: rec });
-  if (moveOn) { // a new stretch: the bar starts again from empty, the number hops
+  $("road-next-label").textContent = t("roadNextLabel");
+  if (!done) {
+    $("road-next-name").textContent = ingName(v.next);
+    $("road-next-name").classList.toggle("long", ingName(v.next).length > 8); // (set smaller on phones)
+    $("road-next").title = t(v.need ? "roadNextTitle" : "roadNextTitleSales", { name: ingName(v.next), goal: v.goal, need: v.need });
+  }
+  // the new recipes: a cell each, lit as they are found (a cell just lit pops)
+  $("road-rec-label").textContent = t(portrait ? "roadRecLabelShort" : "roadRecLabel");
+  $("road-rec-num").textContent = `${v.found}/${v.need}`;
+  $("road-recipes").title = t("roadRecTitle", { f: v.found, need: v.need });
+  const cells = $("road-cells");
+  let lit = cells.querySelectorAll(".on").length;
+  if (cells.children.length !== v.need) {
+    cells.innerHTML = "";
+    for (let i = 0; i < v.need; i++) cells.appendChild(el("i", "unlock-cell"));
+    lit = v.found;
+  }
+  [...cells.children].forEach((cell, i) => {
+    const on = i < v.found;
+    if (on && i >= lit) { cell.classList.remove("new"); void cell.offsetWidth; cell.classList.add("new"); }
+    cell.classList.toggle("on", on);
+  });
+  // the sales against this stage's threshold
+  $("road-sales-label").textContent = t(portrait ? "roadSalesLabelShort" : "roadSalesLabel");
+  $("road-sales-num").textContent = done ? state.earnedTotal : `${state.earnedTotal}/${v.goal}`;
+  $("road-sales").title = done ? t("progIngDoneTitle", { n: state.earnedTotal }) : t("roadSalesTitle", { n: state.earnedTotal, goal: v.goal });
+  if (moveOn) { // a new stage: the bar fills again from empty, the next food pops in
     fill.style.transition = "none"; fill.style.width = "0"; void fill.offsetWidth; fill.style.transition = "";
-    bumpEl(num);
+    bumpEl($("road-pic"));
   }
   fill.style.width = (v.progress * 100) + "%";
-  const key = `${v.queue.join()}|${v.more}|${v.stage}|${lang}|${portrait}`;
-  if (key === roadKey) return; // the foods after the bar are drawn again only when they change
+  const key = `${v.next}|${lang}`;
+  if (key === roadKey) return; // the picture is drawn again only when the food changes
   roadKey = key;
-  const track = $("road-track"), row = el("div", "road-row"); // (the row slides, the track clips it)
-  track.innerHTML = "";
-  v.queue.forEach((k, i) => {
-    const node = el("div", "road-node " + (i === 0 ? "next" : "soon"));
-    node.appendChild(ingredientArt(k));
-    const m = RECIPE_TARGETS[v.stage + i] || 0;
-    node.title = i === 0 ? t(v.need ? "roadNextTitle" : "roadNextTitleSales", { name: ingName(k), goal: v.goal, need: v.need })
-      : t(m ? "roadSoon" : "roadSoonSales", { n: THRESHOLDS[v.stage + i], m });
-    row.appendChild(node);
-  });
-  if (v.more) {
-    const more = el("div", "road-more", "+" + v.more);
-    more.title = t("roadMore", { n: v.more });
-    row.appendChild(more);
-  }
-  track.appendChild(row);
-  if (moveOn && row.children.length > 1) { // slide in from one stop to the right: the foods moved on
-    const step = row.children[1].offsetLeft - row.children[0].offsetLeft;
-    row.animate([{ transform: `translateX(${step}px)` }, { transform: "none" }], { duration: 700, easing: "cubic-bezier(.3, .8, .3, 1)" });
-  }
+  const pic = $("road-pic");
+  pic.innerHTML = "";
+  if (v.next) pic.appendChild(ingredientArt(v.next));
 }
 function releaseRoad() {
   if (roadHold > 0) roadHold--;
@@ -3308,23 +3319,24 @@ function renderPot() {
 // same ★) to merge, or onto a customer to serve (a shortcut for the order card's Serve button). While a dish is
 // dragged or selected, the customers who would take it glow: green = a full match, yellow = half price.
 // More than fit: the strip scrolls; a "+N" chip at its end says how many are out of view.
-let selectedDish = null; // id of the dish shown over the tray, with its Season button
-// While the tray has dishes, one is always shown (the user, 12/12 night: "调味这个按钮没显示出来 玩家会忘记有这个选项"):
-// the one the player tapped, else the dish just cooked or the newest. Only a dish the player picked narrows the order
-// slips' outline to itself; a dish shown by default leaves them outlined for the best ready dish, as before.
+let selectedDish = null; // id of the dish picked on the tray (red ring), shown over it with its Season button
+// Season only a dish you picked (the user, 12/13: "不应该是选中某个菜的时候才会选择是否调味？" → 先选菜再调味; until
+// then the newest dish stood in when none was picked, and with two dishes nobody could tell which one the button meant).
+// With none picked, the line over the tray says so beside a greyed Season button, so the option stays in sight (12/12
+// night: "调味这个按钮没显示出来 玩家会忘记有这个选项"). A dish just cooked is picked for you. A picked dish narrows the
+// order slips' outline to itself; with none picked they are outlined for the best ready dish.
 let dishPicked = false, trayShown = null;
 function selectedDishObj() { return state.dishes.find(d => d.id === selectedDish) || null; }
 function glowDish() { return dishPicked ? selectedDishObj() : null; }
-// a tap picks a dish (red ring); a tap on the picked one un-picks it, and it stays shown over the tray
+// a tap picks a dish (red ring); a tap on the picked one un-picks it
 function selectDish(id) {
-  if (id === null) dishPicked = false; else { selectedDish = id; dishPicked = true; }
+  if (id === null) { selectedDish = null; dishPicked = false; } else { selectedDish = id; dishPicked = true; }
   hideDishTip(); renderTray(); glowAcceptors(glowDish()); updateSlipReactions(); nudgeSeason(selectedDishObj());
 }
 function renderTray(popDish) {
   const tray = $("tray");
   tray.innerHTML = "";
   if (selectedDish !== null && !selectedDishObj()) { selectedDish = null; dishPicked = false; }
-  if (selectedDish === null && state.dishes.length) selectedDish = state.dishes[state.dishes.length - 1].id; // (the newest)
   $("tray-empty").textContent = state.dishes.length ? "" : t("noDishes");
   for (const dish of state.dishes) {
     const r = recipeById(dish.recipeId);
@@ -3394,13 +3406,22 @@ function dishFacts(dish, short = false) {
   box.appendChild(el("div", "bonus", extras.join(" · ")));
   return box;
 }
-// The line under the tray: the selected dish and its Season button (same rules and numbers as before).
+// The line over the tray: the picked dish and its Season button. With dishes but none picked: "点一道菜，再调味"
+// and a greyed Season button where the real one stands (the user, 12/13).
 function renderDishDetail() {
   const box = $("tray-detail");
   box.innerHTML = "";
   const dish = selectedDishObj();
   box.classList.toggle("empty", !dish);
-  if (!dish) { if (state.dishes.length) box.appendChild(el("p", "hint", t("trayPick"))); return; }
+  if (!dish) {
+    if (!state.dishes.length) return;
+    const col = el("div", "season-col"), idle = el("button", "btn red season-btn", t("seasonBtnIdle"));
+    idle.type = "button";
+    idle.disabled = true;
+    col.appendChild(idle);
+    box.append(el("p", "dish-facts pick-hint", t("trayPick")), col);
+    return;
+  }
   // The Season button (the user, 12/12 night): how many of its rolls are used, "调味（0/2）", off at 2/2. It only opens
   // a popup (askSeason) with the price a success sells for and which faces win or lose; "掷骰调味" there rolls.
   const col = el("div", "season-col"), btn = el("button", "btn red season-btn", t("seasonBtn", { used: dish.seasonUsed, max: SEASON_MAX }));
@@ -4388,6 +4409,8 @@ function initStaticText() {
   $("pot-hint").textContent = t("potHint");
   $("cook-btn").textContent = t("cook");
   $("recipe-btn").title = t("recipeBookHint");
+  $("home-label").textContent = t("homeBtn");
+  $("home-btn").title = t("homeTitle");
   $("tray-title").textContent = t("trayTitle");
   $("tray-hint").textContent = t("trayHint");
   $("shop-title").textContent = t("shop");
@@ -4423,6 +4446,7 @@ function init() {
   $("cook-btn").addEventListener("click", cook);
   $("wok").addEventListener("click", e => { if (cookAnim && !e.target.closest(".pot-slot")) cookAnim.finish(); });
   $("recipe-btn").addEventListener("click", () => showRecipeBook());
+  $("home-btn").addEventListener("click", goHome);
   $("tray-more").addEventListener("click", scrollTray);
   $("tray").addEventListener("scroll", () => { hideDishTip(); requestAnimationFrame(updateTrayMore); }, { passive: true });
   $("tray").addEventListener("wheel", e => { // a mouse wheel scrolls the strip sideways
@@ -4745,6 +4769,33 @@ function howIcon(kind) {
     twoToOne(q => dishArt(r, q), q => dishArt(r, q));
   }
   return box;
+}
+// 首页 (the user's reference picture, 12/13): save the game and go back to the cover, where 继续营业 picks it up again
+// (from this save). A stir-fry, a new recipe still to pop up, a customer walking in, a seasoning roll or a sale's payment
+// is let finish first, so its result is in the save; popups still queued are dropped (the save has their outcome). Where
+// the browser keeps no save, the game stays open (leaving would lose it).
+let homeWait = 0;
+function busyNow() { return !!cookAnim || cookPending > 0 || customerRolling || seasoning || payingNow > 0; }
+function goHome() {
+  if (homeWait || !saveOn || !state) return;
+  const btn = $("home-btn");
+  const go = () => {
+    if (busyNow()) { btn.classList.add("waiting"); return; }
+    clearInterval(homeWait);
+    homeWait = 0;
+    btn.classList.remove("waiting");
+    saveGame();
+    if (!state.over && !readSave()) return toast(t("homeNoSave"), true);
+    saveOn = false; // the game behind the cover is not saved again until it is picked up
+    modalQueue.length = 0;
+    $("modal").classList.add("hidden");
+    hideDishTip();
+    drawTitle();
+    $("title-screen").classList.remove("gone");
+    coverHops();
+  };
+  homeWait = setInterval(go, 100);
+  go();
 }
 function leaveTitle() {
   saveOn = true;

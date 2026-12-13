@@ -107,7 +107,7 @@ button { font: inherit; }
 .btn.ghost.muted .wave { display: none; }
 .btn.ghost.muted .mute { display: inline; }
 
-/* ---------- top bar: title, small icon stats, the unlock road ---------- */
+/* ---------- top bar: 首页, title, small icon stats, the unlock panel, the recipe book ---------- */
 #topbar {
   grid-area: top;
   display: flex; align-items: center; gap: 32px;
@@ -122,6 +122,19 @@ button { font: inherit; }
   text-shadow: 0 2px 0 var(--wood-deep); white-space: nowrap;
 }
 .stats { display: flex; gap: 24px; }
+/* 首页 (the user's reference picture, 12/13): a milk-tea button with a house, before the title */
+.btn.home-btn {
+  flex: none; display: inline-flex; align-items: center; gap: 7px; height: 46px; padding: 0 16px 0 13px; border-radius: 14px;
+  font-size: 20px; color: var(--wood-deep); background: linear-gradient(180deg, #F6E6CB, #E3C79E);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), 0 3px 0 #A97F4F, 0 0 16px rgba(247, 207, 107, .28);
+}
+.btn.home-btn:active:not(:disabled) { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), 0 1px 0 #A97F4F; }
+.btn.home-btn.waiting { filter: saturate(.6) opacity(.75); }
+.btn.home-btn svg { width: 22px; height: 22px; fill: var(--wood-deep); stroke: var(--wood-deep); stroke-width: 1.3; stroke-linejoin: round; }
+/* a thin gold-brown line between the title and the stats */
+#topbar .stats { position: relative; }
+#topbar .stats::before { content: ""; position: absolute; left: -14px; top: 50%; width: 2px; height: 34px; margin-top: -17px;
+  border-radius: 1px; background: rgba(232, 169, 42, .5); }
 .stat { display: flex; align-items: center; gap: 8px; font-family: var(--display); font-weight: 700; font-size: 26px; }
 .stat svg { width: 26px; height: 26px; fill: none; stroke: var(--paper-3); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .stat img { width: 34px; height: 34px; }
@@ -129,37 +142,61 @@ button { font: inherit; }
 .stat.coins.bump span { display: inline-block; animation: bump .5s; }
 @keyframes bump { 40% { transform: scale(1.35); } }
 
-/* the middle (the user, 12/12): two progress blocks, each an icon, a number and a bar (see index.html) */
-#progress { flex: 1; min-width: 0; display: flex; align-items: center; gap: 16px; }
+/* the middle (the user's reference picture, 12/13; see index.html): the unlock panel, then the recipe book's panel */
+#progress { flex: 1; min-width: 0; display: flex; align-items: center; gap: 14px; }
 .prog {
   display: flex; align-items: center; gap: 12px; min-width: 0; height: 64px; padding: 0 16px 0 14px;
   border-radius: 14px; background: rgba(36, 18, 6, .38);
   box-shadow: inset 0 2px 6px rgba(0, 0, 0, .35), inset 0 0 0 1px rgba(255, 235, 205, .08);
 }
-#road { flex: 1 1 auto; }
-#book-prog { flex: 0 0 300px; }
+#road { flex: 1 1 auto; gap: 0; padding: 0 20px 0 8px; }
+#book-prog { flex: 0 0 268px; }
 .prog-icon { flex: none; width: 34px; height: 34px; fill: none; stroke: var(--paper-3); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .prog-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .prog-head { display: flex; align-items: baseline; gap: 8px; min-width: 0; height: 22px; white-space: nowrap; }
 .prog-name { font-size: 16px; font-weight: 800; color: var(--paper-3); }
 .prog-num { font: 800 22px/1 var(--display); color: var(--gold-light); }
 .prog-num.bump { display: inline-block; animation: bump .5s; }
-.prog-note { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 14px; font-weight: 800; color: var(--paper-3); }
-.prog-note b { color: var(--gold-light); }
-/* the new recipes the next unlock needs (12/13 sheet); with the sales reached and recipes still missing, the block
-   waits and the count is marked */
-.prog-note .rec { white-space: nowrap; }
-#road.wait .prog-note .rec { color: #FFE3A8; text-decoration: underline 2px #F0A63A; text-underline-offset: 4px; }
-.rec-book { width: 1.1em; height: 1.1em; margin-right: .2em; vertical-align: -.2em; fill: none; stroke: currentColor; stroke-width: 2.2;
-  stroke-linecap: round; stroke-linejoin: round; }
 .prog-bar { position: relative; height: 8px; border-radius: 4px; background: rgba(255, 235, 205, .22); overflow: hidden; }
 .prog-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: 4px;
   background: linear-gradient(90deg, var(--gold), var(--gold-light)); box-shadow: 0 0 10px rgba(247, 207, 107, .55);
   transition: width .6s cubic-bezier(.3, 1.4, .5, 1); }
-/* every food unlocked: "✓ All ingredients unlocked" in 16px bold with a small gold stamp, the bar full, no foods after it */
-.prog-done { display: none; align-items: center; gap: 10px; align-self: center; font-size: 16px; font-weight: 800; color: var(--paper); }
+/* the food the next unlock brings: its picture on a cream disc ringed in gold, "下一项解锁" over its name */
+.unlock-next { flex: none; display: flex; align-items: center; gap: 12px; }
+.unlock-pic {
+  flex: none; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%;
+  background: radial-gradient(circle at 38% 32%, #FFF9EC, var(--paper-2));
+  box-shadow: 0 0 0 2px #C9963F, 0 0 12px rgba(247, 207, 107, .45);
+}
+.unlock-pic.bump { animation: bump .5s; }
+.unlock-pic .art { width: 42px; height: 42px; }
+.unlock-pic .art .ph { font-size: 0; border-radius: 50%; }
+.unlock-text { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 76px; }
+.unlock-label { font-size: 15px; font-weight: 800; color: var(--paper-3); white-space: nowrap; }
+.unlock-name { font: 800 24px/1 var(--display); color: var(--gold-light); white-space: nowrap; }
+/* thin lines between the parts */
+.unlock-sep { flex: none; width: 2px; height: 40px; margin: 0 20px; border-radius: 1px; background: rgba(255, 235, 205, .16); }
+/* the two progress parts: label and count on one line, the cells / the bar under it, at the same heights */
+.unlock-group { flex: none; min-width: 0; display: flex; flex-direction: column; gap: 9px; }
+#road-sales { flex: 1 1 auto; min-width: 180px; }
+.unlock-head { display: flex; align-items: baseline; gap: 10px; height: 22px; white-space: nowrap; font-size: 16px; font-weight: 800; color: var(--paper-3); }
+.unlock-head b { font: 800 20px/1 var(--display); color: var(--paper); }
+.unlock-cells { display: flex; gap: 6px; height: 14px; }
+.unlock-cell { flex: none; width: 30px; height: 14px; border-radius: 7px; background: rgba(36, 18, 6, .5); box-shadow: inset 0 0 0 1.5px rgba(255, 235, 205, .3); }
+.unlock-cell.on { background: linear-gradient(180deg, var(--gold-light), var(--gold)); box-shadow: 0 0 8px rgba(247, 207, 107, .6); }
+.unlock-cell.new { animation: cell-on .6s cubic-bezier(.3, 1.5, .5, 1); }
+@keyframes cell-on { from { transform: scale(1.6); } }
+#road-sales .prog-bar { height: 14px; border-radius: 7px; }
+#road-sales .prog-fill { border-radius: 7px; }
+/* the sales reached, recipes still missing: the cells still to light are ringed in orange */
+#road.wait .unlock-cell:not(.on) { box-shadow: inset 0 0 0 2px #F0A63A; }
+#road.wait #road-rec-num { color: #FFE3A8; }
+/* a stage that needs sales only: no recipes part */
+#road.sales-only :is(#road-recipes, .rec-sep) { display: none; }
+/* every food unlocked: "✓ All ingredients unlocked" with a small gold stamp instead of the next food, no recipes part */
+.prog-done { display: none; flex: none; align-items: center; gap: 10px; padding-left: 12px; font-size: 16px; font-weight: 800; color: var(--paper); white-space: nowrap; }
 #road.done .prog-done { display: inline-flex; }
-#road.done :is(.prog-name, .prog-num, .prog-note), #road.done #road-track { display: none; }
+#road.done :is(#road-next, #road-recipes, .rec-sep) { display: none; }
 .prog-stamp {
   display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
   font: normal 800 16px/1 var(--display); color: var(--wood-deep);
@@ -168,31 +205,6 @@ button { font: inherit; }
   transform: rotate(-12deg); animation: stamp-on .5s cubic-bezier(.3, 1.5, .5, 1) both;
 }
 @keyframes stamp-on { from { transform: rotate(-30deg) scale(2.2); opacity: 0; } }
-/* after the bar: the next food in colour, the few after it as dark silhouettes, then "+N" (only the right side is
-   clipped, so the next food's glow shows and new foods slide in from under the edge when the row moves on) */
-#road-track { flex: none; height: 56px; clip-path: inset(-30px 0 -30px -30px); }
-.road-row { display: flex; align-items: center; gap: 8px; height: 100%; }
-.road-node {
-  position: relative; flex: none; width: 32px; height: 32px; border-radius: 50%;
-  background: var(--wood-deep); display: grid; place-items: center;
-  box-shadow: inset 0 0 0 2px rgba(255, 235, 205, .25);
-}
-.road-node .art { width: 26px; height: 26px; }
-.road-node .art .ph { font-size: 0; border-radius: 50%; }
-/* the ones after the next: dark silhouettes of their pictures on a pale disc (still a surprise) */
-.road-node.soon { width: 36px; height: 36px; background: rgba(255, 235, 205, .6); box-shadow: inset 0 0 0 2px rgba(255, 235, 205, .35); }
-.road-node.soon .art { width: 30px; height: 30px; }
-.road-node.soon .art img { filter: brightness(0); opacity: .72; }
-.road-node.soon .art .ph { background: #2A190E !important; color: transparent; }
-.road-more { flex: none; padding: 5px 11px 4px; border-radius: 999px; background: rgba(255, 235, 205, .16);
-  color: var(--paper-3); font: 800 16px/1 var(--display); white-space: nowrap; }
-.road-node.next {
-  width: 44px; height: 44px; background: var(--paper);
-  box-shadow: 0 0 0 3px var(--gold-light), 0 0 18px rgba(247, 207, 107, .8);
-  animation: glow-node 1.6s ease-in-out infinite alternate;
-}
-.road-node.next .art { width: 38px; height: 38px; }
-@keyframes glow-node { to { box-shadow: 0 0 0 3px var(--gold-light), 0 0 30px rgba(247, 207, 107, 1); } }
 .top-actions { display: flex; gap: 8px; align-items: center; }
 /* 中文 / EN: the language switch (top bar and title screen) */
 .btn.lang { font-size: 18px; padding: 12px 14px; white-space: nowrap; }
@@ -204,7 +216,7 @@ button { font: inherit; }
 /* a picture fitted by what is drawn in it (fitArt): left/top/width/height set by the game, standing on the bottom */
 .art.fit img { position: absolute; left: 0; top: 0; object-position: 50% 100%; }
 /* on dark surfaces, white-background art sits on a small light plate */
-.pot-slot .art.white-bg, .crate .art.white-bg, .road-node .art.white-bg { background: #FFFBF1; border-radius: 50%; }
+.pot-slot .art.white-bg, .crate .art.white-bg, .unlock-pic .art.white-bg { background: #FFFBF1; border-radius: 50%; }
 .art .ph {
   width: 100%; height: 100%; border-radius: 18px;
   display: flex; align-items: center; justify-content: center; text-align: center;
@@ -790,6 +802,8 @@ button { font: inherit; }
 /* the selected dish: what it is, and its Season button */
 #tray-detail { display: flex; align-items: center; gap: 14px; min-height: 66px; }
 #tray-detail .hint { margin: 0; }
+/* no dish picked (the user, 12/13): the line says to pick one, beside a greyed Season button */
+#tray-detail .pick-hint { margin: 0; align-self: center; font-size: 17px; font-weight: 800; line-height: 1.3; color: #8A6A4A; }
 #tray-detail .dish-facts { flex: 1; min-width: 0; }
 #tray-detail .season-btn { flex: none; font-size: 16px; padding: 10px 16px; border-radius: 14px; white-space: nowrap; }
 .dish-facts { display: flex; flex-direction: column; gap: 2px; text-align: left; }
@@ -1459,9 +1473,11 @@ button { font: inherit; }
 #stage.portrait:not([data-bottom="market"]) #market-panel, #stage.portrait[data-bottom="market"] #pantry-panel { display: none; }
 
 /* the top bar: the stats and the buttons on one row, the two progress blocks under them; no title */
-#stage.portrait #topbar { flex-wrap: wrap; align-content: center; gap: 6px 14px; padding: 7px 12px; border-radius: 18px; }
-#stage.portrait .logo { display: none; }
-#stage.portrait .stats { gap: 24px; }
+#stage.portrait #topbar { flex-wrap: wrap; align-content: center; gap: 8px 14px; padding: 7px 12px; border-radius: 18px; }
+#stage.portrait .logo, #stage.portrait #topbar .stats::before { display: none; }
+#stage.portrait .btn.home-btn { height: 48px; padding: 0 14px 0 11px; font-size: 22px; }
+#stage.portrait .btn.home-btn svg { width: 24px; height: 24px; }
+#stage.portrait .stats { gap: 22px; }
 #stage.portrait .stat { font-size: 30px; }
 #stage.portrait .stat svg { width: 30px; height: 30px; }
 #stage.portrait .stat img { width: 36px; height: 36px; }
@@ -1469,24 +1485,32 @@ button { font: inherit; }
 #stage.portrait .top-actions .btn.round { width: 48px; height: 48px; font-size: 26px; }
 #stage.portrait .top-actions .btn.lang { font-size: 20px; padding: 12px 14px; }
 #stage.portrait #progress { order: 3; flex: 1 1 100%; gap: 10px; }
-#stage.portrait .prog { height: 58px; padding: 0 10px 0 8px; gap: 8px; border-radius: 12px; }
-#stage.portrait #book-prog { flex: 0 0 206px; }
-#stage.portrait .prog-icon { width: 32px; height: 32px; }
-#stage.portrait .prog-body { gap: 8px; }
+#stage.portrait .prog { height: 68px; padding: 0 10px 0 8px; gap: 8px; border-radius: 12px; }
+#stage.portrait #road { padding: 0 12px 0 7px; gap: 0; }
+#stage.portrait #book-prog { flex: 0 0 176px; }
+#stage.portrait .prog-icon { width: 30px; height: 30px; }
+#stage.portrait .prog-body { gap: 9px; }
 #stage.portrait .prog-head { height: 25px; gap: 6px; }
 #stage.portrait .prog-name { font-size: 20px; }
 #stage.portrait .prog-num { font-size: 26px; }
-#stage.portrait .prog-note { font-size: 19px; }
+#stage.portrait .prog-bar { height: 12px; border-radius: 6px; }
+#stage.portrait .unlock-next { gap: 7px; }
+#stage.portrait .unlock-pic { width: 48px; height: 48px; }
+#stage.portrait .unlock-pic .art { width: 38px; height: 38px; }
+#stage.portrait .unlock-text { min-width: 0; max-width: 132px; gap: 3px; }
+#stage.portrait .unlock-label { font-size: 16px; }
+#stage.portrait .unlock-name { max-width: 132px; overflow: hidden; text-overflow: ellipsis; font-size: 23px; }
+#stage.portrait .unlock-name.long { font-size: 18px; } /* (a long English name: "Century Egg", "Fermented Tofu") */
+#stage.portrait .unlock-sep { height: 46px; margin: 0 10px; }
+#stage.portrait .unlock-group { gap: 9px; }
+#stage.portrait .unlock-head { height: 24px; gap: 6px; font-size: 17px; }
+#stage.portrait .unlock-head b { font-size: 21px; }
+#stage.portrait .unlock-cells { gap: 4px; height: 14px; }
+#stage.portrait .unlock-cell { width: 20px; height: 14px; }
+#stage.portrait #road-sales { min-width: 0; }
+#stage.portrait #road-sales .prog-bar { height: 14px; border-radius: 7px; }
 #stage.portrait .prog-done { font-size: 20px; gap: 8px; } /* (16px on the desktop stage; this stage is shown smaller) */
 #stage.portrait .prog-stamp { width: 32px; height: 32px; font-size: 17px; }
-#stage.portrait .prog-bar { height: 10px; border-radius: 5px; }
-#stage.portrait #road-track { height: 52px; }
-#stage.portrait .road-row { gap: 6px; }
-#stage.portrait .road-node.next { width: 42px; height: 42px; }
-#stage.portrait .road-node.next .art { width: 36px; height: 36px; }
-#stage.portrait .road-node.soon { width: 34px; height: 34px; }
-#stage.portrait .road-node.soon .art { width: 28px; height: 28px; }
-#stage.portrait .road-more { font-size: 18px; padding: 6px 9px 5px; }
 
 /* the counter scene: no door, the classmates smaller (data/game_data.js ui.portrait), the slips narrower */
 #stage.portrait #door { display: none; }
@@ -1563,6 +1587,7 @@ button { font: inherit; }
 #stage.portrait #tray-empty { font-size: 22px; white-space: normal; width: 92%; text-align: center; }
 #stage.portrait #tray-detail { min-height: 52px; gap: 8px; }
 #stage.portrait #tray-detail .hint { font-size: 18px; }
+#stage.portrait #tray-detail .pick-hint { font-size: 19px; }
 #stage.portrait .dish-facts .dname { font-size: 21px; }
 #stage.portrait .dish-facts .facts-ings { font-size: 17px; }
 #stage.portrait .dish-facts .facts-ings .art { width: 26px; height: 26px; }
