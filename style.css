@@ -51,12 +51,15 @@ button { font: inherit; }
 
 /* ---------- stage ---------- */
 #stage {
-  position: absolute; left: 0; top: 0;
-  width: 1920px; height: 1080px;
+  /* fixed: the page never grows to the stage's unscaled size (a phone would zoom out to show it all) */
+  position: fixed; left: 0; top: 0;
+  width: 1920px; height: 1080px; /* (js/game.js fitStage: 720 x the window's shape in the phone layout) */
+  touch-action: manipulation; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
   transform-origin: 0 0;
   display: grid;
   grid-template-columns: 500px 1fr; /* the market holds up to 10 crates (MARKET_SLOTS_PER_DAY), 5 a row */
-  grid-template-rows: 80px auto 1fr 260px; /* the market as tall as its shelf, the pantry the rest (UI brief v6) */
+  grid-template-rows: 80px auto 1fr 306px; /* the market as tall as its shelf, the pantry the rest (UI brief v6); the
+     kitchen 306 since the stove was drawn 4/3 bigger (the user, 12/12; was 260) */
   grid-template-areas:
     "top top"
     "market scene"
@@ -126,17 +129,43 @@ button { font: inherit; }
 .stat.coins.bump span { display: inline-block; animation: bump .5s; }
 @keyframes bump { 40% { transform: scale(1.35); } }
 
-#road { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-#road-label { font-size: 14px; font-weight: 800; color: var(--paper-3); letter-spacing: .02em; }
-#road-label b { color: var(--gold-light); }
-#road-track { position: relative; height: 44px; overflow: hidden; }
-/* the road (UI brief 12/10): here -> the next food -> 3 dark silhouettes -> "+N" */
-.road-row { display: flex; align-items: center; height: 100%; padding: 0 4px; }
-.road-seg { position: relative; flex: 1 1 0; min-width: 18px; max-width: 120px; height: 6px; margin: 0 6px; border-radius: 3px;
-  background: rgba(255, 235, 205, .22); overflow: hidden; }
-.road-seg.now { flex-grow: 2.4; max-width: 300px; }
-.road-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; background: linear-gradient(90deg, var(--gold), var(--gold-light));
-  box-shadow: 0 0 10px rgba(247, 207, 107, .55); transition: width .6s cubic-bezier(.3, 1.4, .5, 1); }
+/* the middle (the user, 12/12): two progress blocks, each an icon, a number and a bar (see index.html) */
+#progress { flex: 1; min-width: 0; display: flex; align-items: center; gap: 16px; }
+.prog {
+  display: flex; align-items: center; gap: 12px; min-width: 0; height: 64px; padding: 0 16px 0 14px;
+  border-radius: 14px; background: rgba(36, 18, 6, .38);
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, .35), inset 0 0 0 1px rgba(255, 235, 205, .08);
+}
+#road { flex: 1 1 auto; }
+#book-prog { flex: 0 0 300px; }
+.prog-icon { flex: none; width: 34px; height: 34px; fill: none; stroke: var(--paper-3); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.prog-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.prog-head { display: flex; align-items: baseline; gap: 8px; min-width: 0; height: 22px; white-space: nowrap; }
+.prog-name { font-size: 16px; font-weight: 800; color: var(--paper-3); }
+.prog-num { font: 800 22px/1 var(--display); color: var(--gold-light); }
+.prog-num.bump { display: inline-block; animation: bump .5s; }
+.prog-note { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 14px; font-weight: 800; color: var(--paper-3); }
+.prog-note b { color: var(--gold-light); }
+.prog-bar { position: relative; height: 8px; border-radius: 4px; background: rgba(255, 235, 205, .22); overflow: hidden; }
+.prog-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: 4px;
+  background: linear-gradient(90deg, var(--gold), var(--gold-light)); box-shadow: 0 0 10px rgba(247, 207, 107, .55);
+  transition: width .6s cubic-bezier(.3, 1.4, .5, 1); }
+/* every food unlocked: "✓ All ingredients unlocked" in 16px bold with a small gold stamp, the bar full, no foods after it */
+.prog-done { display: none; align-items: center; gap: 10px; align-self: center; font-size: 16px; font-weight: 800; color: var(--paper); }
+#road.done .prog-done { display: inline-flex; }
+#road.done :is(.prog-name, .prog-num, .prog-note), #road.done #road-track { display: none; }
+.prog-stamp {
+  display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%;
+  font: normal 800 16px/1 var(--display); color: var(--wood-deep);
+  background: radial-gradient(circle at 35% 30%, #FFF0B8, var(--gold-light) 45%, var(--gold) 85%);
+  box-shadow: inset 0 0 0 2px #FFF3C8, inset 0 0 0 4px #C98E1E, 0 2px 4px rgba(0, 0, 0, .4), 0 0 12px rgba(247, 207, 107, .6);
+  transform: rotate(-12deg); animation: stamp-on .5s cubic-bezier(.3, 1.5, .5, 1) both;
+}
+@keyframes stamp-on { from { transform: rotate(-30deg) scale(2.2); opacity: 0; } }
+/* after the bar: the next food in colour, the few after it as dark silhouettes, then "+N" (only the right side is
+   clipped, so the next food's glow shows and new foods slide in from under the edge when the row moves on) */
+#road-track { flex: none; height: 56px; clip-path: inset(-30px 0 -30px -30px); }
+.road-row { display: flex; align-items: center; gap: 8px; height: 100%; }
 .road-node {
   position: relative; flex: none; width: 32px; height: 32px; border-radius: 50%;
   background: var(--wood-deep); display: grid; place-items: center;
@@ -144,8 +173,6 @@ button { font: inherit; }
 }
 .road-node .art { width: 26px; height: 26px; }
 .road-node .art .ph { font-size: 0; border-radius: 50%; }
-.road-node.done { background: var(--paper); box-shadow: 0 0 0 2px var(--gold); }
-.road-node.done.start::after { content: "★"; color: var(--wood); font-size: 16px; line-height: 1; }
 /* the ones after the next: dark silhouettes of their pictures on a pale disc (still a surprise) */
 .road-node.soon { width: 36px; height: 36px; background: rgba(255, 235, 205, .6); box-shadow: inset 0 0 0 2px rgba(255, 235, 205, .35); }
 .road-node.soon .art { width: 30px; height: 30px; }
@@ -333,11 +360,26 @@ button { font: inherit; }
 @keyframes walk { from { transform: translateY(0) rotate(-2.5deg); } to { transform: translateY(-10px) rotate(2.5deg); } }
 .guest.leaving { opacity: 0; }
 /* (UI brief v7, 15.3: no speech bubbles; the reaction is the customer's face) */
-.guest.drop-ok .body { filter: drop-shadow(0 0 12px rgba(247, 207, 107, .95)); }
+/* (a dish dragged over a customer: their slip shows it, the customer keeps their own shadow only: the user, 12/12) */
 /* a dragged or selected dish: the customers who would take it glow (green = full match, yellow = half price) */
-.guest.glow-good .body { filter: drop-shadow(0 0 4px #5BC56A) drop-shadow(0 0 14px rgba(91, 197, 106, .9)); }
-.guest.glow-half .body { filter: drop-shadow(0 0 4px #F2C230) drop-shadow(0 0 14px rgba(242, 194, 48, .9)); }
+/* (the customers no longer glow green or yellow for a dish: their slips get a line instead) */
 .guest.refuse .body { animation: shake .4s; }
+/* a dish dragged over a customer it costs too much for: they haggle in a speech bubble by their head (the user, 12/12
+   night), placed by the game (placeBubble) 14px off the head's outline, its point towards the face; the slip's
+   handwriting (the font of "想要 / 想吃"), cream paper with a thin dark brown line and a light shadow, as wide as its words,
+   two lines at most */
+.haggle-bubble { position: absolute; z-index: 9; width: max-content; max-width: 232px; padding: 10px 12px; border-radius: 14px;
+  background: #FBF1DC; border: 1.5px solid #5A3416; box-shadow: 0 2px 6px rgba(40, 14, 4, .18); color: #3A2410;
+  font-family: var(--hand); font-weight: 400; font-size: 16px; line-height: 1.4; text-align: left; pointer-events: none;
+  transform-origin: 0 62%; animation: bubble-pop .2s ease-out; }
+.haggle-bubble::after { content: ""; position: absolute; left: -7.5px; top: 62%; width: 12px; height: 12px; margin-top: -6px;
+  background: #FBF1DC; border-left: 1.5px solid #5A3416; border-bottom: 1.5px solid #5A3416; transform: rotate(45deg); }
+.haggle-bubble.on-left { transform-origin: 100% 62%; }
+.haggle-bubble.on-left::after { left: auto; right: -7.5px; border-left: 0; border-bottom: 0; border-right: 1.5px solid #5A3416;
+  border-top: 1.5px solid #5A3416; }
+@keyframes bubble-pop { from { opacity: 0; transform: scale(.7); } to { opacity: 1; transform: scale(1); } }
+#stage.portrait .haggle-bubble { max-width: 250px; padding: 11px 13px; font-size: 19px; }
+@media (prefers-reduced-motion: reduce) { .haggle-bubble { animation: none; } }
 .guest.happy .body { animation: hop .45s ease-out 2; }
 .guest.meh .body { animation: shrug .6s ease-in-out; }
 @keyframes shake { 25% { transform: translateX(-12px); } 50% { transform: translateX(12px); } 75% { transform: translateX(-6px); } }
@@ -388,9 +430,10 @@ button { font: inherit; }
 .slip-paper::before { content: ""; position: absolute; left: calc(var(--k) * 146px); right: calc(var(--k) * 146px);
   top: calc(var(--k) * 132px); bottom: calc(var(--k) * 124px); pointer-events: auto; }
 .slip-paper > *:not(.slip-art) { pointer-events: auto; }
-/* the lines as one block in the middle of the slip, all starting at its left edge (the user, 12/11 night: "不要太靠左 居中一点，
-   然后图标文字横向纵向尽量对其"); the name row is the block's width, so the type stamp is at its right */
-.slip-rows { position: relative; display: flex; flex-direction: column; gap: 5px; width: max-content; max-width: 100%; margin: 0 auto; }
+/* every line centred on the slip, the same way on every slip whatever it holds (the user, 12/11 night: "不要太靠左
+   居中一点", then "为什么有些居中有些不是"): the name with its type stamp as one group, each line of wants, the stars
+   with the budget */
+.slip-rows { position: relative; display: flex; flex-direction: column; gap: 5px; }
 .slip-head, .slip-line, .slip-needs, .serve-slot { position: relative; min-width: 0; } /* drawn over the slip picture */
 .slip.waiting { visibility: hidden; }
 .slip.arriving { animation: slip-in .55s cubic-bezier(.3, 1.35, .5, 1) both; }
@@ -402,12 +445,38 @@ button { font: inherit; }
 @keyframes slip-tear { 22% { transform: translateY(16px) rotate(8deg); } 100% { transform: translate(260px, -520px) rotate(64deg); opacity: 0; } }
 .slip.torn .pin { animation: fade-out .3s .5s forwards; }
 @keyframes fade-out { to { opacity: 0; } }
+/* closing time (the user, 12/12): after the day's last customer a slip of its own hangs in the middle of the order
+   string, the same paper as the orders but wider: no more customers today, the market still sells; its red button
+   closes up for the day (js/game.js renderClosing) */
+.closing-slip { position: absolute; top: calc(var(--rail-y) - var(--k) * 132px); width: 380px; height: 262px;
+  margin-left: -190px; transform: rotate(-1.5deg); transform-origin: 50% 0; z-index: 3; pointer-events: none;
+  --ink-navy: #1F2A48; }
+.closing-slip[hidden] { display: none; }
+.closing-slip.arriving { animation: closing-in .55s cubic-bezier(.3, 1.35, .5, 1) both; }
+@keyframes closing-in { from { transform: translateY(-330px) rotate(-1.5deg); } }
+.closing-slip .pin { position: absolute; left: 50%; top: -2px; width: 44px; margin-left: -22px; z-index: 2;
+  filter: drop-shadow(0 3px 3px rgba(40, 14, 4, .35)); }
+.closing-art { position: absolute; inset: 0; border: 1px solid transparent;
+  border-image: var(--order-slip) 26.53% 50.09% 30.46% 38.68% fill /
+    calc(var(--k) * 372px) calc(var(--k) * 562px) calc(var(--k) * 427px) calc(var(--k) * 434px) / 0 round stretch;
+  filter: drop-shadow(0 8px 10px rgba(40, 14, 4, .35)); }
+/* the words centred on the paper with room around them, the button always at the same place near its foot (the user,
+   12/12: "居中 不要很紧凑 打烊下一天按钮就固定偏下方一点"): the paper runs from under the red band (--k x 368) to above its
+   torn foot (--k x 124) */
+.closing-rows { position: absolute; left: 0; right: 0; top: calc(var(--k) * 368px + 6px); bottom: calc(var(--k) * 124px + 22px);
+  display: flex; flex-direction: column; align-items: center; padding: 0 40px; color: var(--ink-navy); text-align: center;
+  font-family: var(--hand); }
+.closing-words { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 10px; }
+.closing-title { font-size: 31px; line-height: 1.1; }
+.closing-text { font-size: 20.4px; line-height: 1.25; }
+.closing-text:empty { display: none; } /* (the market sold out: no stock-up line) */
+#close-day-btn { flex: none; margin-top: 8px; font-size: 19px; padding: 10px 22px; pointer-events: auto; }
 /* everything written on the slip: one handwriting (Patrick Hand / ZCOOL KuaiLe) in dark navy ink; the taste in its
    own colour (the user, 12/11: the wants need telling apart) */
 .slip-name, .slip-line, .slip-stars, .slip-budget { color: var(--ink-navy); }
 /* the name under the red band, the largest writing, and the type stamp on the right of the same row */
-.slip-head { display: flex; align-items: center; gap: 8px; min-height: 35px; }
-.slip-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+.slip-head { display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 35px; }
+.slip-name { flex: 0 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
   font-family: var(--hand); font-size: 31px; line-height: 1.1; }
 .stamp { position: relative; display: inline-flex; align-items: center; justify-content: center; flex: none; }
 .stamp-ink { position: absolute; inset: 0; }
@@ -423,12 +492,12 @@ button { font: inherit; }
   background: color-mix(in srgb, currentColor 12%, transparent); filter: url(#ink-rough); }
 /* what they want: one line each, an empty one left out (14.15) */
 .slip-label { flex: none; }
-/* in English the labels differ in width ("Wants:", "Likes:", "No:"): one width, so what follows them lines up */
-:lang(en) .slip-line > .slip-label:first-child, :lang(en) .slip-foods > :first-child > .slip-label { min-width: 3.1em; }
-.slip-line { display: flex; align-items: center; gap: 5px;
+.slip-line { display: flex; align-items: center; justify-content: center; gap: 5px;
   font-family: var(--hand); font-size: 20.4px; line-height: 1.15; white-space: nowrap; }
 .slip-line .art { width: 31px; height: 31px; }
-.slip-wants { align-items: baseline; } /* the label and the underlined taste on one baseline */
+.slip-wants { align-items: baseline; align-self: center; } /* the label and the underlined taste on one baseline; only as
+  wide as its words, so a dish's check mark sits right after them, on the paper (the user, 12/12 night: "订单上的绿色勾要和文字靠近
+  不应该超出订单"; the row was the slip's whole width and its check hung over the right edge) */
 .slip-foods { gap: 16px; }
 .slip-like, .slip-no { display: inline-flex; align-items: center; gap: 4px; }
 /* the taste in its colour, underlined with a red pen stroke */
@@ -445,28 +514,43 @@ button { font: inherit; }
 .no-food::after { content: ""; position: absolute; left: 50%; top: 50%; width: 118%; height: 2.5px; margin: -1.25px 0 0 -59%;
   border-radius: 2px; background: #D2302A; opacity: .85; transform: rotate(45deg); pointer-events: none; }
 /* the stars and the budget as one group ("2★+ · 53"), the coin as tall as the digits */
-.slip-needs { display: flex; align-items: center; gap: 9px; min-height: 28px; }
+.slip-needs { display: flex; align-items: center; justify-content: center; gap: 9px; min-height: 28px; }
 .needs-dot { color: var(--ink-navy); opacity: .45; font-weight: 800; }
 /* "2★+": the number, a hand-drawn star, a plus (at least that many stars) */
 .slip-stars { display: inline-flex; align-items: center; font-family: var(--hand); font-size: 25.5px; line-height: 1; }
-.stars-n { margin-right: 1px; }
 .pen-star { width: 25px; height: 24px; }
-.stars-plus { margin-left: 1px; }
+.slip-stars .pen-star + .pen-star { margin-left: -2px; } /* (two or three stars close together) */
 /* the budget: coin + number, in the clear font (numbers are never handwritten), the same ink */
 .slip-budget { display: inline-flex; align-items: center; gap: 4px; font-family: var(--display); font-weight: 800; font-size: 25.5px; line-height: 1; }
 .slip-budget img { width: 24px; height: 24px; }
 /* the Serve slot (14.15): at the bottom of the slip, left, clear of the curl: a flat ink stamp, red = a ready dish
-   matches, yellow = half price, none = no ready dish has their stars */
+   pays full price, yellow = it pays less (80% / 70% / half, Economy sheet 12/11), none = no ready dish they'd take */
 .serve-slot { position: absolute; left: 27px; bottom: calc(var(--k) * 148px + 4px); height: 32px; display: flex; align-items: center; }
 .serve-stamp { display: flex; align-items: center; justify-content: center; min-width: 84px; max-width: 112px; height: 30px;
   padding: 0 8px; border: 2px solid #8E1C16; border-radius: 6px; background: rgba(200, 44, 34, .92); color: #FFF5E6; cursor: pointer;
-  transform: rotate(-3deg); filter: url(#ink-rough); transition: transform .12s, background .12s; }
+  transform: none; filter: url(#ink-rough); transition: transform .12s, background .12s; } /* (straight, not tilted: the user, 12/12 night) */
 .serve-stamp.none { visibility: hidden; }
 .serve-stamp .stamp-text { display: inline-flex; align-items: center; gap: 4px; padding: 0; font-size: 18px; color: inherit; text-shadow: none; }
-.serve-stamp.half { background: rgba(244, 194, 64, .95); border-color: #A9781A; color: #4A2A00; }
-.serve-stamp:hover { background: rgba(214, 54, 42, .95); transform: rotate(-3deg) scale(1.04); }
-.serve-stamp.half:hover { background: rgba(250, 206, 84, .98); }
-.serve-stamp:active { transform: rotate(-3deg) scale(.94); }
+.serve-stamp.half, .serve-stamp.part { background: rgba(244, 194, 64, .95); border-color: #A9781A; color: #4A2A00; }
+.serve-stamp:hover { background: rgba(214, 54, 42, .95); transform: scale(1.04); }
+.serve-stamp.half:hover, .serve-stamp.part:hover { background: rgba(250, 206, 84, .98); }
+.serve-stamp:active { transform: scale(.94); }
+/* no ready dish has the stars, but making and merging more of one would (the user, 12/12 night): a quiet dashed note in
+   the Serve spot, "再做1份合成" / "合成后上菜"; pressing it explains and picks that dish */
+.slip-react { position: absolute; z-index: 2; left: 22px; right: 22px; bottom: calc(var(--k) * 148px + 40px); pointer-events: none;
+  text-align: center; white-space: nowrap; font-family: var(--body); font-weight: 800; font-size: 14px; line-height: 20px; color: #8A4A1A; }
+.slip-react.in { animation: react-in .25s ease-out; }
+@keyframes react-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+/* (an order with a liked or refused food fills the slip: the line hangs on a little tag just under it) */
+.slip-react.below { top: 100%; bottom: auto; left: 50%; right: auto; margin-top: 3px; padding: 1px 10px; border-radius: 9px;
+  background: #FFF6E2; box-shadow: 0 2px 6px rgba(60, 30, 6, .25); transform: translateX(-50%); }
+.slip-react.below.in { animation: react-in-below .25s ease-out; }
+@keyframes react-in-below { from { opacity: 0; transform: translate(-50%, 4px); } to { opacity: 1; transform: translate(-50%, 0); } }
+#stage.portrait .slip-react { font-size: 18px; line-height: 24px; }
+.serve-stamp.merge { background: #FFF6E2; border: 2px dashed #B98A47; color: #7A4A12; filter: none; }
+.serve-stamp.merge .stamp-text { font-size: 15.5px; }
+.serve-stamp.merge:hover { background: #FFEED0; }
+#stage.portrait .serve-stamp.merge .stamp-text { font-size: 14.5px; }
 .serve-bonus { padding: 0 4px; border-radius: 999px; background: rgba(255, 255, 255, .92); color: var(--red-dark); font-size: 14px; line-height: 1.4; }
 /* swapping (14.12, 14.15): the paper's own curled corner, with ↻ on it in dark ink, and what a swap costs written
    small next to it ("Free swap", "Swap: 2 coins"). The button covers both; the curl is the slip picture again (its
@@ -503,14 +587,25 @@ button { font: inherit; }
 .slip.served .served-stamp { display: flex; animation: stamp-land .3s cubic-bezier(.3, 1.6, .5, 1) both; }
 @keyframes stamp-land { from { transform: scale(2.4) rotate(-34deg); opacity: 0; } to { transform: scale(1) rotate(-14deg); opacity: 1; } }
 /* a dragged or selected dish they would take; a dish over the slip or its customer */
-.slip.glow-good .slip-art { filter: drop-shadow(0 0 3px #5BC56A) drop-shadow(0 0 12px rgba(91, 197, 106, .9)); }
-.slip.glow-half .slip-art { filter: drop-shadow(0 0 3px #F2C230) drop-shadow(0 0 12px rgba(242, 194, 48, .9)); }
-.slip.drop-ok .slip-art { filter: drop-shadow(0 0 4px var(--gold-light)) drop-shadow(0 0 16px rgba(247, 207, 107, .95)); }
+/* the user, 12/12 (the green halo looked like neon next to the wood, cream and vermilion): a ready dish at full price ->
+   a 2px warm gold line round the slip (#E8AD45) and a small, faint gold glow; at less (80% / 70% / half) -> a thin,
+   static dark-ochre line (#BA813C), no glow, its yellow stamp saying the rest; nothing for an order no dish serves. A dish
+   just made for it: the gold line breathes twice (flash-twice), then stays still. A dish dragged over it: a little more
+   glow. (The line is four 0-blur shadows round the slip's own shape; the last shadow is the slip's usual one.) */
+.slip.glow-good .slip-art { filter: drop-shadow(2px 0 0 #E8AD45) drop-shadow(-2px 0 0 #E8AD45) drop-shadow(0 2px 0 #E8AD45)
+  drop-shadow(0 -2px 0 #E8AD45) drop-shadow(0 0 5px rgba(232, 173, 69, .35)) drop-shadow(0 8px 10px rgba(40, 14, 4, .3)); }
+.slip.glow-half .slip-art { filter: drop-shadow(1.5px 0 0 #BA813C) drop-shadow(-1.5px 0 0 #BA813C) drop-shadow(0 1.5px 0 #BA813C)
+  drop-shadow(0 -1.5px 0 #BA813C) drop-shadow(0 8px 10px rgba(40, 14, 4, .3)); }
+.slip.glow-good.flash-twice .slip-art { animation: order-breathe .75s ease-in-out 2; }
+@keyframes order-breathe { 50% { filter: drop-shadow(2px 0 0 #E8AD45) drop-shadow(-2px 0 0 #E8AD45) drop-shadow(0 2px 0 #E8AD45)
+  drop-shadow(0 -2px 0 #E8AD45) drop-shadow(0 0 14px rgba(232, 173, 69, .8)) drop-shadow(0 8px 10px rgba(40, 14, 4, .3)); } }
+.slip.drop-ok .slip-art { filter: drop-shadow(2px 0 0 #E8AD45) drop-shadow(-2px 0 0 #E8AD45) drop-shadow(0 2px 0 #E8AD45)
+  drop-shadow(0 -2px 0 #E8AD45) drop-shadow(0 0 10px rgba(232, 173, 69, .6)) drop-shadow(0 8px 10px rgba(40, 14, 4, .3)); }
 .slip .match { position: relative; }
 .slip.drop-ok .match.ok::after, .slip.drop-ok .food-no.no::after, .slip.drop-ok .slip-stars.no::after {
   position: absolute; right: -14px; top: 50%; width: 18px; height: 18px; margin-top: -9px; border-radius: 50%;
   color: #fff; font: 900 12px/18px var(--body); text-align: center; }
-.slip.drop-ok .slip-line.match::after { right: -6px; }
+.slip.drop-ok .slip-line.match::after { right: -23px; } /* (5px after the taste) */
 .slip.drop-ok .match.ok::after { content: "✓"; background: var(--ok); }
 .slip.drop-ok .match.no { opacity: .45; }
 .slip.drop-ok .food-no.no, .slip.drop-ok .slip-stars.no { opacity: 1; }
@@ -677,7 +772,8 @@ button { font: inherit; }
   font-size: 13px; font-weight: 800; line-height: 1.5; background: var(--paper-2); color: var(--wood-dark); box-shadow: 0 1px 3px rgba(0, 0, 0, .3); }
 .tray-dish .dish-stars.q2 { background: var(--gold-light); color: var(--wood-deep); box-shadow: 0 0 0 1.5px var(--gold); }
 .tray-dish .dish-stars.q3 { background: var(--wood-deep); color: var(--gold-light); box-shadow: 0 0 0 1.5px var(--gold); }
-.tray-dish.selected .plate { box-shadow: 0 0 0 4px var(--red), 0 6px 12px rgba(52, 30, 14, .3); }
+.tray-dish .dish-stars .pen-star { width: 1.12em; height: 1.06em; margin: 0 -.08em; vertical-align: -.16em; } /* the game's star, not a text ★ */
+.tray-dish.selected .plate { box-shadow: 0 0 0 3.5px var(--red), 0 4px 8px rgba(52, 30, 14, .28); } /* (only a red ring: the user, 12/12 night) */
 .tray-dish:focus-visible .plate { box-shadow: 0 0 0 4px var(--gold), 0 6px 12px rgba(52, 30, 14, .3); }
 .tray-dish.drop-ok .plate { box-shadow: 0 0 0 4px var(--gold-light), 0 0 18px rgba(247, 207, 107, .9); }
 /* two identical dishes: they bob and glow; drop one on the other to merge */
@@ -796,9 +892,6 @@ button { font: inherit; }
 @keyframes tip-in { from { opacity: 0; transform: translateY(10px) scale(.9); } }
 .tip-focus { outline: 4px solid var(--gold-light); outline-offset: 4px; animation: focus-pulse 1.4s ease-in-out infinite; }
 @keyframes focus-pulse { 50% { outline-offset: 10px; outline-color: rgba(247, 207, 107, .55); } }
-.help-list { text-align: left; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 900px; }
-.help-list div { background: #FFFBF1; border-radius: 14px; padding: 6px 14px; font-size: 16px; line-height: 1.35; }
-.help-list b { display: block; font-family: var(--display); color: var(--wood-dark); }
 
 /* ---------- effects layer ---------- */
 #fx { position: absolute; inset: 0; pointer-events: none; z-index: 40; overflow: hidden; }
@@ -853,8 +946,6 @@ button { font: inherit; }
 .pick-body { text-align: left; }
 .pick-request { margin: 0 0 14px; padding: 10px 18px 12px; border-radius: 10px; background: rgba(170, 110, 40, .13);
   border: 2px dashed rgba(94, 56, 24, .4); }
-.pick-req-head { display: flex; justify-content: space-between; align-items: center; gap: 12px;
-  font-family: var(--display); font-weight: 800; font-size: 21.6px; color: #3A2410; }
 .pick-budget { display: inline-flex; align-items: center; gap: 6px; color: #7A4A12; }
 .pick-budget img { width: 24px; height: 24px; }
 .pick-req-wants { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 28px; margin-top: 4px;
@@ -867,7 +958,7 @@ button { font: inherit; }
   padding: 10px 18px 10px 26px; background: #FFF6E4; border: 2px solid #8A6A4A; border-radius: 3px 10px 10px 3px;
   -webkit-mask: radial-gradient(circle at 0 9px, transparent 5px, #000 5.5px) 0 0 / 100% 18px repeat-y;
   mask: radial-gradient(circle at 0 9px, transparent 5px, #000 5.5px) 0 0 / 100% 18px repeat-y; }
-.pick-row.good { border-color: #3E9E4A; }
+.pick-row.full { border-color: #3E9E4A; }
 .pick-row.part { border-color: #D9A21E; }
 .pick-row.selected { background: #FFEFC9; }
 .pick-row > .art { width: 96px; height: 96px; }
@@ -877,11 +968,6 @@ button { font: inherit; }
 .pick-check { display: inline-flex; align-items: baseline; gap: 4px; }
 .pick-check.ok { color: #2B7A36; }
 .pick-check.no { color: #B3261E; }
-.pick-tags { display: flex; flex-wrap: wrap; gap: 0 18px; margin-top: 3px; font-family: var(--display); font-weight: 800; font-size: 18px; line-height: 1.3; }
-.pick-tag.tag-full { color: #2B6E33; }
-.pick-tag.tag-half { color: #A0620A; }
-.pick-tag.tag-tip, .pick-tag.tag-want { color: #2B6E33; }
-.pick-tag.tag-first { color: #6B3FA0; }
 .pick-price { display: flex; flex-direction: column; align-items: center; min-width: 82px; }
 .pick-num { display: flex; align-items: center; gap: 5px; font-family: var(--display); font-weight: 800; font-size: 36px; line-height: 1; color: var(--wood-deep); }
 .pick-num img { width: 33.6px; height: 33.6px; }
@@ -890,7 +976,6 @@ button { font: inherit; }
 .modal-card .pick-btn { margin: 0; min-width: 108px; height: 50px; padding: 0 16px; border: 3px solid #24672D; border-radius: 8px;
   background: rgba(62, 158, 74, .94); color: #fff; font-family: var(--display); font-weight: 800; font-size: 21.6px; white-space: nowrap;
   cursor: pointer; transform: rotate(-3deg); filter: url(#ink-rough); transition: transform .12s; }
-.modal-card .pick-btn.part { background: rgba(244, 194, 64, .96); border-color: #A9781A; color: #4A2A00; }
 .modal-card .pick-btn:hover { transform: rotate(-3deg) scale(1.06); }
 .modal-card .pick-btn:active { transform: rotate(-3deg) scale(.95); }
 /* after serving (14.14; the user's reference picture, 12/11): one paper card on the counter in front of the customer:
@@ -926,16 +1011,45 @@ button { font: inherit; }
 @keyframes glow-once { 40% { box-shadow: 0 0 0 4px var(--gold-light), 0 0 22px rgba(247, 207, 107, .95); transform: scale(1.06); } }
 .btn.green { background: #3E9E4A; color: #fff; box-shadow: 0 4px 0 #2B6E33, 0 6px 12px rgba(52, 30, 14, .2); }
 
-/* new recipe: a card that flips over from its back */
-.flip { width: 300px; height: 400px; margin: 8px auto 16px; perspective: 1200px; }
-.flip-inner { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; animation: flip .9s cubic-bezier(.3, 1.3, .5, 1) .15s both; }
-.flip-face { position: absolute; inset: 0; border-radius: 24px; backface-visibility: hidden; box-shadow: var(--shadow-lift); overflow: hidden; }
-.flip-back { background: #C8102E center / cover; transform: rotateY(180deg); }
-.flip-front { background: var(--grain), #FFFBF1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 16px; }
-.flip-front .art { width: 200px; height: 200px; }
-.flip-front .flip-tag { font-family: var(--display); font-weight: 800; font-size: 22px; color: #fff; background: var(--red); border-radius: 999px; padding: 2px 16px; }
-.flip-front .flip-name { font-family: var(--display); font-weight: 800; font-size: 24px; color: var(--wood-dark); line-height: 1.1; }
-@keyframes flip { from { transform: rotateY(180deg) scale(.7); } to { transform: rotateY(360deg) scale(1); } }
+/* 发现新菜 (the user's reference picture 2, 12/12 night): the cream popup itself, no inner card or tag; the dish about
+   170px, the name 22 bold and its tastes, the two foods with their names (16), the base price (16), the first sale's
+   reward (15, brown-gold), "已收录至菜谱" (13), "收下菜谱"; short gaps */
+#stage #modal .modal-card.newdish-card { width: 440px; padding: 24px 30px 22px; }
+.modal-card.newdish-card h1 { margin: 0 0 4px; font-size: 46px; }
+.modal-card.newdish-card h1 .hang { margin-right: -.5em; }
+.modal-card.newdish-card > br { display: none; }
+.modal-card.newdish-card > .btn { margin-top: 14px; padding: 12px 46px; font-size: 26px; }
+.nd-body { display: flex; flex-direction: column; align-items: center; }
+.nd-body .nd-art { width: 170px; height: 170px; animation: nd-pop .5s cubic-bezier(.3, 1.4, .5, 1) both; }
+.nd-name { margin-top: 4px; font-family: var(--display); font-weight: 800; font-size: 22px; line-height: 1.2; color: #3A2410; }
+.nd-chips { display: flex; gap: 6px; justify-content: center; margin-top: 6px; }
+.nd-chips .taste-chip { font-size: 14px; padding: 1px 12px; }
+.nd-foods { display: flex; align-items: flex-start; justify-content: center; gap: 10px; margin-top: 12px; }
+.nd-food { display: flex; flex-direction: column; align-items: center; gap: 2px; font-family: var(--body); font-weight: 800; font-size: 16px;
+  line-height: 1.2; color: #3A2410; }
+.nd-food .art { width: 46px; height: 46px; }
+.nd-plus { align-self: center; margin-top: -20px; font-family: var(--body); font-weight: 800; font-size: 20px; color: #5A3416; }
+.nd-price { display: flex; align-items: center; gap: 6px; margin-top: 8px; font-family: var(--body); font-weight: 800; font-size: 16px; color: #3A2410; }
+.nd-price img { width: 22px; height: 22px; }
+.nd-price b { font-family: var(--display); font-size: 24px; line-height: 1; color: #C8102E; }
+.nd-first { margin-top: 8px; font-family: var(--body); font-weight: 800; font-size: 15px; color: #A86F12; }
+.nd-saved { margin-top: 3px; font-family: var(--body); font-weight: 600; font-size: 13px; color: #8A6A4A; }
+@keyframes nd-pop { from { opacity: 0; transform: scale(.5); } 70% { opacity: 1; transform: scale(1.06); } to { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .nd-body .nd-art { animation: none; } }
+#stage.portrait #modal .modal-card.newdish-card { width: 600px; padding: 26px 30px 24px; }
+#stage.portrait .modal-card.newdish-card h1 { font-size: 50px; }
+#stage.portrait .nd-body .nd-art { width: 220px; height: 220px; }
+#stage.portrait .nd-name { font-size: 30px; }
+#stage.portrait .nd-chips .taste-chip { font-size: 18px; }
+#stage.portrait .nd-food { font-size: 21px; }
+#stage.portrait .nd-food .art { width: 60px; height: 60px; }
+#stage.portrait .nd-plus { font-size: 26px; margin-top: -24px; }
+#stage.portrait .nd-price { font-size: 21px; }
+#stage.portrait .nd-price img { width: 28px; height: 28px; }
+#stage.portrait .nd-price b { font-size: 32px; }
+#stage.portrait .nd-first { font-size: 20px; }
+#stage.portrait .nd-saved { font-size: 17px; }
+#stage.portrait .modal-card.newdish-card > .btn { font-size: 30px; padding: 14px 56px; }
 
 /* recipe book: a tab per taste (playtest 12/9), the page under it scrolls */
 .book-tabs { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 4px 0 16px; }
@@ -1001,8 +1115,11 @@ button { font: inherit; }
 /* UI brief v7 (15.1): each classmate (their reaction pose) bobs 1-2 px on their own 2-4 s beat, and hops when the
    mouse is on them (js/game.js drawCover); steam rises from the mystery dish and sparkles twinkle around it */
 .cover-person { position: absolute; transform: translateX(-50%); pointer-events: none;
-  filter: drop-shadow(0 10px 10px rgba(40, 12, 4, .35));
-  animation: cover-bob var(--bob, 3s) ease-in-out infinite alternate var(--bob-at, 0s); }
+  filter: drop-shadow(0 10px 10px rgba(40, 12, 4, .35)); } /* (they stand still; one hops now and then: js coverHops) */
+.cover-glow { position: absolute; width: 360px; height: 260px; margin: -210px 0 0 -180px; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(closest-side, rgba(255, 236, 160, .55), rgba(255, 210, 100, .18) 60%, rgba(255, 200, 80, 0));
+  mix-blend-mode: screen; animation: cover-glow 3.2s ease-in-out infinite; }
+@keyframes cover-glow { 0%, 100% { opacity: .55; transform: scale(.94); } 50% { opacity: 1; transform: scale(1.05); } }
 .cover-person img { display: block; height: 100%; width: auto; }
 .cover-person img.flip { transform: scaleX(-1); }
 .cover-person img.hop { animation: cover-hop .5s ease-out; }
@@ -1022,7 +1139,7 @@ button { font: inherit; }
   clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%);
   animation: cover-twinkle var(--tw, 2s) ease-in-out infinite var(--tw-at, 0s); }
 @keyframes cover-twinkle { 0%, 100% { opacity: 0; transform: scale(.2) rotate(0deg); } 50% { opacity: 1; transform: scale(1) rotate(25deg); } }
-#cover.still .cover-person, #cover.still .cover-person img, #cover.still .cover-spark { animation: none; }
+#cover.still .cover-person, #cover.still .cover-person img, #cover.still .cover-spark, #cover.still .cover-glow { animation: none; }
 #cover.still .cover-steam { display: none; }
 #cover.still .cover-spark { opacity: 0; }
 #cover-title { position: absolute; left: 50%; top: 4%; transform: translateX(-50%); z-index: 20; white-space: nowrap; pointer-events: none;
@@ -1033,10 +1150,16 @@ button { font: inherit; }
 .cover-window { position: absolute; z-index: 0; overflow: hidden; pointer-events: none; }
 .cover-window img { position: absolute; bottom: 4%; height: 90%; width: auto; left: 100%; animation: jay-pass var(--every, 12s) linear infinite 2s; }
 @keyframes jay-pass { 0% { left: 100%; } 28% { left: -90%; } 100% { left: -90%; } }
-/* Start (or Continue + New game) at the bottom centre, on the empty floor in front of the table */
-#title-screen .title-actions { position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%); z-index: 30; display: flex; align-items: center; gap: 24px; }
-#title-screen .title-actions .btn { font-size: 40px; padding: 18px 72px; }
-#title-screen .title-actions .btn.gold { font-size: 32px; padding: 16px 48px; } /* "New game" beside "Continue" */
+/* the cover's actions at the bottom centre, on the floor in front of the table (the user, 12/12 night): 开始营业 /
+   继续营业 (with the real progress under it), then 怎么玩 | 通关记录 (| 新游戏) */
+#title-screen .title-actions { position: absolute; left: 50%; bottom: 64px; transform: translateX(-50%); z-index: 30;
+  display: flex; flex-direction: column; align-items: center; gap: 10px; }
+#title-screen .title-actions #start-btn { font-size: 40px; padding: 18px 72px; white-space: nowrap; }
+#title-progress { margin: 0; padding: 4px 18px; border-radius: 999px; background: rgba(42, 25, 14, .72); color: var(--paper);
+  font-family: var(--body); font-weight: 800; font-size: 20px; white-space: nowrap; }
+#title-progress:empty { display: none; }
+#title-screen .title-row { display: flex; gap: 14px; margin-top: 4px; }
+#title-screen .title-row .btn { font-size: 22px; padding: 11px 28px; white-space: nowrap; }
 #title-screen .hidden { display: none; }
 /* what is saved in this browser (or that the game saves itself) */
 #save-note { position: absolute; z-index: 30; left: 50%; bottom: 24px; transform: translateX(-50%); margin: 0; padding: 6px 20px; border-radius: 999px;
@@ -1044,7 +1167,12 @@ button { font: inherit; }
 #save-note:empty { display: none; }
 #save-note.warn { color: var(--gold-light); }
 #title-screen.gone { opacity: 0; pointer-events: none; }
-#title-screen #title-lang-btn { position: absolute; z-index: 30; top: 32px; right: 32px; font-size: 28px; padding: 14px 26px; }
+#title-screen .title-top { position: absolute; z-index: 30; top: 32px; right: 32px; display: flex; align-items: center; gap: 12px; }
+#title-screen #title-lang-btn { font-size: 28px; padding: 14px 26px; }
+#title-screen #title-sound-btn { width: 58px; height: 58px; background: rgba(42, 25, 14, .55); }
+#title-screen #title-sound-btn svg { width: 30px; height: 30px; }
+/* popups over the cover (怎么玩, 通关记录, 新游戏?) */
+#stage:has(#title-screen:not(.gone)) #modal { z-index: 70; }
 
 /* ======================= UI brief v6: one restaurant ======================= */
 /* Every panel is a wooden frame (panel_wood_frame.png, 9-slice; the art's transparent margin sits outside the box),
@@ -1072,6 +1200,10 @@ button { font: inherit; }
 #stage.framed #shop.shorter { --pic: 40px; }
 .shelf-row { position: relative; display: flex; justify-content: center; align-items: stretch; gap: var(--gap, 8px); padding: 6px 0 10px; }
 .shelf-row.has-pair { padding-bottom: 24px; }
+/* the boards fill from the left, in order, each food under the one above it, as if every board were full (the user, 12/12
+   night: "今日市场不满10个的时候第二排不要居中 放在左侧 按顺序排列就好了"); --per-row: 4, or 5 on a market of more than 8 */
+#stage.framed .shelf-row { justify-content: flex-start;
+  padding-left: max(0px, calc((100% - var(--per-row, 4) * var(--slot) - (var(--per-row, 4) - 1) * var(--gap)) / 2)); }
 .shelf-row > *:not(.shelf-board) { position: relative; z-index: 1; }
 /* the board: the foods stand on its top (15px down), the tags hang from its front */
 .shelf-board { position: absolute; left: -24px; right: -24px; top: calc(6px + var(--pic, 72px) - 15px); height: 40px; z-index: 0; pointer-events: none; }
@@ -1090,6 +1222,16 @@ button { font: inherit; }
 #stage.framed .crate:active:not(:disabled) .crate-pic { transform: translateY(1px); }
 .crate.sold-out .crate-pic .art { filter: grayscale(1) opacity(.5); }
 .crate.poor .crate-pic .art { filter: saturate(.55) opacity(.8); }
+/* a food your pantry has none of (the user, 12/12 night: "每日市场会高亮你食材柜里没有的食材"): a warm light behind it
+   and round its outline, and its name on the tag marked in yellow as with a highlighter (not the gold tag glow of today's
+   known recipe); quieter while you can't afford it */
+.crate.missing .crate-pic::before { content: ""; position: absolute; z-index: -1; inset: -36%; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(closest-side, rgba(255, 253, 238, 1), rgba(255, 240, 170, .95) 38%, rgba(255, 214, 100, .55) 64%, rgba(255, 208, 90, 0)); }
+.crate.missing .crate-pic .art { filter: drop-shadow(0 0 2px #FFFBEA) drop-shadow(0 0 7px rgba(255, 196, 56, .95)); }
+.crate.missing .tag-name span { padding: 0 2px; border-radius: 3px; -webkit-box-decoration-break: clone; box-decoration-break: clone;
+  background: linear-gradient(transparent 42%, rgba(255, 206, 64, .8) 42%, rgba(255, 206, 64, .8) 94%, transparent 94%); }
+.crate.missing.poor .crate-pic::before { opacity: .5; }
+.crate.missing.poor .crate-pic .art { filter: saturate(.55) opacity(.8) drop-shadow(0 0 5px rgba(255, 214, 96, .6)); }
 /* how many are left today: the same "×N" badge as the pantry's */
 .crate-count { position: absolute; z-index: 3; top: -6px; right: -10px; min-width: 26px; padding: 0 6px; border-radius: 999px;
   background: var(--wood-deep); color: var(--paper); font-family: var(--display); font-weight: 800; font-size: 14px; line-height: 20px;
@@ -1134,6 +1276,19 @@ button { font: inherit; }
    long English name needs them) */
 #stage.framed #pantry-panel { padding: 14px 8px 10px; }
 #stage.framed #pantry-panel .panel-head { padding: 0 8px; }
+/* the pantry by taste (the user, 12/11 night): small tabs like the recipe book's (a dot in the taste's colour), after
+   the title on its row when they fit (Chinese), else on the row under it; the chosen one filled with its colour */
+#pantry-panel .panel-head { flex-wrap: wrap; align-items: center; row-gap: 6px; column-gap: 12px; }
+#pantry-tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+.pantry-tab { display: inline-flex; align-items: center; gap: 4px; border: 0; border-radius: 999px; padding: 3px 8px 3px 6px;
+  cursor: pointer; background: rgba(255, 248, 232, .8); color: var(--wood-deep); box-shadow: inset 0 0 0 1.5px rgba(94, 56, 24, .25);
+  font-family: var(--display); font-weight: 800; font-size: 15px; line-height: 1.25; transition: transform .1s; }
+.pantry-tab::before { content: ""; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--c); }
+.pantry-tab.on { background: var(--c); color: #fff; box-shadow: 0 2px 0 rgba(0, 0, 0, .18); text-shadow: 0 1px 1px rgba(0, 0, 0, .25); }
+.pantry-tab.on::before { background: #fff; }
+.pantry-tab:disabled { opacity: .4; cursor: default; }
+.pantry-tab:not(:disabled):not(.on):hover { transform: translateY(-1px); }
+.pantry-tab:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
 #stage.framed #pantry { --cub: 76px; --cub-cols: 5; --cub-label: 19px;
   flex: 1 1 auto; min-height: 0; max-height: none; overflow: hidden; background: none; margin: 0; padding: 8px 0 0;
   grid-template-columns: repeat(var(--cub-cols), var(--cub)); grid-auto-rows: calc(var(--cub) + var(--cub-label));
@@ -1161,17 +1316,98 @@ button { font: inherit; }
 
 /* the wok on the brick stove (ui_stove.png); the two food spots are dashed circles on the stove top, left and right
    of the fire hole (the stove picture: hole 32-67% across, 20-45% down; top slab 16-56% down) */
-#stage.framed #wok-area { width: 540px; grid-template-columns: 340px 1fr; }
-#stage.framed #wok { width: 340px; height: 196px; display: block; }
+/* the user, 12/12 ("料理台也大一点吧？对应的比例", after the bigger spots): the whole stove, wok and spots drawn 4/3 bigger
+   (453 x 261), so the spots (72 on screen) are in the stove's own proportion again; the numbers below are the stove's
+   own (340 x 196), the transform makes them 4/3 and the margins keep its room in the layout */
+#stage.framed #kitchen-panel { padding-top: 5px; padding-bottom: 5px; }
+#stage.framed #wok-area { width: 691px; grid-template-columns: 453px 1fr; }
+/* The desktop kitchen row, after the user's table of 12/12 (现有元素 / 位置调整 / 字体调整) and her note on fonts. Her sizes
+   are at her screen's scale; x 1.16 gives the stage's. The content box is 260 tall:
+   - one baseline near the bottom: the stove (its bricks' foot at the box's foot), the tray (foot at 229), the
+     chalkboard's feet (246);
+   - one top line at 50: Cook! and the tray's title;
+   - Cook! 66 tall (30, the game font), the recipe book under it 10 apart and as wide, 52 tall (23, a clear font for its
+     word and numbers, a 20 book), the cook hint under it 9 apart (16, medium, 23 a line, two fixed lines), all within
+     the buttons' width (at least 170);
+   - the tray's title (23, the game font, dark brown) on the tray's inner edge, its merge hint under it (15, medium,
+     a lighter brown), the tray 8 under that, and "pick a dish" under the tray; a chosen dish's facts and Season take the
+     title's place (the line under the tray has no room for them);
+   - the chalkboard: the day 21, today's coins 18.5, customers still to come 16, 9 apart, centred.
+   Fonts: the game font for Cook!, the tray's title and the chalkboard's day; the clear one for the hints and the recipe
+   book's progress; titles bold, hints medium; dark brown for the main words, a lighter brown for the hints. */
+#stage.framed:not(.portrait) #kitchen-panel { align-items: stretch; gap: 28px; }
+#stage.framed:not(.portrait) #wok-area { width: auto; align-self: stretch; grid-template-columns: 453px minmax(190px, max-content);
+  grid-template-rows: 50px auto auto 1fr; column-gap: 18px; row-gap: 0; align-items: start; }
+#stage.framed:not(.portrait) #wok { grid-row: 1 / -1; align-self: end; }
+#stage.framed:not(.portrait) #wok-area .cook-row { grid-column: 2; grid-row: 2; gap: 10px; }
+#stage.framed:not(.portrait) #cook-btn { height: 66px; padding: 0 20px; font-size: 30px; }
+#stage.framed:not(.portrait) #recipe-btn { height: 52px; justify-content: center; gap: 7px; padding: 0 14px;
+  font-family: var(--body); font-size: 23px; font-weight: 800; }
+#stage.framed:not(.portrait) #recipe-btn .book { width: 20px; height: 20px; }
+#stage.framed:not(.portrait) #wok-area #pot-hint { grid-column: 2; grid-row: 3; margin-top: 9px; text-align: center;
+  white-space: pre-line; font-family: var(--body); font-size: 16px; font-weight: 600; line-height: 23px;
+  /* the hint never widens the buttons' column (a long "you'd make … already found" pushed them across the row and
+     squeezed the tray: the user, 12/12 "这里全乱了"): it takes the column's width and wraps, at most 3 lines */
+  width: 0; min-width: 100%; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; line-clamp: 3; overflow: hidden; }
+#stage.framed:not(.portrait) #wok-area #pot-hint:not(.warn):not(.known) { color: #8A6A4A; }
+#pot-hint .pot-dish { font-weight: 800; color: #3A2410; } /* a known dish's name, then a line in the kitchen's voice */
+#stage.framed:not(.portrait) #tray-area { display: grid; grid-template-areas: "head" "strip" "foot"; grid-template-rows: 55px auto auto;
+  /* one column no wider than the area (the user, 12/12 night: "菜多了这个就被挡住了": an auto column grew with the dishes
+     and pushed the tray under the chalkboard; now the tray keeps its length and "+N" scrolls to the rest) */
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start; row-gap: 8px; padding: 54px 0 0; }
+#stage.framed:not(.portrait) .tray-head { grid-area: head; display: flex; flex-direction: column; align-items: flex-start; gap: 6px;
+  padding-left: 22px; white-space: normal; overflow: visible; }
+#stage.framed:not(.portrait) .tray-head h2 { font-size: 23px; line-height: 28px; color: var(--wood-deep); }
+#stage.framed:not(.portrait) .tray-head .hint { overflow: visible; font-family: var(--body); font-size: 15px; font-weight: 600;
+  line-height: 21px; color: #8A6A4A; }
+#stage.framed:not(.portrait) #tray-strip { grid-area: strip; min-height: 116px; }
+#stage.framed:not(.portrait) #tray-empty { font-family: var(--body); font-size: 18.5px; font-weight: 600; color: #7A5230; }
+#stage.framed:not(.portrait) #tray-detail { grid-area: foot; min-height: 0; padding-left: 22px; }
+#stage.framed:not(.portrait) #tray-detail .hint { font-family: var(--body); font-size: 15px; font-weight: 600; line-height: 21px; color: #8A6A4A; }
+#stage.framed:not(.portrait) #tray-detail:has(.dish-facts) { grid-area: head; align-self: end; } /* (taller than the title: it grows upwards, never onto the tray) */
+#stage.framed:not(.portrait) #tray-area:has(#tray-detail .dish-facts) .tray-head { visibility: hidden; }
+/* the dish over the tray (the user's table of 12/12 night, "上方信息、下方托盘"; her sizes x 1.16): its facts from the
+   tray's inner left edge (the name 20.5 bold, its two foods 21 right after it; "1★ · 售价 7" and its tastes 16, the
+   price in red; "首卖 +5 · 已调味 0/2" 14 in a brown that reads easily); the Season button level with the name's top at
+   the tray's inner right edge, upright, 162 x 58 ("调味" 21 bold over "成功售价 7 → 11" 15), the risk under it in the
+   button's width, two lines of 14, left-aligned; the tray 13 below the lowest of them */
+#stage.framed:not(.portrait) #tray-detail:has(.dish-facts) { align-items: flex-start; justify-content: space-between; gap: 14px;
+  padding: 0 22px; margin-bottom: 5px; }
+#stage.framed:not(.portrait) #tray-detail .dish-facts { gap: 3px; padding-top: 2px; }
+#stage.framed:not(.portrait) #tray-detail .facts-head { flex-wrap: wrap; gap: 8px; }
+#stage.framed:not(.portrait) #tray-detail .dname { font-size: 20.5px; line-height: 1.2; }
+#stage.framed:not(.portrait) #tray-detail .facts-ings .art { width: 21px; height: 21px; }
+#stage.framed:not(.portrait) #tray-detail .price-line { font-family: var(--body); font-size: 16px; font-weight: 800; color: #5A3416; }
+#stage.framed:not(.portrait) #tray-detail .price-line b { font-size: 19px; color: var(--red); }
+#stage.framed:not(.portrait) #tray-detail .chips .taste-chip { font-size: 13px; }
+#stage.framed:not(.portrait) #tray-detail .bonus { font-family: var(--body); font-size: 14px; font-weight: 700; line-height: 1.25; color: #7A5230; }
+#stage.framed:not(.portrait) #tray-detail .season-col { width: 162px; align-items: stretch; gap: 5px; }
+#stage.framed:not(.portrait) #tray-detail .season-btn { width: 162px; height: 58px; padding: 0 10px; border-radius: 14px; transform: none;
+  font-size: 21px; } /* "调味（0/2）" (the user, 12/12 night: the price and the risk are in its popup now) */
+#stage.framed:not(.portrait) #today-area { align-self: end; height: 192px; margin-bottom: 21px; }
+#stage.framed:not(.portrait) #today-area h2 { font-size: 21px; }
+#stage.framed:not(.portrait) #today-stats { gap: 9px; }
+#stage.framed:not(.portrait) #today-stats .today-stat:first-child { font-size: 18.5px; }
+#stage.framed:not(.portrait) #today-stats .today-stat:first-child b { font-size: 21px; }
+#stage.framed:not(.portrait) #today-stats .today-stat + .today-stat { font-size: 16px; }
+#stage.framed #wok { width: 340px; height: 196px; display: block; transform: scale(1.3333); transform-origin: 0 0; margin: 0 113px 65px 0; }
 #stove-img { display: none; }
 #stage.framed #stove-img { display: block; position: absolute; left: 0; bottom: 0; width: 340px; height: 170px; pointer-events: none; }
 #stage.framed .pot-slots { position: absolute; inset: 0; margin: 0; display: block; pointer-events: none; }
-#stage.framed .pot-slot { position: absolute; width: 54px; height: 54px; pointer-events: auto;
+/* the user, 12/12: "小锅旁边的两个食材圈需要做大一点 判定范围很不准确 每次都得点到最下边才能取消放到锅里": the wok's picture
+   covered the top of the right spot, so only its bottom edge took a click. Now the spots are above the wok (which takes no
+   clicks: #wok-pan), a click a little off the circle still counts, and with the stove drawn 4/3 bigger they are 72 on
+   screen (54 in the stove's own numbers, where they always were) */
+#stage.framed .pot-slot { position: absolute; z-index: 6; width: 54px; height: 54px; pointer-events: auto;
   background: rgba(60, 18, 8, .35); border: 3px dashed #FFF1D6; box-shadow: 0 0 0 2px rgba(60, 18, 8, .35); }
-#stage.framed .pot-slot:empty::before { content: "+"; color: #FFF1D6; font: 800 26px/1 var(--display); opacity: .9; }
+#stage.framed .pot-slot::after { content: ""; position: absolute; inset: -9px; border-radius: 50%; }
+#stage.framed .pot-slot:empty::before { content: ""; width: 20px; height: 20px; opacity: .9; /* "+" as two bars: centred */
+  background: linear-gradient(#FFF1D6, #FFF1D6) center / 100% 4px no-repeat, linear-gradient(#FFF1D6, #FFF1D6) center / 4px 100% no-repeat; }
 #stage.framed .pot-slot[data-slot="0"] { left: 54px; top: 50px; }
 #stage.framed .pot-slot[data-slot="1"] { left: 232px; top: 56px; }
 #stage.framed .pot-slot .art { width: 46px; height: 46px; }
+#wok-pan { pointer-events: none; } /* (a click on the wok still reaches #wok: it skips the stir-fry) */
 #stage.framed .pot-slot.drop-ok { background: rgba(247, 207, 107, .45); border-color: var(--gold-light); }
 #stage.framed #wok-pan { position: absolute; left: 105px; top: 0; width: 198px; height: 99px; }
 #stage.framed #flame-img { left: 32%; bottom: -6px; width: 120px; margin-left: -60px; }
@@ -1194,6 +1430,913 @@ button { font: inherit; }
 #stage.framed #today-stats b { font-family: var(--hand); font-weight: 400; font-size: 20px; color: #FFF8E2; }
 #stage.framed #today-stats img { width: 18px; height: 18px; }
 
+/* ======================= the phone layout (portrait) ======================= */
+/* The user, 12/12: "你帮我做一个移动端适配"; asked, she chose a portrait-only layout. A window taller than wide gets a
+   stage 720px wide and as tall as the window's shape (js/game.js fitStage), in one column: the top bar (the stats and
+   buttons, then the two progress blocks under them), the counter scene, the kitchen, then the market or the pantry
+   under two tabs. A phone shows this stage at about half size, so the writing here is drawn bigger than on the
+   desktop stage, and the order slips say a little less (the foods without their labels: the coin and the struck-out
+   food say which is which). */
+#bottom-tabs { display: none; }
+#stage.portrait {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto 404px auto 52px minmax(0, 1fr);
+  grid-template-areas: "top" "scene" "kitchen" "tabs" "bottom";
+  gap: 10px; padding: 12px;
+}
+#stage.portrait.framed .panel { border-width: 12px; border-image-width: 24px; border-image-outset: 12px; }
+#stage.portrait #market-panel, #stage.portrait #pantry-panel { grid-area: bottom; }
+#stage.portrait:not([data-bottom="market"]) #market-panel, #stage.portrait[data-bottom="market"] #pantry-panel { display: none; }
+
+/* the top bar: the stats and the buttons on one row, the two progress blocks under them; no title */
+#stage.portrait #topbar { flex-wrap: wrap; align-content: center; gap: 6px 14px; padding: 7px 12px; border-radius: 18px; }
+#stage.portrait .logo { display: none; }
+#stage.portrait .stats { gap: 24px; }
+#stage.portrait .stat { font-size: 30px; }
+#stage.portrait .stat svg { width: 30px; height: 30px; }
+#stage.portrait .stat img { width: 36px; height: 36px; }
+#stage.portrait .top-actions { order: 2; margin-left: auto; gap: 8px; }
+#stage.portrait .top-actions .btn.round { width: 48px; height: 48px; font-size: 26px; }
+#stage.portrait .top-actions .btn.lang { font-size: 20px; padding: 12px 14px; }
+#stage.portrait #progress { order: 3; flex: 1 1 100%; gap: 10px; }
+#stage.portrait .prog { height: 58px; padding: 0 10px 0 8px; gap: 8px; border-radius: 12px; }
+#stage.portrait #book-prog { flex: 0 0 206px; }
+#stage.portrait .prog-icon { width: 32px; height: 32px; }
+#stage.portrait .prog-body { gap: 8px; }
+#stage.portrait .prog-head { height: 25px; gap: 6px; }
+#stage.portrait .prog-name { font-size: 20px; }
+#stage.portrait .prog-num { font-size: 26px; }
+#stage.portrait .prog-note { font-size: 19px; }
+#stage.portrait .prog-done { font-size: 20px; gap: 8px; } /* (16px on the desktop stage; this stage is shown smaller) */
+#stage.portrait .prog-stamp { width: 32px; height: 32px; font-size: 17px; }
+#stage.portrait .prog-bar { height: 10px; border-radius: 5px; }
+#stage.portrait #road-track { height: 52px; }
+#stage.portrait .road-row { gap: 6px; }
+#stage.portrait .road-node.next { width: 42px; height: 42px; }
+#stage.portrait .road-node.next .art { width: 36px; height: 36px; }
+#stage.portrait .road-node.soon { width: 34px; height: 34px; }
+#stage.portrait .road-node.soon .art { width: 28px; height: 28px; }
+#stage.portrait .road-more { font-size: 18px; padding: 6px 9px 5px; }
+
+/* the counter scene: no door, the classmates smaller (data/game_data.js ui.portrait), the slips narrower */
+#stage.portrait #door { display: none; }
+#stage.portrait #scene.behind-counter .guest { width: 230px; margin-left: -115px; }
+#stage.portrait .jay { width: 200px; margin-left: -100px; }
+#stage.portrait #order-rail { --w: 206px; --h: 206px; --k: .095; --cs: 1.15; }
+#stage.portrait .slip-paper { padding: calc(var(--k) * 368px + 4px) 16px 0; }
+#stage.portrait .slip-rows { gap: 3px; }
+#stage.portrait .slip-head { gap: 5px; min-height: 31px; }
+#stage.portrait .slip-name { font-size: 27px; }
+#stage.portrait .type-stamp { font-size: 18px; padding: 3px 6px; }
+#stage.portrait .slip-line { font-size: 20px; gap: 4px; }
+#stage.portrait .slip-taste { font-size: 21px; }
+#stage.portrait .slip-line .art { width: 28px; height: 28px; }
+#stage.portrait .slip-foods { gap: 14px; }
+#stage.portrait .slip-foods .slip-label { display: none; }
+#stage.portrait .slip-bonus { min-width: 24px; height: 24px; font-size: 15px; }
+#stage.portrait .slip-needs { gap: 6px; min-height: 27px; }
+#stage.portrait .slip-stars, #stage.portrait .slip-budget { font-size: 23px; }
+#stage.portrait .pen-star { width: 23px; height: 22px; }
+#stage.portrait .slip-budget img { width: 22px; height: 22px; }
+#stage.portrait .serve-slot { left: 16px; height: 30px; }
+#stage.portrait .serve-stamp { min-width: 70px; max-width: 100px; height: 29px; padding: 0 6px; }
+#stage.portrait .serve-stamp .stamp-text { font-size: 17px; }
+#stage.portrait .serve-bonus { font-size: 14px; }
+#stage.portrait .swap-corner { width: 112px; }
+#stage.portrait .swap-corner .swap-cost { font-size: 15px; }
+#stage.portrait .swap-corner .swap-cost img { width: 15px; height: 15px; }
+#stage.portrait .served-stamp { width: 124px; height: 92px; margin: -46px 0 0 -62px; }
+#stage.portrait .served-stamp .stamp-text { font-size: 21px; }
+#stage.portrait .closing-slip { width: 340px; height: 262px; margin-left: -170px; }
+#stage.portrait .closing-rows { padding-left: 28px; padding-right: 28px; }
+#stage.portrait .closing-text { font-size: 21px; }
+#stage.portrait #close-day-btn { font-size: 21px; }
+/* the bell: in the bar with the two tabs (js/game.js fitStage moves it there), as wide as a tab; no caption (the
+   market's sign says when prices are regular) */
+#stage.portrait #bell-area { position: static; flex: 1.2; display: flex; align-items: stretch; }
+#stage.portrait #bell-area.hidden { display: none; }
+#stage.portrait #bell-area .bell-row { flex: 1; }
+#stage.portrait #roll-caption { display: none; }
+#stage.portrait #roll-btn { flex: 1; justify-content: center; font-size: 22px; padding: 0 10px; border-radius: 16px; white-space: nowrap; }
+#stage.portrait #roll-btn .bell { width: 26px; height: 26px; }
+#stage.portrait #toasts { top: 160px; width: 680px; }
+#stage.portrait .toast { font-size: 22px; text-align: center; }
+
+/* the kitchen: the stove at 70% with Cook! and the recipe book under it; the tray (and the chosen dish) beside it; no
+   chalkboard (the day and the customers are in the top bar) */
+#stage.portrait #kitchen-panel { gap: 12px; align-items: stretch; padding: 8px 10px; }
+#stage.portrait #today-area { display: none; }
+#stage.portrait.framed #wok-area { width: 262px; grid-template-columns: 1fr; grid-template-rows: auto auto; row-gap: 8px;
+  justify-items: center; align-content: center; }
+#stage.portrait.framed #wok { grid-row: auto; transform: scale(.76); transform-origin: 50% 0; margin: 0 -41px -47px; }
+#stage.portrait #wok-area .cook-row { flex-direction: row; gap: 8px; }
+/* the stove is drawn at 76% here (64% before the user's "料理台也大一点"): the spots a little bigger on it (70, the same
+   centres) and reaching further, for a finger */
+#stage.portrait.framed .pot-slot { width: 70px; height: 70px; }
+#stage.portrait.framed .pot-slot[data-slot="0"] { left: 46px; top: 42px; }
+#stage.portrait.framed .pot-slot[data-slot="1"] { left: 224px; top: 48px; }
+#stage.portrait.framed .pot-slot .art { width: 60px; height: 60px; }
+#stage.portrait.framed .pot-slot:empty::before { width: 26px; height: 26px; background-size: 100% 5px, 5px 100%; }
+#stage.portrait.framed .pot-slot::after { inset: -20px; }
+#stage.portrait #cook-btn { font-size: 24px; padding: 11px 18px; border-radius: 16px; }
+#stage.portrait #recipe-btn { font-size: 19px; padding: 11px 10px; gap: 5px; }
+#stage.portrait #recipe-btn .book { width: 24px; height: 24px; }
+#stage.portrait #wok-area #pot-hint { display: none; }
+#stage.portrait #tray-area { gap: 4px; padding: 0; }
+#stage.portrait .tray-head h2 { font-size: 23px; line-height: 1.15; }
+#stage.portrait .tray-head .hint { display: none; }
+#stage.portrait.framed #tray-strip { min-height: 98px; padding: 4px 8px 8px; }
+#stage.portrait .tray-dish { width: 86px; height: 86px; }
+#stage.portrait .tray-dish .art { width: 64px; height: 64px; }
+#stage.portrait .tray-dish .dish-stars { font-size: 16px; }
+#stage.portrait #tray-more { font-size: 20px; padding: 9px 13px; }
+#stage.portrait #tray-empty { font-size: 22px; white-space: normal; width: 92%; text-align: center; }
+#stage.portrait #tray-detail { min-height: 52px; gap: 8px; }
+#stage.portrait #tray-detail .hint { font-size: 18px; }
+#stage.portrait .dish-facts .dname { font-size: 21px; }
+#stage.portrait .dish-facts .facts-ings { font-size: 17px; }
+#stage.portrait .dish-facts .facts-ings .art { width: 26px; height: 26px; }
+#stage.portrait .dish-facts .price-line { font-size: 18px; }
+#stage.portrait .dish-facts .price-line b { font-size: 21px; }
+#stage.portrait .dish-facts .chips .taste-chip { font-size: 15px; }
+#stage.portrait .dish-facts .bonus, #stage.portrait .dish-facts .budget-warn { font-size: 16px; }
+#stage.portrait #tray-detail .season-btn { font-size: 19px; padding: 11px 12px; }
+#stage.portrait #season-overlay { gap: 16px; }
+#stage.portrait #season-dish .art { width: 110px; height: 110px; }
+#stage.portrait #season-overlay .die.big { width: 110px; height: 110px; padding: 12px; border-radius: 22px; }
+#stage.portrait #season-caption { min-width: 0; width: 250px; padding: 12px 16px; font-size: 23px; }
+
+/* the two tabs: wooden, the chosen one the panels' board colour; the pantry's shows how much food is on hand */
+#stage.portrait #bottom-tabs { grid-area: tabs; display: flex; gap: 10px; }
+.bottom-tab { flex: 1; display: flex; align-items: center; justify-content: center; gap: 10px; border: 0; border-radius: 16px;
+  cursor: pointer; font-family: var(--display); font-weight: 800; font-size: 25px; line-height: 1; color: var(--paper);
+  background: var(--grain), var(--wood-grain); box-shadow: inset 0 -4px 0 rgba(0, 0, 0, .25), 0 4px 10px rgba(20, 8, 2, .35); }
+.bottom-tab.on { background: var(--grain), #F6BC68; color: var(--wood-deep);
+  box-shadow: 0 0 0 3px var(--gold-light), 0 4px 10px rgba(20, 8, 2, .35); }
+.tab-count { min-width: 34px; padding: 4px 9px; border-radius: 999px; background: var(--wood-deep); color: var(--paper);
+  font-size: 19px; line-height: 1.1; }
+.tab-count:empty { display: none; }
+.tab-note { padding: 4px 9px; border-radius: 999px; background: #3E9E4A; color: #fff; font-size: 17px; line-height: 1.1; }
+.tab-note.open { background: #E07B39; }
+.tab-note:empty { display: none; }
+.tab-count.bump { display: inline-block; animation: bump .5s; }
+
+/* the market: no awning and no sign (the tab names it and says the price: regular / +50%); its two shelves fill the
+   panel, which scrolls if a short phone still has no room for them */
+#stage.portrait #market-panel { overflow-y: auto; }
+#stage.portrait .awning { display: none; }
+#stage.portrait.framed #shop { margin: auto 0; } /* centred while it fits; from the top when it scrolls */
+#stage.portrait.framed #shop, #stage.portrait.framed #shop.tight { --pic: 52px; --slot: 104px; --tw: 92px; --tag-name: 16px; --gap: 10px; }
+#stage.portrait .shelf-row { padding-bottom: 8px; }
+#stage.portrait .shelf-row.has-pair { padding-bottom: 20px; }
+#stage.portrait .tag-price { font-size: 21px; }
+#stage.portrait .tag-price img { width: 17px; height: 17px; }
+#stage.portrait .tag-price s { font-size: 15px; }
+#stage.portrait .crate-count { font-size: 17px; line-height: 23px; min-width: 30px; }
+#stage.portrait.framed .pair-tag { font-size: 15px; height: 22px; bottom: -19px; }
+#stage.portrait.framed .pair-tag .art { width: 19px; height: 19px; }
+#stage.portrait.framed .price-tag .crate-tag { font-size: 14px; line-height: 19px; }
+#stage.portrait .sold-stamp .stamp-text { font-size: 16px; }
+
+/* the pantry: the tab names it, so only its taste tabs head it; bigger names and counts */
+#stage.portrait #pantry-title { display: none; }
+#stage.portrait .pantry-tab { font-size: 19px; padding: 5px 11px 5px 9px; gap: 6px; }
+#stage.portrait .pantry-tab::before { width: 11px; height: 11px; }
+#stage.portrait.framed .stack .label { font-size: 18px; line-height: 21px; }
+#stage.portrait.framed .stack .count { min-width: 30px; height: 30px; font-size: 17px; line-height: 30px; border-radius: 15px; }
+#stage.portrait.framed .stack .art .star { font-size: 19px; }
+#stage.portrait.framed .stack .known-mark, #stage.portrait.framed .stack .tried-mark { font-size: 15px; line-height: 21px; }
+
+/* popups: as wide as the screen allows, one column inside */
+#stage.portrait .modal-card { max-width: 684px; max-height: calc(100% - 40px); padding: 26px 26px; font-size: 22px; }
+#stage.portrait .modal-card h1 { font-size: 42px; }
+#stage.portrait .modal-card .lines { padding-left: 22px; line-height: 1.55; }
+#stage.portrait .modal-card .btn + .btn { margin-left: 10px; }
+#stage.portrait.framed .modal-card.picker { width: 690px; max-width: 690px; }
+#stage.portrait .modal-card.picker .picker-paper { padding: 22px 26px 20px; }
+#stage.portrait .pick-row { grid-template-columns: 72px minmax(0, 1fr) auto; gap: 10px; padding: 8px 12px 8px 20px; }
+#stage.portrait .pick-row > .art { width: 72px; height: 72px; }
+#stage.portrait .pick-row .pick-btn { grid-column: 2 / -1; justify-self: end; }
+#stage.portrait .pick-name { font-size: 26px; }
+#stage.portrait .pick-checks { font-size: 19px; gap: 2px 12px; }
+#stage.portrait .pick-num { font-size: 32px; }
+#stage.portrait .book, #stage.portrait .book-foods { width: 620px; }
+#stage.portrait .book { height: auto; max-height: calc(var(--stage-h, 1220px) - 420px); }
+#stage.portrait .recipe-list { grid-template-columns: minmax(0, 1fr); }
+#stage.portrait .book-tab { font-size: 20px; padding: 7px 13px; }
+#stage.portrait .food-chip { font-size: 17px; height: 36px; }
+#stage.portrait .recipe-row .rline { font-size: 17px; }
+#stage.portrait .pay-card { width: 380px; padding: 18px 28px 16px; }
+#stage.portrait .tip { font-size: 20px; }
+#stage.portrait .tip .tip-title { font-size: 23px; }
+#stage.portrait .tip .btn { font-size: 19px; }
+
+/* the title screen: the cover keeps its shape, as a band across the middle; the title over it, the buttons under it */
+#stage.portrait #title-screen { background: radial-gradient(ellipse at 50% 45%, #6A3A1E 0%, #2A190E 70%); }
+#stage.portrait #cover-bg, #stage.portrait #cover-people { top: 29%; bottom: auto; height: auto; aspect-ratio: 16 / 9; }
+#stage.portrait #cover-people { clip-path: inset(0 -20% -40% -20%); } /* the steam rises no higher than the picture */
+#stage.portrait #cover-title { top: 12%; font-size: 92px; }
+#stage.portrait #cover-title.logo img { height: 130px; }
+#stage.portrait #title-screen .title-actions { left: 0; right: 0; transform: none; bottom: 15%; gap: 14px; }
+#stage.portrait #title-screen .title-actions #start-btn { font-size: 40px; padding: 18px 64px; }
+#stage.portrait #title-progress { font-size: 24px; }
+#stage.portrait #title-screen .title-row { flex-wrap: wrap; justify-content: center; gap: 12px; }
+#stage.portrait #title-screen .title-row .btn { font-size: 26px; padding: 12px 26px; }
+#stage.portrait #save-note { left: 40px; right: 40px; transform: none; bottom: 7%; white-space: normal; text-align: center; font-size: 20px; border-radius: 18px; }
+#stage.portrait #title-screen .title-top { top: 20px; right: 20px; }
+#stage.portrait #title-screen #title-lang-btn { font-size: 24px; padding: 12px 20px; }
+
+/* ======================= the day's summary ("打烊啦") ======================= */
+/* The user's brief of 12/12, laid out like her reference picture 2 ("这个界面不对 应该是参考图2"). Sized in screen pixels:
+   --u is one screen pixel in stage pixels (js/game.js fitStage sets --px), so the card is at most 560 wide and fits the
+   screen on any window or phone. The red sign hangs over the card's top edge; the sign, the day and the income band
+   stay, the footer stays, and only the part between them scrolls when the screen is short. */
+#stage #modal .modal-card.day-sum {
+  --u: var(--px, 1.2px);
+  --sum-red: #C8102E; --sum-brown: #5A3416; --sum-line: #EADAB9; --sum-gold: #E2B04A;
+  position: relative; display: flex; flex-direction: column; padding: 0; overflow: visible; text-align: center;
+  width: min(calc(560 * var(--u)), calc(100% - 32 * var(--u))); max-width: none;
+  max-height: calc(100% - 76 * var(--u)); margin-top: calc(44 * var(--u));
+  border-radius: calc(26 * var(--u)); border: calc(2 * var(--u)) solid #E9D6B2;
+  background: var(--grain), #FBF4E6; box-shadow: 0 calc(18 * var(--u)) calc(44 * var(--u)) rgba(30, 14, 4, .45);
+  font-size: calc(15 * var(--u)); line-height: 1.3; color: var(--sum-brown);
+}
+.day-sum .sum-head { flex: none; position: relative; padding: calc(34 * var(--u)) calc(18 * var(--u)) 0; }
+/* the sign: a red board with a gold rim on two ropes, over the card's top edge */
+.day-sum .sum-sign { position: absolute; left: 50%; top: calc(-30 * var(--u)); transform: translateX(-50%); z-index: 2; pointer-events: none; }
+.day-sum .sum-rope { position: absolute; bottom: 70%; width: calc(5 * var(--u)); height: calc(44 * var(--u)); border-radius: calc(3 * var(--u));
+  background: repeating-linear-gradient(160deg, #E9C98E 0 calc(3 * var(--u)), #B98A47 calc(3 * var(--u)) calc(6 * var(--u)));
+  box-shadow: 0 0 0 calc(.8 * var(--u)) rgba(90, 52, 22, .35); }
+.day-sum .sum-rope.left { left: 24%; transform: rotate(14deg); transform-origin: 50% 100%; }
+.day-sum .sum-rope.right { right: 24%; transform: rotate(-14deg); transform-origin: 50% 100%; }
+.day-sum .sum-sign-board { position: relative; display: block; padding: calc(6 * var(--u)) calc(30 * var(--u)) calc(7 * var(--u));
+  border-radius: calc(14 * var(--u)); white-space: nowrap;
+  background: linear-gradient(#DC2F36, #B5121F); border: calc(3 * var(--u)) solid #F2C14E;
+  box-shadow: inset 0 0 0 calc(2 * var(--u)) #8E0F19, 0 calc(5 * var(--u)) calc(10 * var(--u)) rgba(60, 10, 4, .35);
+  font-family: var(--display); font-weight: 800; font-size: calc(25 * var(--u)); line-height: 1.2; color: #FFF0C8;
+  text-shadow: 0 calc(2 * var(--u)) 0 #7E0C16; letter-spacing: .04em; }
+/* "第 20 天" between two gold flourishes */
+.day-sum .sum-title { display: flex; align-items: center; justify-content: center; gap: calc(14 * var(--u)); margin: 0;
+  font-family: var(--display); font-weight: 800; font-size: calc(36 * var(--u)); line-height: 1.15; color: #B0141F; white-space: nowrap; }
+.day-sum .sum-title::before, .day-sum .sum-title::after { content: ""; flex: 0 1 calc(84 * var(--u)); min-width: calc(24 * var(--u));
+  height: calc(14 * var(--u)); background: no-repeat center / 100% 100%
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 84 14' preserveAspectRatio='none'%3E%3Cpath d='M2 7 H62' stroke='%23E2B04A' stroke-width='2' stroke-linecap='round'/%3E%3Cpath d='M66 7 c4 -6 12 -6 12 0 c0 4 -6 5 -7 1' stroke='%23E2B04A' stroke-width='2' fill='none' stroke-linecap='round'/%3E%3C/svg%3E"); }
+.day-sum .sum-title::before { transform: scaleX(-1); }
+/* the income band: a pile of coins | 今日收入 54 金币 */
+.day-sum .sum-band { position: relative; display: flex; align-items: center; justify-content: center; gap: calc(14 * var(--u));
+  margin: calc(8 * var(--u)) 0 0; padding: calc(8 * var(--u)) calc(16 * var(--u));
+  border-radius: calc(16 * var(--u)); background: linear-gradient(#FFF3D2, #FBE5B0); box-shadow: inset 0 0 0 calc(1.5 * var(--u)) #EFD08A; }
+.day-sum .sum-band::before, .day-sum .sum-band::after { content: ""; position: absolute; width: calc(16 * var(--u)); height: calc(16 * var(--u));
+  border: calc(2 * var(--u)) solid #E7BF63; pointer-events: none; }
+.day-sum .sum-band::before { left: calc(7 * var(--u)); top: calc(7 * var(--u)); border-right: 0; border-bottom: 0; border-radius: calc(6 * var(--u)) 0 0 0; }
+.day-sum .sum-band::after { right: calc(7 * var(--u)); bottom: calc(7 * var(--u)); border-left: 0; border-top: 0; border-radius: 0 0 calc(6 * var(--u)) 0; }
+.day-sum .sum-pile { position: relative; flex: none; width: calc(78 * var(--u)); height: calc(60 * var(--u)); }
+.day-sum .sum-pile-coin { position: absolute; width: calc(38 * var(--u)); height: calc(38 * var(--u));
+  filter: drop-shadow(0 calc(2 * var(--u)) calc(2 * var(--u)) rgba(120, 70, 10, .35)); }
+.day-sum .sum-pile-coin.c0 { left: 0; bottom: 0; transform: rotate(-18deg); }
+.day-sum .sum-pile-coin.c1 { left: calc(30 * var(--u)); bottom: 0; }
+.day-sum .sum-pile-coin.c2 { left: calc(32 * var(--u)); bottom: calc(10 * var(--u)); }
+.day-sum .sum-pile-coin.c3 { left: calc(18 * var(--u)); bottom: calc(18 * var(--u)); transform: rotate(10deg); }
+.day-sum .sum-spark { position: absolute; width: calc(12 * var(--u)); height: calc(12 * var(--u)); background: #F7C440;
+  clip-path: polygon(50% 0, 60% 40%, 100% 50%, 60% 60%, 50% 100%, 40% 60%, 0 50%, 40% 40%); }
+.day-sum .sum-spark.s0 { right: calc(-4 * var(--u)); top: 0; }
+.day-sum .sum-spark.s1 { left: calc(-6 * var(--u)); top: calc(20 * var(--u)); width: calc(9 * var(--u)); height: calc(9 * var(--u)); }
+.day-sum .sum-spark.s2 { right: calc(6 * var(--u)); bottom: calc(-2 * var(--u)); width: calc(8 * var(--u)); height: calc(8 * var(--u)); }
+.day-sum .sum-band-rule { flex: none; align-self: stretch; width: calc(1.5 * var(--u)); margin: calc(6 * var(--u)) 0; background: #E3C27C; }
+.day-sum .sum-income { display: flex; align-items: center; gap: calc(8 * var(--u)); min-width: 0; flex-wrap: wrap; justify-content: center; }
+.day-sum .sum-pill { padding: calc(4 * var(--u)) calc(12 * var(--u)); border-radius: 999px; background: #F5DDA6;
+  font-weight: 800; font-size: calc(15 * var(--u)); line-height: 1.2; color: #6B3D12; white-space: nowrap; }
+.day-sum .sum-income-n { font-family: var(--display); font-weight: 800; font-size: calc(48 * var(--u)); line-height: 1; color: var(--sum-red);
+  text-shadow: 0 calc(2 * var(--u)) 0 rgba(120, 20, 20, .18); }
+/* the middle: scrolls only when needed, never sideways */
+.day-sum .sum-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden;
+  display: flex; flex-direction: column; gap: calc(10 * var(--u)); padding: calc(10 * var(--u)) calc(18 * var(--u)) calc(2 * var(--u)); }
+/* the stats: a 2 x 3 table with thin lines between the cells */
+.day-sum .sum-table { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); flex: none;
+  border-radius: calc(14 * var(--u)); background: #FFFAF0; box-shadow: inset 0 0 0 calc(1.5 * var(--u)) var(--sum-line); overflow: hidden; }
+.day-sum .sum-cell { display: flex; align-items: center; gap: calc(8 * var(--u)); min-width: 0; padding: calc(9 * var(--u)) calc(10 * var(--u));
+  text-align: left; box-shadow: calc(1.5 * var(--u)) 0 0 var(--sum-line), 0 calc(1.5 * var(--u)) 0 var(--sum-line); }
+.day-sum .sum-icon { width: calc(36 * var(--u)); height: calc(36 * var(--u)); flex: none; object-fit: contain; }
+.day-sum .sum-words { display: flex; flex-direction: column; min-width: 0; }
+.day-sum .sum-label { font-size: calc(14 * var(--u)); font-weight: 800; line-height: 1.2; color: #6B4A2A; overflow-wrap: anywhere; }
+.day-sum .sum-value { display: flex; align-items: baseline; gap: calc(4 * var(--u)); }
+.day-sum .sum-value b { font-family: var(--display); font-weight: 800; font-size: calc(26 * var(--u)); line-height: 1.1; color: var(--sum-red); }
+.day-sum .sum-unit { font-size: calc(15 * var(--u)); font-weight: 800; color: var(--sum-brown); }
+/* the swaps: a pill in two halves */
+.day-sum .sum-swaps { display: flex; align-items: center; justify-content: center; gap: calc(16 * var(--u)); flex: none;
+  padding: calc(6 * var(--u)) calc(18 * var(--u)); border-radius: 999px; background: #F5EAD4; font-size: calc(15 * var(--u)); font-weight: 800; }
+.day-sum .sum-swaps > span { display: inline-flex; align-items: center; gap: calc(6 * var(--u)); white-space: nowrap; }
+.day-sum .sum-swaps img { width: calc(24 * var(--u)); height: calc(24 * var(--u)); }
+.day-sum .sum-swaps b { font-family: var(--display); font-size: calc(21 * var(--u)); color: var(--sum-red); }
+.day-sum .sum-swap-rule { width: calc(1.5 * var(--u)); height: calc(22 * var(--u)); background: #D8C29E; }
+/* the dishes found today, as a digest (the user, 12/12 night: "固定弹窗＋新菜摘要"): a gold panel of about one height
+   however many were found. One dish: its picture and full name. Two or three: a small picture and the name each (17,
+   at most three lines) in one row. Four or more: the first three, and "另有 N 道 · 查看全部" across from the tag, which
+   opens the whole list over the middle of the card. Today's unlocks under them, only when there are some. */
+.day-sum .sum-panel { display: flex; flex-direction: column; align-items: stretch; gap: calc(8 * var(--u)); flex: none; text-align: left;
+  padding: calc(10 * var(--u)) calc(14 * var(--u)); border-radius: calc(16 * var(--u));
+  background: linear-gradient(#FFF5DA, #FCEBC3); box-shadow: inset 0 0 0 calc(1.5 * var(--u)) #F0D78F; }
+.day-sum .sum-panel.one { flex-direction: row; align-items: center; gap: calc(14 * var(--u)); }
+.day-sum .sum-panel.one > .art { width: calc(96 * var(--u)); height: calc(76 * var(--u)); }
+.day-sum .sum-panel-words { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: calc(4 * var(--u)); }
+.day-sum .sum-tag { display: inline-block; flex: none; padding: calc(3 * var(--u)) calc(10 * var(--u)); border-radius: calc(8 * var(--u));
+  background: #D7262E; color: #FFF3D6; white-space: nowrap; font-family: var(--display); font-weight: 800; font-size: calc(14 * var(--u));
+  line-height: 1.2; box-shadow: 0 calc(2 * var(--u)) calc(4 * var(--u)) rgba(80, 10, 4, .22); }
+.day-sum .sum-dish-name { min-width: 0; overflow-wrap: anywhere; font-family: var(--display); font-weight: 800; font-size: calc(17 * var(--u));
+  line-height: 1.25; color: #4A2A12; }
+.day-sum .sum-panel.one .sum-dish-name { font-size: calc(22 * var(--u)); }
+.day-sum .sum-panel-top { display: flex; align-items: center; justify-content: space-between; gap: calc(10 * var(--u)); }
+.day-sum .sum-more-btn { flex: none; margin: 0; padding: calc(3 * var(--u)) calc(2 * var(--u)); border: 0; background: none; cursor: pointer;
+  white-space: nowrap; font-family: var(--body); font-weight: 800; font-size: calc(14 * var(--u)); line-height: 1.2; color: #A0461C; }
+.day-sum .sum-more-btn:not(.back)::after { content: " \203A"; }
+.day-sum .sum-more-btn.back::before { content: "\2039  "; }
+.day-sum .sum-more-btn:hover { text-decoration: underline; }
+.day-sum .sum-more-btn:focus-visible { outline: calc(2 * var(--u)) solid var(--gold); outline-offset: calc(2 * var(--u)); border-radius: calc(4 * var(--u)); }
+.day-sum .sum-dishes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: calc(10 * var(--u)); }
+.day-sum .sum-dishes.n2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.day-sum .sum-dish { display: flex; align-items: center; gap: calc(6 * var(--u)); min-width: 0; }
+.day-sum .sum-dish .art { width: calc(40 * var(--u)); height: calc(40 * var(--u)); }
+.day-sum .sum-dishes:not(.all) .sum-dish-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; } /* (a Chinese name takes 1-2 lines; 3 lets most English names show whole) */
+.day-sum .sum-unlocks { display: flex; flex-wrap: wrap; align-items: center; gap: calc(5 * var(--u)); min-width: 0;
+  font-size: calc(14 * var(--u)); font-weight: 700; color: #8A6A4A; }
+.day-sum .sum-chip { display: inline-flex; align-items: center; gap: calc(3 * var(--u)); max-width: 100%;
+  padding: calc(1 * var(--u)) calc(8 * var(--u)) calc(1 * var(--u)) calc(2 * var(--u)); border-radius: 999px; background: #FFFBF1;
+  box-shadow: inset 0 0 0 calc(1.2 * var(--u)) #EAD3A4; font-weight: 800; color: #6B4A2A; }
+.day-sum .sum-chip .art { flex: none; width: calc(22 * var(--u)); height: calc(22 * var(--u)); }
+.day-sum .sum-chip span { min-width: 0; overflow-wrap: anywhere; }
+.day-sum .sum-panel.no-dish { flex-direction: row; justify-content: center; align-items: center; gap: calc(8 * var(--u)); padding: calc(8 * var(--u)) calc(14 * var(--u)); }
+.day-sum .sum-unlock-icon { width: calc(24 * var(--u)); height: calc(24 * var(--u)); flex: none; }
+/* 查看全部: the whole list, over the stats and the digest (the card keeps its size, 下一天 its place); 收起 goes back */
+.day-sum .sum-body { position: relative; }
+.day-sum .sum-sheet { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; gap: calc(10 * var(--u));
+  padding: calc(10 * var(--u)) calc(18 * var(--u)) calc(6 * var(--u)); overflow-y: auto; overflow-x: hidden; text-align: left;
+  background: var(--grain), #FBF4E6; }
+.day-sum .sum-sheet[hidden] { display: none; }
+.day-sum .sum-sheet .sum-dishes.all { gap: calc(12 * var(--u)) calc(10 * var(--u)); padding: calc(12 * var(--u)) calc(14 * var(--u));
+  border-radius: calc(16 * var(--u)); background: linear-gradient(#FFF5DA, #FCEBC3); box-shadow: inset 0 0 0 calc(1.5 * var(--u)) #F0D78F; }
+/* the dishes nobody bought (collectLeftoverDishes): one quiet line, 14, only when there are some */
+.day-sum .sum-discard { display: flex; align-items: center; justify-content: center; gap: calc(6 * var(--u)); flex: none; margin: 0;
+  font-size: calc(14 * var(--u)); font-weight: 700; line-height: 1.3; color: #8F4A2E; }
+.day-sum .sum-discard img { width: calc(18 * var(--u)); height: calc(18 * var(--u)); flex: none; }
+/* footer: the restock note in a pill with little rays either side, then 下一天 → */
+.day-sum .sum-foot { flex: none; display: flex; flex-direction: column; align-items: center; gap: calc(10 * var(--u));
+  padding: calc(10 * var(--u)) calc(18 * var(--u)) calc(16 * var(--u)); }
+.day-sum .sum-hint { position: relative; display: inline-flex; align-items: center; gap: calc(8 * var(--u)); margin: 0 calc(26 * var(--u));
+  padding: calc(5 * var(--u)) calc(16 * var(--u)); border-radius: 999px; background: #F5EAD4;
+  font-size: calc(14 * var(--u)); font-weight: 800; line-height: 1.3; color: #5A3416; }
+.day-sum .sum-hint img { width: calc(24 * var(--u)); height: calc(24 * var(--u)); flex: none; }
+.day-sum .sum-hint::before, .day-sum .sum-hint::after { content: ""; position: absolute; top: 50%; width: calc(18 * var(--u)); height: calc(18 * var(--u));
+  margin-top: calc(-9 * var(--u)); background: no-repeat center / contain
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cg stroke='%23F2B92E' stroke-width='2.2' stroke-linecap='round'%3E%3Cpath d='M3 4 L8 7'/%3E%3Cpath d='M2 10 H8'/%3E%3Cpath d='M3 16 L8 13'/%3E%3C/g%3E%3C/svg%3E"); }
+.day-sum .sum-hint::before { left: calc(-24 * var(--u)); }
+.day-sum .sum-hint::after { right: calc(-24 * var(--u)); transform: scaleX(-1); }
+#stage #modal .modal-card.day-sum .sum-next { display: inline-flex; align-items: center; justify-content: center; gap: calc(10 * var(--u));
+  margin: 0; width: 46%; min-width: calc(210 * var(--u)); min-height: calc(54 * var(--u)); padding: 0 calc(24 * var(--u));
+  border-radius: 999px; font-size: calc(23 * var(--u)); box-shadow: 0 calc(4 * var(--u)) 0 var(--red-dark), 0 calc(8 * var(--u)) calc(14 * var(--u)) rgba(120, 10, 10, .3); }
+.day-sum .sum-arrow { font-family: var(--body); font-weight: 900; font-size: calc(24 * var(--u)); line-height: 1; }
+/* narrow screens (a phone): smaller pile, numbers and table writing */
+#stage.portrait #modal .modal-card.day-sum .sum-cell { padding: calc(7 * var(--u)) calc(6 * var(--u)); gap: calc(5 * var(--u)); }
+#stage.portrait .day-sum .sum-icon { width: calc(28 * var(--u)); height: calc(28 * var(--u)); }
+#stage.portrait .day-sum .sum-label { font-size: calc(13 * var(--u)); }
+#stage.portrait .day-sum .sum-value b { font-size: calc(22 * var(--u)); }
+#stage.portrait .day-sum .sum-unit { font-size: calc(13 * var(--u)); }
+#stage.portrait .day-sum .sum-pile { width: calc(58 * var(--u)); height: calc(48 * var(--u)); }
+#stage.portrait .day-sum .sum-pile-coin { width: calc(30 * var(--u)); height: calc(30 * var(--u)); }
+#stage.portrait .day-sum .sum-pile-coin.c1, #stage.portrait .day-sum .sum-pile-coin.c2 { left: calc(22 * var(--u)); }
+#stage.portrait .day-sum .sum-pile-coin.c3 { left: calc(12 * var(--u)); bottom: calc(14 * var(--u)); }
+#stage.portrait .day-sum .sum-income-n { font-size: calc(40 * var(--u)); }
+#stage.portrait .day-sum .sum-band { gap: calc(10 * var(--u)); padding: calc(6 * var(--u)) calc(10 * var(--u)); }
+#stage.portrait .day-sum .sum-pill { font-size: calc(13.5 * var(--u)); padding: calc(3 * var(--u)) calc(9 * var(--u)); }
+#stage.portrait .day-sum .sum-title { font-size: calc(32 * var(--u)); }
+#stage.portrait .day-sum .sum-panel.one > .art { width: calc(80 * var(--u)); height: calc(64 * var(--u)); }
+#stage.portrait .day-sum .sum-panel.one .sum-dish-name { font-size: calc(19 * var(--u)); }
+/* (a phone's row is narrow: each dish's small picture over its name, 16, so a name of 7 characters still fits in two lines) */
+#stage.portrait .day-sum .sum-dish { flex-direction: column; justify-content: flex-start; gap: calc(3 * var(--u)); text-align: center; }
+#stage.portrait .day-sum .sum-dishes .sum-dish-name { font-size: calc(16 * var(--u)); }
+#stage.portrait .day-sum .sum-sheet { padding-left: calc(12 * var(--u)); padding-right: calc(12 * var(--u)); }
+#stage.portrait .day-sum .sum-hint { font-size: calc(13 * var(--u)); margin: 0 calc(22 * var(--u)); }
+
+/* ======================= the Season button (the user's note of 12/12) ======================= */
+/* Two lines: "撒点调料？" (20 on her screen) over the price it sells for if it works ("成功售价 7 → 11", 14); under it the
+   risk, always ("掷出 3–6 加价，1–2 菜品损毁", 12-13, dark brown). Over it, for a moment, "试试调味…" when seasoning would
+   earn more (with one glow), or, to stay, the note that the customer's budget is already reached. A success: the dish
+   shines with a little steam and "调味成功 · 售价 +4" rises over it; the price in its line runs up. Desktop sizes are hers
+   x 1.16 (stage px); the phone's are sized for its smaller stage. */
+.season-col { position: relative; flex: none; display: flex; flex-direction: column; align-items: center; gap: 5px; }
+/* (under the button on the desktop, where the kitchen's top edge can't cut it; over it on the phone) */
+.season-tip { position: absolute; right: 0; top: calc(100% + 10px); z-index: 6; margin: 0; padding: 6px 12px; border-radius: 10px;
+  white-space: nowrap; pointer-events: none; background: #FFFBF1; box-shadow: 0 4px 12px rgba(52, 30, 14, .25);
+  font-family: var(--body); font-weight: 700; font-size: 15px; line-height: 1.3; color: #2B7A36; }
+.season-tip::after { content: ""; position: absolute; right: 30px; top: -6px; width: 12px; height: 12px; background: #FFFBF1;
+  transform: rotate(45deg); }
+#stage.portrait .season-tip { top: auto; bottom: calc(100% + 10px); }
+#stage.portrait .season-tip::after { top: auto; bottom: -6px; }
+.season-tip.warn { color: #9E2A1E; background: #FFF3EF; }
+.season-tip.warn::after { background: #FFF3EF; }
+.season-tip.once { animation: season-tip-life 2.8s ease forwards; }
+.season-tip.once.warn { animation-duration: 3.6s; }
+@keyframes season-tip-life { 0% { opacity: 0; transform: translateY(6px); } 10%, 82% { opacity: 1; transform: none; } 100% { opacity: 0; } }
+#tray-detail .season-btn.glow-once { animation: glow-once 1.1s ease-in-out; }
+.price-line b.bump { display: inline-block; animation: bump .6s; }
+.tray-dish.seasoned .plate { animation: seasoned-shine 1.6s ease-out; }
+@keyframes seasoned-shine { 0% { box-shadow: 0 0 0 0 rgba(247, 207, 107, 0); } 25% { box-shadow: 0 0 0 6px var(--gold-light), 0 0 26px rgba(247, 207, 107, 1); }
+  100% { box-shadow: 0 4px 8px rgba(52, 30, 14, .28); } }
+.season-pop { position: absolute; z-index: 46; transform: translateX(-50%); white-space: nowrap; pointer-events: none;
+  padding: 5px 14px; border-radius: 999px; background: var(--gold-light); color: #5A2D0C; box-shadow: 0 4px 10px rgba(60, 30, 6, .35);
+  font-family: var(--display); font-weight: 800; font-size: 20px; animation: season-pop 1.9s ease-out forwards; }
+@keyframes season-pop { 0% { opacity: 0; transform: translate(-50%, 10px) scale(.8); } 15% { opacity: 1; transform: translate(-50%, 0) scale(1.05); }
+  75% { opacity: 1; transform: translate(-50%, -18px); } 100% { opacity: 0; transform: translate(-50%, -30px); } }
+.season-steam { position: absolute; z-index: 45; width: 44px; pointer-events: none; opacity: 0; animation: steam-rise 1.4s ease-out forwards; }
+.season-steam.s1 { animation-delay: .25s; }
+.pay-line.p-season .pay-label { color: #B5561D; }
+#stage.portrait .season-tip { font-size: 17px; }
+
+/* ======================= the serve picker, one panel (the user, 12/12) ======================= */
+/* "一层面板 → 居中的顾客需求 → 菜品列表 → 取消": no orange board, wooden frame, metal corners or red inner line; one cream
+   rounded panel with a light brown shadow. Her sizes are at her screen's scale; x 1.15 gives the stage's. The title red
+   (30) with room above; the request centred ("顾客想要" 18.5 brown; the taste 28 bold in its colour; the foods after it,
+   wrapping); the budget under it, centred and smaller (18); the dish cards with one thin line (no dashed, perforated
+   edge): name 23 bold, checks 18.5, notes 16; a level, upright Serve button (110 x 53, 23 bold) on the card's middle
+   line with the dish and the price; Cancel under the list, centred, 18 below it and quieter than Serve. */
+#stage.framed .modal-card.picker { border: 0; border-image: none; border-radius: 24px; padding: 0;
+  background: var(--grain), #FFF8EA; box-shadow: 0 18px 40px rgba(60, 30, 10, .35), 0 0 0 1px rgba(120, 80, 40, .12); }
+.modal-card.picker .picker-paper { border: 0; border-image: none; padding: 25px 38px 24px; }
+.modal-card.picker h1 { text-align: center; font-size: 30px; line-height: 1.2; margin: 0 0 14px; }
+/* the customer's type beside their name, the ink stamp of their slip (the user, 12/12 night) */
+#stage .modal-card.picker h1 .pick-type { font-size: .48em; padding: .14em .38em; margin: 0 .34em 0 .3em; vertical-align: .32em;
+  transform: rotate(-4deg); } /* (smaller since the user's spec of 12/12 night: beside the name, not crowding the title) */
+#stage .modal-card.picker h1 .pick-type::before { border-width: 1.8px; border-radius: 6px; }
+/* the request, one row 72 high and 24 in from each side (the user's spec, 12/12 night): on the left "顾客需求" (16, brown),
+   the taste (22 bold, its colour), then "想吃：…" | "不要：…" (16) after thin bars, a second line when they don't fit; on
+   the right the dish budget alone (16), level with them */
+.modal-card.picker .pick-request { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 6px 20px;
+  min-height: 72px; margin: 0 0 12px; padding: 8px 24px; border: 0; border-radius: 16px; background: rgba(214, 168, 96, .16); text-align: left; }
+.modal-card.picker .pick-req-wants { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; justify-content: flex-start;
+  align-items: baseline; gap: 4px 0; margin: 0; font-family: var(--body); font-size: 16px; line-height: 1.3; color: #3A2410; }
+.modal-card.picker .pick-req-title { margin-right: 18px; font-family: var(--body); font-weight: 700; font-size: 16px; color: #7A5230; white-space: nowrap; }
+.modal-card.picker .pick-req-taste { font-family: var(--display); font-weight: 800; font-size: 22px; filter: none; white-space: nowrap; }
+.modal-card.picker .pick-req-foods { display: inline-flex; flex-wrap: wrap; align-items: baseline; }
+.modal-card.picker .pick-req-food { font-family: var(--body); font-weight: 800; font-size: 16px; color: #3A2410; white-space: nowrap; }
+.modal-card.picker .pick-req-food::before { content: "|"; margin: 0 14px; font-weight: 400; color: #C9AE80; }
+.modal-card.picker .pick-req-food.line-start::before { content: none; }
+.modal-card.picker .pick-budget { flex: none; display: inline-flex; align-items: center; gap: 6px; font-family: var(--body); font-weight: 800;
+  font-size: 16px; line-height: 1.3; color: #5A3416; white-space: nowrap; }
+.modal-card.picker .pick-budget img { width: 19px; height: 19px; }
+.modal-card.picker .pick-row { -webkit-mask: none; mask: none; border-width: 1.5px; border-radius: 14px; padding: 12px 18px; align-items: center; }
+.modal-card.picker .pick-name { font-family: var(--display); font-weight: 800; font-size: 23px; color: #3A2410; }
+.modal-card.picker .pick-checks { font-size: 18.5px; }
+.modal-card.picker .pick-btn { transform: none; filter: none; width: 110px; min-width: 110px; height: 53px; padding: 0; border-width: 2px;
+  border-radius: 12px; font-size: 23px; box-shadow: 0 3px 0 #24672D; }
+.modal-card.picker .pick-btn:hover { transform: translateY(-1px); }
+.modal-card.picker .pick-btn:active { transform: translateY(2px); box-shadow: 0 1px 0 #24672D; }
+.modal-card.picker .picker-paper > .btn { margin-top: 18px; font-size: 20px; padding: 9px 30px; background: #EAD9B8; color: #5A3416;
+  box-shadow: 0 3px 0 #C9B48F; }
+#stage.portrait .modal-card.picker .picker-paper { padding: 22px 24px 20px; }
+#stage.portrait .modal-card.picker .pick-row { padding: 10px 12px; }
+/* tightened (the user's table of 12/12 night; her sizes x 1.15): the request about 85 tall ("顾客想要" 16, the taste 25
+   bold, the budget 17, little space between them); dish cards 96 tall and 9 apart, the dish 72; the name 21 bold with
+   its stars 18.5 beside it, a little apart; line 2 the checks ("✓甜 · ✓鱿鱼", since the reference picture of 12/12 night
+   without 全价 / 八折 after them, the name 22, the checks 18, "本单到账" 17 and the sum 32 in green); line 3 the extras
+   (15, a quiet brown-gold, no purple, no book); the price 27.5 bold over "菜价" 14; Serve 101 x 46 in its own column,
+   level with the price: green and solid at full price, cream with brown words and a thin line otherwise */
+.modal-card.picker .pick-list { gap: 9px; }
+.modal-card.picker .pick-row { grid-template-columns: 72px minmax(0, 1fr) auto 88px; gap: 14px; min-height: 96px; padding: 10px 18px;
+  border-color: #CDB48E; }
+.modal-card.picker .pick-row.full { border-color: #3E9E4A; }
+.modal-card.picker .pick-row.part { border-color: #D9A21E; }
+.modal-card.picker .pick-row > .art { width: 72px; height: 72px; }
+.modal-card.picker .pick-info { min-width: 0; }
+.modal-card.picker .pick-head { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 10px; }
+.modal-card.picker .pick-name { font-size: 22px; line-height: 1.2; }
+.modal-card.picker .pick-count { flex: none; font-family: var(--display); font-weight: 800; font-size: 18.5px; line-height: 1.2;
+  color: #9A6A1E; white-space: nowrap; } /* (identical dishes: "×2"; no ★ after the name since 12/12 night) */
+.modal-card.picker .pick-checks { gap: 0 6px; margin-top: 3px; font-size: 18px; line-height: 1.25; }
+.modal-card.picker .pick-check { gap: 6px; } /* "✓ 甜 · ✓ 鱿鱼" (the second reference picture) */
+.modal-card.picker .pick-dot { color: #B9A07A; font-weight: 800; }
+/* on the right, only "本单到账 🪙22" before the button (the user's notes, 12/12 night); every figure is in 价格明细 */
+.modal-card.picker .pick-price { width: auto; min-width: 0; display: flex; flex-direction: row; align-items: center; gap: 8px; }
+.modal-card.picker .pick-price .pick-total { margin: 0; font-size: 17px; font-weight: 800; color: #8A6A4A; white-space: nowrap; }
+.modal-card.picker .pick-num { display: inline-flex; align-items: center; gap: 5px; font-size: 32px; color: #2B6E33; }
+.modal-card.picker .pick-num img { width: 27px; height: 27px; }
+/* the button: level, about 88 x 40, 18px bold; it says what happens, never a sum */
+.modal-card.picker .pick-btn { width: 88px; min-width: 88px; height: 40px; border-radius: 10px; font-size: 18px; font-weight: 800; white-space: nowrap; }
+.modal-card.picker .pick-btn.soft { background: #FBF1DC; border: 1.5px solid #C9A877; color: #6B4420; box-shadow: none; }
+.modal-card.picker .pick-btn.soft:hover { background: #FFF6E4; }
+.modal-card.picker .pick-btn.soft:active { box-shadow: none; }
+/* a phone: the same card in one row, a size up (its stage is drawn at about half size) */
+#stage.portrait .modal-card.picker .pick-request { min-height: 84px; padding: 8px 22px; }
+#stage.portrait .modal-card.picker .pick-req-title, #stage.portrait .modal-card.picker .pick-req-food { font-size: 19px; }
+#stage.portrait .modal-card.picker .pick-req-taste { font-size: 26px; }
+#stage.portrait .modal-card.picker .pick-req-food::before { margin: 0 12px; }
+#stage.portrait .modal-card.picker .pick-budget { font-size: 19px; }
+#stage.portrait .modal-card.picker .pick-budget img { width: 22px; height: 22px; }
+#stage.portrait .modal-card.picker .pick-row { grid-template-columns: 64px minmax(0, 1fr) auto 100px; gap: 10px; min-height: 0; padding: 9px 12px; }
+#stage.portrait .modal-card.picker .pick-row > .art { width: 64px; height: 64px; }
+#stage.portrait .modal-card.picker .pick-row .pick-btn { grid-column: auto; justify-self: auto; width: 100px; min-width: 100px; height: 46px; font-size: 21px; }
+#stage.portrait .modal-card.picker .pick-name { font-size: 26px; }
+#stage.portrait .modal-card.picker .pick-count { font-size: 22px; }
+#stage.portrait .modal-card.picker .pick-checks { font-size: 21px; }
+#stage.portrait .modal-card.picker .pick-num { font-size: 32px; }
+#stage.portrait .modal-card.picker .pick-price .pick-total { font-size: 17px; }
+
+/* ======================= the recipe book's three views (the user, 12/12) ======================= */
+/* Under the title: 已发现 | 待探索 | 失败记录 (one at a time), one row of taste tabs, and the ingredient filter folded into
+   one entry ("按食材：全部 ▾"; open: the foods, picked: folded again). 已发现 keeps the two-column cards (the picture and the
+   name first; the recipe and base price quieter). 待探索 is a table by food ("果冻 · 还有 4 道"), a row opening its clue once
+   and the foods not tried with it; one sentence explains, the rules behind "?". 失败记录 asks for a food first. */
+.book-views { display: inline-flex; margin: 0 auto 12px; padding: 4px; gap: 4px; border-radius: 999px; background: rgba(160, 110, 50, .16); }
+.book-view { border: 0; border-radius: 999px; padding: 8px 20px; cursor: pointer; background: none; color: #6B4A2A;
+  font-family: var(--display); font-weight: 800; font-size: 20px; line-height: 1.1; white-space: nowrap; }
+.book-view.on { background: #FFFBF1; color: var(--red); box-shadow: 0 2px 6px rgba(52, 30, 14, .18); }
+.book-view:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.book-wrap { display: flex; flex-direction: column; align-items: center; }
+.book-wrap .book-tabs { flex-wrap: nowrap; justify-content: flex-start; margin: 0 0 10px; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.book-wrap .book-tabs .book-tab { flex: none; white-space: nowrap; } /* (one row: on a phone it slides sideways) */
+.book-wrap .book-tabs::-webkit-scrollbar { display: none; }
+#stage:not(.portrait) .book-wrap .book-tabs { justify-content: center; }
+.book-wrap .book-tabs[hidden] { display: none; }
+.book-filter { width: 860px; display: flex; flex-direction: column; align-items: center; gap: 8px; margin: 0 0 12px; }
+.book-filter-btn { display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 14px 0 12px; border: 0; border-radius: 999px;
+  cursor: pointer; background: #FFFBF1; color: #5A3416; box-shadow: inset 0 0 0 2px var(--paper-3);
+  font-family: var(--body); font-weight: 700; font-size: 16px; }
+.book-filter-btn .art { width: 26px; height: 26px; }
+.book-filter-btn.on { box-shadow: inset 0 0 0 2px var(--gold); background: #FFF4D8; }
+.book-filter-btn .book-caret { font-size: 14px; color: #8A6A4A; transition: transform .15s; }
+.book-filter-btn.open .book-caret { transform: rotate(180deg); }
+.book-filter .book-foods { width: 100%; margin: 0; padding: 10px; border-radius: 14px; background: rgba(214, 168, 96, .14); }
+.recipe-row .rname { font-size: 21px; }
+.recipe-row .rline { font-size: 14px; color: #9A8066; }
+/* 待探索 */
+.explore-head h3 { margin: 0 0 4px; font-family: var(--display); font-size: 22px; color: var(--wood-dark); }
+.explore-note { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-family: var(--body); font-weight: 600; font-size: 17px; color: #8A6A4A; }
+.explore-help { width: 24px; height: 24px; flex: none; border: 0; border-radius: 50%; cursor: pointer; background: var(--paper-3); color: #5A3416;
+  font: 800 15px/24px var(--display); padding: 0; }
+.explore-rules { margin: -4px 0 12px; padding: 8px 12px; border-radius: 10px; background: #FFFBF1; font-size: 15px; line-height: 1.45; color: #6B4A2A; }
+.explore-table { display: flex; flex-direction: column; border-radius: 14px; overflow: hidden; box-shadow: inset 0 0 0 1.5px #E3CDA5; background: #FFFBF1; }
+.explore-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 24px; align-items: center; gap: 12px; min-height: 52px; padding: 6px 16px;
+  border: 0; border-top: 1.5px solid #EFE0C4; background: none; text-align: left; cursor: pointer; font: inherit; color: #5A3416; }
+.explore-row.head { min-height: 38px; border-top: 0; cursor: default; background: rgba(214, 168, 96, .16);
+  font-family: var(--body); font-weight: 800; font-size: 15px; color: #8A6A4A; grid-template-columns: minmax(0, 1fr) auto 24px; }
+.explore-row:not(.head):hover { background: #FFF4DE; }
+.explore-row.open { background: #FFF1D2; }
+.explore-food { display: inline-flex; align-items: center; gap: 8px; font-family: var(--display); font-weight: 800; font-size: 19px; }
+.explore-food .art { width: 36px; height: 36px; }
+.explore-left { font-family: var(--body); font-weight: 800; font-size: 17px; color: #B5561D; white-space: nowrap; }
+.explore-row .book-caret { color: #A08A70; font-size: 14px; text-align: center; }
+.explore-clue { padding: 8px 16px 12px 60px; background: #FFF1D2; }
+.explore-clue-line { margin: 0 0 6px; font-family: var(--body); font-weight: 700; font-size: 16px; color: #5A3416; }
+.explore-partners { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.explore-partners-label { font-size: 14px; font-weight: 700; color: #8A6A4A; margin-right: 2px; }
+.explore-partners .pair-chip { font-size: 14px; padding: 2px 10px 2px 2px; }
+.explore-partners .pair-chip .art { width: 26px; height: 26px; }
+/* 失败记录 */
+.failed-prompt { margin: 6px 0 12px; font-family: var(--body); font-weight: 700; font-size: 18px; color: #6B4A2A; text-align: center; }
+.failed-foods { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-bottom: 14px; }
+.btn.failed-all { display: block; margin: 0 auto; font-size: 16px; padding: 8px 18px; background: #EAD9B8; color: #5A3416; box-shadow: 0 3px 0 #C9B48F; }
+#stage.portrait .book-filter { width: 620px; }
+#stage.portrait .book-view { font-size: 19px; padding: 8px 14px; }
+
+/* the recipe book tidied (the user, 12/12 "建议再收一下"): opening it shows dish rows at once (the ingredient filter is
+   folded; its foods show only while one is chosen, left-aligned in even rows, "重置筛选" first); three font sizes, at her
+   screen's scale x 1.16: the title 35 (game font), the three views 18.5 bold, the taste tabs and the food filter 16, and
+   every count in the same clear font; 14 between the filter and the list; only the list scrolls, the title, the views
+   and the filter stay put */
+#stage #modal .modal-card.book-card { display: flex; flex-direction: column; align-items: center; overflow: hidden;
+  max-height: calc(100% - 48px); padding: 26px 40px 22px; }
+.modal-card.book-card h1 { flex: none; font-size: 35px; margin: 0 0 12px; }
+.modal-card.book-card > br { display: none; }
+.modal-card.book-card > .btn { flex: none; margin-top: 14px; }
+.modal-card.book-card > p { flex: none; margin: 10px 0 0; }
+.modal-card.book-card .book-wrap { flex: 1 1 auto; min-height: 0; width: 100%; display: flex; flex-direction: column; align-items: center; }
+.modal-card.book-card .book-views, .modal-card.book-card .book-tabs, .modal-card.book-card .book-filter { flex: none; }
+.modal-card.book-card .book { flex: 1 1 auto; min-height: 0; height: auto; max-height: none; overflow-y: auto; }
+.modal-card.book-card .book-filter { margin: 0 0 14px; }
+.modal-card.book-card .book-view { font-family: var(--body); font-size: 18.5px; font-weight: 800; padding: 8px 18px; }
+.modal-card.book-card .book-tab { font-family: var(--body); font-size: 16px; font-weight: 800; padding: 6px 13px; }
+.modal-card.book-card .book-tab small { font-family: var(--body); font-size: 16px; font-weight: 700; }
+.modal-card.book-card .book-filter-btn { font-size: 16px; }
+.modal-card.book-card .book-filter .book-foods { justify-content: flex-start; gap: 8px; padding: 10px 12px; }
+.modal-card.book-card .book-filter .food-chip { height: 36px; font-family: var(--body); font-size: 16px; font-weight: 700; }
+.modal-card.book-card .book-filter .food-chip .art { width: 28px; height: 28px; }
+.modal-card.book-card .book-filter .food-chip.all { padding: 0 14px; color: #8A5632; background: #FFF4DE; }
+/* the phone keeps the same three levels a size up (its stage is drawn at about half size): the title 42, the views 22,
+   the taste tabs, their counts and the food filter 19 */
+#stage.portrait .modal-card.book-card .book-view { font-size: 22px; padding: 8px 16px; }
+#stage.portrait .modal-card.book-card .book-tab, #stage.portrait .modal-card.book-card .book-tab small,
+#stage.portrait .modal-card.book-card .book-filter-btn, #stage.portrait .modal-card.book-card .book-filter .food-chip { font-size: 19px; }
+#stage.portrait .modal-card.book-card .book-filter-btn, #stage.portrait .modal-card.book-card .book-filter .food-chip { height: 40px; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* ======================= the Season popup and haggling at the counter (the user, 12/12 night) ======================= */
+/* "给这道菜调味？": a gold box with what a success sells for (the new price in red) and the price now -> then; the faces
+   as little dice and as numbers, a green row for 3-6 and a red row for 1-2 (words and dice, not colour alone); 取消 |
+   掷骰调味 */
+.modal-card.season-card { width: 560px; max-width: 560px; padding: 26px 34px 24px; }
+.modal-card.season-card h1 { font-size: 32px; margin: 0 0 14px; }
+.season-ask-body { display: flex; flex-direction: column; gap: 10px; text-align: left; }
+.season-ask-top { display: flex; align-items: center; gap: 14px; margin-bottom: 4px; padding: 12px 16px; border-radius: 16px;
+  background: linear-gradient(#FFF5DA, #FCEBC3); box-shadow: inset 0 0 0 1.5px #F0D78F; }
+.season-ask-top .art { width: 72px; height: 72px; }
+.season-ask-big { font-family: var(--display); font-weight: 800; font-size: 24px; line-height: 1.25; color: #3A2410; }
+.season-ask-big b { font-size: 30px; color: var(--red); }
+.season-ask-from { margin-top: 3px; font-family: var(--body); font-weight: 700; font-size: 17px; color: #6B4A2A; }
+.season-odds { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-radius: 12px;
+  font-family: var(--body); font-weight: 800; font-size: 18px; line-height: 1.3; }
+.season-odds.ok { background: rgba(62, 158, 74, .1); color: #2B6E33; }
+.season-odds.bad { background: rgba(200, 44, 34, .08); color: #9E2A1E; }
+.season-faces { display: inline-flex; gap: 5px; flex: none; }
+.season-faces .die.mini { width: 30px; height: 30px; box-shadow: 0 2px 0 #D8C7A6; }
+.modal-card.season-card > br { display: none; }
+.modal-card.season-card > .btn { margin-top: 18px; font-size: 22px; padding: 10px 26px; }
+.modal-card.season-card > .btn + .btn { margin-left: 12px; }
+#stage.portrait .modal-card.season-card { width: 684px; max-width: 684px; }
+#stage.portrait .modal-card.season-card h1 { font-size: 38px; }
+#stage.portrait .season-ask-big { font-size: 28px; }
+#stage.portrait .season-ask-big b { font-size: 34px; }
+#stage.portrait .season-ask-from { font-size: 21px; }
+#stage.portrait .season-odds { font-size: 21px; }
+#stage.portrait .season-faces .die.mini { width: 36px; height: 36px; }
+#stage.portrait .modal-card.season-card > .btn { font-size: 26px; }
+/* in the serve picker, under a card, past a dashed line (the user's second reference picture, 12/12 night): over (or at)
+   the customer's budget, their own words on the left; "价格明细 ▼" on the right (▲ when open); opened, a column on the right,
+   one figure a line (label left, value right, 19 bold), 本单到账 in green under a dashed line; no note */
+.modal-card.picker .pick-row.haggle { row-gap: 6px; }
+.modal-card.picker .pick-bargain { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between;
+  gap: 2px 14px; padding-top: 7px; border-top: 1.5px dashed #E6D2AC; }
+.modal-card.picker .pick-say { font-family: var(--display); font-weight: 800; font-size: 18px; line-height: 1.3; color: #8A4A1A; }
+.modal-card.picker .pick-detail-btn { margin-left: auto; padding: 0; border: 0; background: none; cursor: pointer; font-family: var(--body);
+  font-weight: 800; font-size: 17px; line-height: 1.3; color: #A0461C; white-space: nowrap; }
+/* a drop-down's solid triangle, drawn (▼ folded, ▲ open), so it looks the same in every font */
+.modal-card.picker .pick-detail-btn::after { content: ""; display: inline-block; margin-left: 8px; vertical-align: .1em;
+  border-left: .3em solid transparent; border-right: .3em solid transparent; border-top: .52em solid currentColor; }
+.modal-card.picker .pick-detail-btn.open::after { border-top: 0; border-bottom: .52em solid currentColor; }
+.modal-card.picker .pick-detail-btn:hover { text-decoration: underline; }
+.modal-card.picker .pick-detail-btn:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+.modal-card.picker .pick-detail { flex-basis: 100%; display: flex; flex-direction: column; align-items: flex-end; gap: 1px;
+  padding-bottom: 10px; font-family: var(--body); font-weight: 700; font-size: 19px; line-height: 1.32; color: #4A2E14; }
+.modal-card.picker .pick-detail[hidden] { display: none; }
+.modal-card.picker .pick-detail-row { display: flex; justify-content: space-between; gap: 18px; width: 250px; }
+.modal-card.picker .pick-detail-row b { font-weight: 800; color: #3A2410; white-space: nowrap; }
+.modal-card.picker .pick-detail-row.total { margin-top: 4px; padding-top: 4px; border-top: 1.5px dashed #D9C49B; font-weight: 800; color: #3A2410; }
+.modal-card.picker .pick-detail-row.total b { color: #2B6E33; }
+#stage.portrait .modal-card.picker .pick-detail-btn { font-size: 19px; }
+#stage.portrait .modal-card.picker .pick-detail { font-size: 20px; }
+#stage.portrait .modal-card.picker .pick-detail-row { width: 300px; }
+#stage.portrait .modal-card.picker .pick-say { font-size: 21px; }
+
+/* ======================= clears: the summary of a won game, 厨房回忆, 通关记录 (the user, 12/12 night) ======================= */
+/* the quiet buttons beside a main one: milk-tea cream, brown words, a thin line, a light shadow (never looking off) */
+.btn.cream { background: #E8D3AD; color: #654022; border: 1px solid #BD945E; box-shadow: 0 2px 0 #C9AE80, 0 3px 6px rgba(52, 30, 14, .12); }
+.btn.cream:hover:not(:disabled) { background: #F0DEBC; filter: none; }
+.btn.cream:active:not(:disabled) { background: #DCC398; box-shadow: 0 1px 0 #C9AE80; }
+/* All these cards are sized in screen pixels (--u, like the day's summary); a short screen draws the summary smaller,
+   the other cards scroll only their middle. */
+#stage #modal .modal-card.clear-sum, #stage #modal .modal-card.memo-card, #stage #modal .modal-card.clears-card,
+#stage #modal .modal-card.ask-card, #stage #modal .modal-card.how-card {
+  --u: var(--px, 1.2px); max-width: none; border-radius: calc(26 * var(--u)); background: var(--grain), #FBF4E6;
+  box-shadow: 0 calc(18 * var(--u)) calc(44 * var(--u)) rgba(30, 14, 4, .45); color: #5A3416; font-size: calc(16 * var(--u)); }
+/* the summary: a gold medal over the top edge, the title, "88 / 88 道菜谱" on a gold band, "全部食材已解锁", three big
+   numbers, a rule, six small ones with icons, then 厨房回忆 | (再玩一次 or 返回通关记录) | 回顾菜单, the middle one centred */
+#stage #modal .modal-card.clear-sum { position: relative; display: flex; flex-direction: column; padding: 0; overflow: visible; text-align: center;
+  width: min(calc(840 * var(--u)), calc(100% - 32 * var(--u))); max-height: none; margin-top: calc(56 * var(--u)); }
+.clear-sum .cs-head { position: relative; padding: calc(60 * var(--u)) calc(30 * var(--u)) 0; }
+.clear-sum .cs-medal { position: absolute; left: 50%; top: calc(-62 * var(--u)); width: calc(110 * var(--u)); height: calc(110 * var(--u)); transform: translateX(-50%); }
+.clear-sum .cs-medal svg { width: 100%; height: 100%; filter: drop-shadow(0 calc(4 * var(--u)) calc(6 * var(--u)) rgba(90, 50, 10, .35)); }
+.clear-sum .cs-medal::before, .clear-sum .cs-medal::after { content: "\2726"; position: absolute; top: calc(34 * var(--u)); color: #E2B04A; font-size: calc(26 * var(--u)); }
+.clear-sum .cs-medal::before { left: calc(-44 * var(--u)); }
+.clear-sum .cs-medal::after { right: calc(-44 * var(--u)); }
+.clear-sum .cs-when { margin: 0 0 calc(4 * var(--u)); font-family: var(--body); font-weight: 700; font-size: calc(15 * var(--u)); color: #8A6A4A; }
+.clear-sum .cs-title { display: flex; align-items: center; justify-content: center; gap: calc(16 * var(--u)); margin: 0;
+  font-family: var(--display); font-weight: 800; font-size: calc(54 * var(--u)); line-height: 1.1; color: #C8102E; white-space: nowrap; }
+.clear-sum .cs-title::before, .clear-sum .cs-title::after { content: ""; flex: none; width: calc(30 * var(--u)); height: calc(30 * var(--u)); background: no-repeat center / contain
+  url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 18'%3E%3Cg stroke='%23F2B92E' stroke-width='2.4' stroke-linecap='round'%3E%3Cpath d='M3 4 L9 7'/%3E%3Cpath d='M2 10 H9'/%3E%3Cpath d='M3 16 L9 13'/%3E%3C/g%3E%3C/svg%3E"); }
+.clear-sum .cs-title::after { transform: scaleX(-1); }
+.clear-sum .cs-sub { margin: calc(6 * var(--u)) 0 0; font-family: var(--display); font-weight: 800; font-size: calc(22 * var(--u)); color: #6B4A2A; }
+.clear-sum .cs-band { display: inline-flex; align-items: baseline; justify-content: center; gap: calc(14 * var(--u)); margin: calc(16 * var(--u)) auto 0;
+  padding: calc(8 * var(--u)) calc(48 * var(--u)); border-radius: calc(40 * var(--u)); background: linear-gradient(#FFF3D2, #FBE2A6);
+  box-shadow: inset 0 0 0 calc(3 * var(--u)) #E7BF63, 0 calc(3 * var(--u)) calc(8 * var(--u)) rgba(150, 100, 20, .2); }
+.clear-sum .cs-band b { font-family: var(--display); font-weight: 800; font-size: calc(64 * var(--u)); line-height: 1; color: #C8102E; white-space: nowrap; }
+.clear-sum .cs-band span { font-family: var(--display); font-weight: 800; font-size: calc(28 * var(--u)); color: #4A2A12; }
+.clear-sum .cs-unlocked { display: flex; align-items: center; justify-content: center; gap: calc(14 * var(--u)); margin-top: calc(12 * var(--u));
+  font-family: var(--display); font-weight: 800; font-size: calc(24 * var(--u)); color: #5E7A23; }
+.clear-sum .cs-unlocked::before, .clear-sum .cs-unlocked::after { content: ""; width: calc(64 * var(--u)); height: calc(2 * var(--u)); background: #6E7F3A; opacity: .55; }
+.clear-sum .cs-body { padding: calc(20 * var(--u)) calc(40 * var(--u)) 0; }
+.clear-sum .cs-big { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.clear-sum .cs-stat { min-width: 0; padding: 0 calc(8 * var(--u)); }
+.clear-sum .cs-stat + .cs-stat { box-shadow: calc(-1.5 * var(--u)) 0 0 #E6D2AC; }
+.clear-sum .cs-label { font-family: var(--display); font-weight: 800; font-size: calc(22 * var(--u)); color: #5A3416; white-space: nowrap; }
+.clear-sum .cs-label::before, .clear-sum .cs-label::after { content: "\2726"; margin: 0 calc(6 * var(--u)); color: #E2B04A; font-size: calc(14 * var(--u)); }
+.clear-sum .cs-num { display: flex; align-items: baseline; justify-content: center; gap: calc(6 * var(--u)); margin-top: calc(6 * var(--u)); }
+.clear-sum .cs-num b { font-family: var(--display); font-weight: 800; font-size: calc(56 * var(--u)); line-height: 1; color: #C8102E; }
+.clear-sum .cs-num span { font-family: var(--display); font-weight: 800; font-size: calc(24 * var(--u)); color: #4A2A12; }
+.clear-sum .cs-rule { display: block; height: calc(1.5 * var(--u)); margin: calc(20 * var(--u)) 0 calc(16 * var(--u));
+  background: linear-gradient(90deg, transparent, #E3C27C 10%, #E3C27C 90%, transparent); }
+.clear-sum .cs-small { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.35fr); gap: calc(14 * var(--u)) calc(18 * var(--u));
+  text-align: left; } /* (the third column holds the longest line, "调味：成功 4 次 / 失败 1 次") */
+html[lang="en"] .clear-sum .cs-small { grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0 calc(30 * var(--u)); } /* (the English lines are too long for three) */
+.clear-sum .cs-item { display: flex; align-items: center; gap: calc(10 * var(--u)); min-width: 0; font-family: var(--body); font-weight: 700;
+  font-size: calc(16.5 * var(--u)); line-height: 1.3; color: #5A3416; }
+.clear-sum .cs-icon, .clear-sum .cs-svg { flex: none; width: calc(30 * var(--u)); height: calc(30 * var(--u)); object-fit: contain; }
+.clear-sum .cs-svg svg { display: block; width: 100%; height: 100%; fill: none; stroke: #B8801E; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.clear-sum .cs-unsaved { margin: calc(12 * var(--u)) 0 0; font-family: var(--body); font-weight: 800; font-size: calc(14 * var(--u)); color: #B3261E; text-align: center; }
+.clear-sum .cs-foot { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: calc(18 * var(--u));
+  padding: calc(26 * var(--u)) calc(34 * var(--u)) calc(28 * var(--u)); }
+#stage #modal .clear-sum .cs-foot .btn { margin: 0; white-space: nowrap; }
+.clear-sum .cs-side { justify-self: end; min-width: calc(170 * var(--u)); padding: calc(13 * var(--u)) calc(20 * var(--u)); border-radius: 999px; font-size: calc(21 * var(--u)); }
+.clear-sum .cs-side:last-child { justify-self: start; }
+.clear-sum .cs-main { min-width: calc(230 * var(--u)); padding: calc(17 * var(--u)) calc(30 * var(--u)); border-radius: 999px; font-size: calc(27 * var(--u)); }
+#stage.portrait .clear-sum .cs-title { font-size: calc(40 * var(--u)); }
+#stage.portrait .clear-sum .cs-band b { font-size: calc(50 * var(--u)); }
+#stage.portrait .clear-sum .cs-band span { font-size: calc(22 * var(--u)); }
+#stage.portrait .clear-sum .cs-body { padding-left: calc(18 * var(--u)); padding-right: calc(18 * var(--u)); }
+#stage.portrait .clear-sum .cs-label { font-size: calc(17 * var(--u)); }
+#stage.portrait .clear-sum .cs-label::before, #stage.portrait .clear-sum .cs-label::after { display: none; }
+#stage.portrait .clear-sum .cs-num b { font-size: calc(40 * var(--u)); }
+#stage.portrait .clear-sum .cs-num span { font-size: calc(17 * var(--u)); }
+#stage.portrait .clear-sum .cs-small { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); column-gap: calc(12 * var(--u)); padding: 0; }
+#stage.portrait .clear-sum .cs-item { gap: calc(8 * var(--u)); font-size: calc(14.5 * var(--u)); } /* ("调味：成功 4 次 / 失败 1 次" on one line) */
+#stage.portrait .clear-sum .cs-foot { gap: calc(8 * var(--u)); padding-left: calc(14 * var(--u)); padding-right: calc(14 * var(--u)); }
+#stage.portrait .clear-sum .cs-side { min-width: 0; padding: calc(11 * var(--u)) calc(12 * var(--u)); font-size: calc(16 * var(--u)); }
+#stage.portrait .clear-sum .cs-main { min-width: 0; padding: calc(14 * var(--u)) calc(18 * var(--u)); font-size: calc(20 * var(--u)); }
+/* 厨房回忆: the title, two tabs, the page (only it scrolls), 返回总结 */
+#stage #modal .modal-card.memo-card, #stage #modal .modal-card.clears-card, #stage #modal .modal-card.how-card {
+  display: flex; flex-direction: column; align-items: center; overflow: hidden; max-height: calc(100% - 48 * var(--u));
+  padding: calc(24 * var(--u)) calc(30 * var(--u)) calc(22 * var(--u)); }
+#stage #modal .modal-card.memo-card { width: min(calc(900 * var(--u)), calc(100% - 32 * var(--u))); }
+.memo-card .memo-title, .clears-card .clears-title, .how-card h1 { flex: none; margin: 0; font-family: var(--display); font-weight: 800;
+  font-size: calc(36 * var(--u)); line-height: 1.15; color: #C8102E; }
+.memo-card .memo-tabs { flex: none; display: inline-flex; gap: calc(4 * var(--u)); margin: calc(12 * var(--u)) 0 calc(14 * var(--u)); padding: calc(4 * var(--u));
+  border-radius: 999px; background: #EFE2C8; }
+.memo-card .memo-tab { border: 0; cursor: pointer; padding: calc(8 * var(--u)) calc(24 * var(--u)); border-radius: 999px; background: transparent;
+  font-family: var(--display); font-weight: 800; font-size: calc(19 * var(--u)); color: #7A5230; }
+.memo-card .memo-tab.on { background: #FFFBF1; color: #C8102E; box-shadow: 0 calc(2 * var(--u)) calc(6 * var(--u)) rgba(52, 30, 14, .18); }
+.memo-card .memo-tab:focus-visible { outline: calc(3 * var(--u)) solid var(--gold); outline-offset: calc(2 * var(--u)); }
+.memo-card .memo-page { flex: 1 1 auto; min-height: 0; width: 100%; overflow-y: auto; overflow-x: hidden; }
+#stage #modal .memo-card .memo-back, #stage #modal .clears-card .clears-back { flex: none; margin: calc(16 * var(--u)) 0 0; padding: calc(11 * var(--u)) calc(34 * var(--u));
+  border-radius: 999px; font-size: calc(20 * var(--u)); }
+.memo-grid, .memo-friends { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(14 * var(--u)); }
+.memo-cell { min-width: 0; padding: calc(14 * var(--u)) calc(16 * var(--u)); border-radius: calc(18 * var(--u)); background: #FFFAF0;
+  box-shadow: inset 0 0 0 calc(1.5 * var(--u)) #EADAB9; text-align: left; }
+.memo-label { margin: 0 0 calc(10 * var(--u)); font-family: var(--display); font-weight: 800; font-size: calc(18 * var(--u)); color: #A0461C; }
+.memo-dish { display: flex; align-items: center; gap: calc(14 * var(--u)); }
+.memo-dish > .art { flex: none; width: calc(92 * var(--u)); height: calc(92 * var(--u)); }
+.memo-words { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: calc(3 * var(--u)); }
+.memo-name { font-family: var(--display); font-weight: 800; font-size: calc(21 * var(--u)); line-height: 1.2; color: #3A2410; overflow-wrap: anywhere; }
+.memo-line { font-family: var(--body); font-weight: 700; font-size: calc(16 * var(--u)); color: #7A5230; }
+.memo-tie { padding: calc(1 * var(--u)) calc(9 * var(--u)); border-radius: 999px; background: #F5DDA6; font-family: var(--body); font-weight: 800;
+  font-size: calc(13 * var(--u)); color: #6B3D12; }
+.memo-big { font-family: var(--display); font-weight: 800; font-size: calc(23 * var(--u)); line-height: 1.2; color: #C8102E; }
+.memo-small { font-family: var(--body); font-weight: 700; font-size: calc(14 * var(--u)); color: #9C7A3C; }
+.memo-who { display: flex; align-items: center; gap: calc(6 * var(--u)); font-family: var(--body); font-weight: 800; font-size: calc(15 * var(--u)); color: #5A3416; }
+.memo-ava { flex: none; display: inline-block; width: calc(56 * var(--u)); height: calc(56 * var(--u)); border-radius: 50%;
+  background: #F5EAD4 no-repeat 50% 4% / 160% auto; box-shadow: inset 0 0 0 calc(2 * var(--u)) #E2B04A; }
+.memo-ava.small { width: calc(34 * var(--u)); height: calc(34 * var(--u)); box-shadow: inset 0 0 0 calc(1.5 * var(--u)) #E2B04A; }
+.memo-ava.big { width: calc(100 * var(--u)); height: calc(100 * var(--u)); box-shadow: inset 0 0 0 calc(3 * var(--u)) #E2B04A; }
+.memo-empty { margin: calc(6 * var(--u)) 0; font-family: var(--body); font-weight: 700; font-size: calc(16 * var(--u)); color: #8A6A4A; }
+.memo-none { margin: 0; padding: calc(40 * var(--u)) 0; text-align: center; font-family: var(--body); font-weight: 700; font-size: calc(18 * var(--u)); color: #7A5230; }
+.memo-cell.board { grid-column: 2; grid-row: 1 / span 2; }
+.memo-topwho { display: flex; align-items: center; gap: calc(16 * var(--u)); }
+.memo-types { display: flex; justify-content: space-around; gap: calc(10 * var(--u)); padding-top: calc(4 * var(--u)); }
+.memo-type { display: flex; flex-direction: column; align-items: center; gap: calc(6 * var(--u)); }
+.memo-type .type-stamp { font-size: calc(18 * var(--u)); margin: 0; }
+.memo-type b { font-family: var(--display); font-weight: 800; font-size: calc(32 * var(--u)); line-height: 1; color: #C8102E; }
+.memo-type b + span { font-family: var(--body); font-weight: 800; font-size: calc(14 * var(--u)); color: #7A5230; }
+.memo-board { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: calc(8 * var(--u)); }
+.memo-rank { display: grid; grid-template-columns: calc(58 * var(--u)) auto minmax(0, 1fr) auto; align-items: center; gap: calc(10 * var(--u));
+  padding: calc(6 * var(--u)) calc(10 * var(--u)); border-radius: calc(12 * var(--u)); background: #FFF3DC; }
+.memo-place { font-family: var(--display); font-weight: 800; font-size: calc(16 * var(--u)); color: #A0461C; white-space: nowrap; }
+.memo-rname { font-family: var(--display); font-weight: 800; font-size: calc(19 * var(--u)); color: #3A2410; overflow-wrap: anywhere; }
+.memo-meals { font-family: var(--body); font-weight: 800; font-size: calc(15 * var(--u)); color: #7A5230; white-space: nowrap; }
+.memo-rname .memo-tie { display: inline-block; margin-left: calc(8 * var(--u)); vertical-align: calc(2 * var(--u)); white-space: nowrap; }
+.memo-more { margin-top: calc(8 * var(--u)); padding: 0; border: 0; background: none; cursor: pointer; font-family: var(--body); font-weight: 800;
+  font-size: calc(14 * var(--u)); color: #A0461C; }
+#stage.portrait .memo-grid, #stage.portrait .memo-friends { grid-template-columns: minmax(0, 1fr); }
+#stage.portrait .memo-cell.board { grid-column: auto; grid-row: auto; }
+#stage.portrait .clears-row { flex-direction: column; align-items: stretch; gap: calc(10 * var(--u)); }
+#stage.portrait #modal .clears-row .clears-view { align-self: flex-end; }
+/* 通关记录: the latest first, only the list scrolls; the note and 返回封面 stay */
+#stage #modal .modal-card.clears-card { width: min(calc(780 * var(--u)), calc(100% - 32 * var(--u))); }
+.clears-card .clears-list { flex: 1 1 auto; min-height: 0; width: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: calc(10 * var(--u));
+  margin-top: calc(14 * var(--u)); }
+.clears-row { display: flex; align-items: center; gap: calc(14 * var(--u)); padding: calc(12 * var(--u)) calc(16 * var(--u)); border-radius: calc(16 * var(--u));
+  background: #FFFAF0; box-shadow: inset 0 0 0 calc(1.5 * var(--u)) #EADAB9; text-align: left; }
+.clears-words { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: calc(4 * var(--u)); }
+.clears-words b { font-family: var(--display); font-weight: 800; font-size: calc(20 * var(--u)); color: #3A2410; }
+.clears-words time { white-space: nowrap; }
+.clears-words span { font-family: var(--body); font-weight: 700; font-size: calc(15 * var(--u)); line-height: 1.35; color: #7A5230; }
+#stage #modal .clears-row .clears-view { flex: none; margin: 0; padding: calc(9 * var(--u)) calc(18 * var(--u)); border-radius: 999px; font-size: calc(17 * var(--u)); white-space: nowrap; }
+.clears-empty { margin: calc(30 * var(--u)) 0; text-align: center; font-family: var(--body); font-weight: 700; font-size: calc(18 * var(--u)); line-height: 1.5; color: #7A5230; }
+.clears-note { flex: none; margin: calc(12 * var(--u)) 0 0; font-family: var(--body); font-weight: 600; font-size: calc(13.5 * var(--u)); color: #8A6A4A; }
+/* the two small cards that ask (再玩一次？ 开始新游戏？) and 怎么玩 */
+#stage #modal .modal-card.ask-card { width: min(calc(540 * var(--u)), calc(100% - 32 * var(--u))); padding: calc(26 * var(--u)) calc(30 * var(--u)); text-align: center; }
+.ask-card h1 { margin: 0 0 calc(10 * var(--u)); font-size: calc(30 * var(--u)); color: #C8102E; }
+.ask-line { margin: 0 0 calc(20 * var(--u)); font-family: var(--body); font-weight: 700; font-size: calc(18 * var(--u)); line-height: 1.5; color: #5A3416; }
+.ask-row { display: flex; justify-content: center; gap: calc(14 * var(--u)); }
+#stage #modal .ask-row .btn { margin: 0; padding: calc(11 * var(--u)) calc(26 * var(--u)); border-radius: 999px; font-size: calc(20 * var(--u)); }
+/* 怎么玩 (the user's four reference pictures, 12/12 night): the title, four tabs down the left and the chosen page on the
+   right (one size for every page: the tabs never move the card; only the page scrolls), 返回游戏 at the foot */
+#stage #modal .modal-card.how-card { width: min(calc(1040 * var(--u)), calc(100% - 32 * var(--u)));
+  padding: calc(26 * var(--u)) calc(36 * var(--u)) calc(26 * var(--u)); }
+.how-card h1.how-main { font-size: calc(52 * var(--u)); letter-spacing: .05em; }
+.how-card .how-wrap { flex: 1 1 auto; min-height: 0; width: 100%; height: calc(584 * var(--u)); display: grid;
+  grid-template-columns: calc(214 * var(--u)) minmax(0, 1fr); margin-top: calc(16 * var(--u)); text-align: left; }
+.how-card .how-tabs { display: flex; flex-direction: column; gap: calc(10 * var(--u)); padding: calc(8 * var(--u)) calc(20 * var(--u)) 0 0; }
+.how-card .how-tab { position: relative; border: 0; cursor: pointer; text-align: left; border-radius: calc(16 * var(--u));
+  padding: calc(17 * var(--u)) calc(14 * var(--u)) calc(17 * var(--u)) calc(36 * var(--u)); background: transparent;
+  font-family: var(--display); font-weight: 800; font-size: calc(28 * var(--u)); line-height: 1.2; color: #4A2A12; }
+.how-card .how-tab:hover { background: rgba(232, 211, 173, .45); }
+.how-card .how-tab.on { background: #F0DEBC; box-shadow: inset 0 0 0 calc(1 * var(--u)) #E3CCA0; }
+.how-card .how-tab.on::before { content: ""; position: absolute; left: calc(14 * var(--u)); top: 24%; bottom: 24%; width: calc(6 * var(--u));
+  border-radius: 999px; background: #C8102E; }
+.how-card .how-tab:focus-visible { outline: calc(3 * var(--u)) solid var(--gold); outline-offset: calc(2 * var(--u)); }
+.how-card .how-page { min-height: 0; overflow-y: auto; display: flex; flex-direction: column; padding: 0 calc(8 * var(--u)) 0 calc(28 * var(--u));
+  border-left: calc(2 * var(--u)) solid #EAD7B5; } /* (the rows share its height, as in the pictures; a long page scrolls) */
+.how-card .how-head { flex: none; margin: calc(2 * var(--u)) 0 calc(4 * var(--u)); font-family: var(--display); font-weight: 800;
+  font-size: calc(40 * var(--u)); line-height: 1.2; color: #3A2410; }
+.how-card .how-row { flex: 1 0 auto; display: grid; grid-template-columns: calc(140 * var(--u)) minmax(0, 1fr); align-items: center;
+  gap: calc(20 * var(--u)); padding: calc(12 * var(--u)) 0; border-bottom: calc(1.5 * var(--u)) solid #EAD7B5; }
+.how-card .how-row:last-child { border-bottom: 0; }
+.how-card .how-title { margin: 0 0 calc(4 * var(--u)); font-family: var(--display); font-weight: 800; font-size: calc(28 * var(--u));
+  line-height: 1.2; color: #3A2410; }
+.how-card .how-text { margin: 0; font-family: var(--body); font-weight: 700; font-size: calc(21 * var(--u)); line-height: 1.55; color: #5A3416; }
+.how-card .how-text b { font-family: var(--display); font-weight: 800; font-size: 1.18em; color: #3A2410; }
+html[lang="en"] .how-card .how-tab { font-size: calc(24 * var(--u)); }
+html[lang="en"] .how-card .how-title { font-size: calc(25 * var(--u)); }
+html[lang="en"] .how-card .how-text { font-size: calc(18.5 * var(--u)); line-height: 1.5; } /* (English runs longer) */
+.how-card .how-text.good { color: #A86F12; }
+.how-card .how-text.bad { color: #C8102E; }
+#stage #modal .how-card .how-back { flex: none; margin: calc(18 * var(--u)) 0 0; padding: calc(13 * var(--u)) calc(84 * var(--u));
+  border-radius: 999px; font-size: calc(27 * var(--u)); }
+/* the pictures, all from the game's art; sized by the box, so the phone only changes the box */
+.how-icon { position: relative; justify-self: center; width: calc(118 * var(--u)); height: calc(100 * var(--u)); display: flex; align-items: center;
+  justify-content: center; }
+.how-icon > img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.how-icon.goal > img, .how-icon.book > img, .how-icon.market > img, .how-icon.keep > img, .how-icon.serve > img,
+.how-icon.swap > img, .how-icon.season > img { width: 88%; height: 88%; }
+.how-icon.wok .how-flame { position: absolute; left: 14%; bottom: 0; width: 66%; height: auto; }
+.how-icon.wok .how-wok { position: absolute; left: 4%; bottom: 20%; width: 92%; height: auto; transform: rotate(-6deg); }
+.how-icon.slip .how-slip, .how-icon.critic .how-slip { position: absolute; left: 16%; top: 2%; height: 96%; width: auto; transform: rotate(-5deg); }
+.how-icon.slip .how-coin { position: absolute; right: 8%; bottom: 2%; width: 40%; height: auto; }
+.how-icon.critic { justify-content: flex-start; }
+.how-icon.critic .how-critic { position: absolute; left: 4%; bottom: 0; height: 100%; width: auto; mix-blend-mode: multiply; } /* (the type pictures are old art on white) */
+.how-icon.critic .how-stars { position: absolute; right: 0; bottom: 6%; display: flex; }
+.how-icon.critic .how-stars .how-pen-star { width: calc(22 * var(--u)); height: calc(21 * var(--u)); }
+.how-icon.critic .how-stars .how-pen-star + .how-pen-star { margin-left: calc(-3 * var(--u)); }
+/* a "★" in the words: the slips' star, the size of the letters */
+.how-card .how-text .how-pen-star { display: inline-block; width: 1.08em; height: 1.02em; margin: 0 .04em; vertical-align: -.14em; }
+/* a "★" in a pop-up's or a tip's words: the slips' pen star at the size of the letters (the user, 12/12 night) */
+.pen-star { display: inline-block; width: 1.08em; height: 1.02em; margin: 0 .04em; vertical-align: -.14em; }
+.how-icon.bell svg { width: 86%; height: 86%; overflow: visible; }
+.how-icon.bell .bell { fill: #F2C14E; stroke: #4A2A12; stroke-width: 1.4; stroke-linejoin: round; }
+.how-icon.bell .ring { fill: none; stroke: #E07A1F; stroke-width: 1.5; stroke-linecap: round; }
+.how-icon .how-die { position: absolute; width: 46%; height: auto; aspect-ratio: 1; padding: 6.5%; border-radius: 24%;
+  background: linear-gradient(150deg, #FFFFFF 0%, #FBF1DC 55%, #EAD3A8 100%); border: calc(2.8 * var(--u)) solid #4A2A12;
+  box-shadow: inset calc(-3 * var(--u)) calc(-4 * var(--u)) 0 rgba(150, 100, 40, .2), 0 calc(3 * var(--u)) calc(5 * var(--u)) rgba(52, 30, 14, .28); }
+.how-icon .how-die .pip.on { margin: 13%; background: #3A2410; }
+.how-icon .how-die.v1 .pip.on, .how-icon .how-die.v4 .pip.on { background: #C8102E; } /* (dark pips; drawn like the other pictures, the user: "画风统一一下") */
+.how-icon .how-die.a { left: 6%; top: 8%; transform: rotate(-12deg); }
+.how-icon .how-die.b { right: 6%; bottom: 6%; transform: rotate(10deg); }
+.how-icon .how-sign { position: relative; display: flex; flex-direction: column; align-items: center; padding-top: 30%; width: 92%; }
+.how-icon .how-sign::before, .how-icon .how-sign::after { content: ""; position: absolute; top: 9%; width: 36%; height: calc(2.5 * var(--u));
+  background: #8A5A1C; } /* the two ropes, from the nail down to the board's corners */
+.how-icon .how-sign::before { right: 50%; transform-origin: right center; transform: rotate(-32deg); }
+.how-icon .how-sign::after { left: 50%; transform-origin: left center; transform: rotate(32deg); }
+.how-icon .how-nail { position: absolute; top: 4%; left: 50%; width: calc(9 * var(--u)); height: calc(9 * var(--u)); margin-left: calc(-4.5 * var(--u));
+  border-radius: 50%; background: #E2B04A; box-shadow: 0 0 0 calc(1.5 * var(--u)) #8A5A1C; z-index: 1; }
+.how-icon .how-sign b { display: block; padding: calc(7 * var(--u)) calc(14 * var(--u)); border-radius: calc(9 * var(--u)); background: #C8102E;
+  border: calc(2.6 * var(--u)) solid #4A2A12; box-shadow: inset 0 0 0 calc(2.6 * var(--u)) #E2B04A, 0 calc(3 * var(--u)) 0 rgba(74, 42, 18, .35); color: #FFF3D6; font-family: var(--display);
+  font-weight: 800; font-size: calc(22 * var(--u)); line-height: 1.1; white-space: nowrap; transform: rotate(-4deg); }
+.how-icon.mergeFood, .how-icon.mergeDish { gap: 2%; width: calc(140 * var(--u)); } /* (the whole column, as wide as in the pictures, never past it) */
+.how-icon .how-pair { position: relative; flex: none; display: flex; width: 46%; }
+.how-icon .how-pair .art { position: relative; flex: none; width: 62%; height: auto; aspect-ratio: 1; }
+.how-icon .how-pair .art + .art { margin-left: -24%; }
+.how-icon .how-arrow { flex: none; width: 13%; display: flex; }
+.how-icon .how-arrow svg { width: 100%; height: auto; overflow: visible; fill: #F2C14E; stroke: #4A2A12; stroke-width: 1.8; stroke-linejoin: round; }
+.how-icon .art.how-one { position: relative; flex: none; width: 35%; height: auto; aspect-ratio: 1; }
+.how-icon .art .star { right: -2%; top: -12%; left: auto; font-size: calc(15 * var(--u)); letter-spacing: -.12em; color: var(--gold-light);
+  text-shadow: -1px -1px 0 var(--wood-deep), 1px -1px 0 var(--wood-deep), -1px 1px 0 var(--wood-deep), 1px 1px 0 var(--wood-deep); }
+/* on a phone: the tabs in two rows over the page, smaller pictures and words; the page scrolls */
+#stage.portrait #modal .modal-card.how-card { padding: calc(18 * var(--u)) calc(16 * var(--u)) calc(16 * var(--u)); }
+#stage.portrait .how-card h1.how-main { font-size: calc(32 * var(--u)); }
+#stage.portrait .how-card .how-wrap { display: flex; flex-direction: column; height: auto; margin-top: calc(12 * var(--u)); }
+#stage.portrait .how-card .how-tabs { flex: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: calc(6 * var(--u));
+  padding: 0 0 calc(10 * var(--u)); border-bottom: calc(1.5 * var(--u)) solid #EAD7B5; }
+#stage.portrait .how-card .how-tab { padding: calc(9 * var(--u)) calc(8 * var(--u)) calc(9 * var(--u)) calc(22 * var(--u));
+  font-size: calc(17 * var(--u)); border-radius: calc(12 * var(--u)); }
+#stage.portrait .how-card .how-tab.on::before { left: calc(9 * var(--u)); width: calc(4 * var(--u)); }
+#stage.portrait .how-card .how-page { flex: 1 1 auto; border-left: 0; padding: calc(6 * var(--u)) calc(2 * var(--u)) 0; }
+#stage.portrait .how-card .how-head { font-size: calc(24 * var(--u)); }
+#stage.portrait .how-card .how-row { flex: none; grid-template-columns: calc(76 * var(--u)) minmax(0, 1fr); gap: calc(10 * var(--u)); padding: calc(10 * var(--u)) 0; }
+#stage.portrait .how-icon { width: calc(66 * var(--u)); height: calc(58 * var(--u)); }
+#stage.portrait .how-icon.mergeFood, #stage.portrait .how-icon.mergeDish { width: calc(76 * var(--u)); }
+#stage.portrait .how-icon .how-die { border-width: calc(1.8 * var(--u)); }
+#stage.portrait .how-card .how-title { font-size: calc(18 * var(--u)); }
+#stage.portrait .how-card .how-text { font-size: calc(14.5 * var(--u)); line-height: 1.5; }
+#stage.portrait #modal .how-card .how-back { margin-top: calc(12 * var(--u)); padding: calc(11 * var(--u)) calc(52 * var(--u)); font-size: calc(21 * var(--u)); }
+#stage.portrait .how-icon .how-sign b { font-size: calc(14 * var(--u)); padding: calc(5 * var(--u)) calc(9 * var(--u)); border-width: calc(1.8 * var(--u)); }
+#stage.portrait .how-icon .how-nail { width: calc(6 * var(--u)); height: calc(6 * var(--u)); margin-left: calc(-3 * var(--u)); }
+#stage.portrait .how-icon .art .star { font-size: calc(10 * var(--u)); }
+#stage.portrait .how-icon.critic .how-stars .how-pen-star { width: calc(14 * var(--u)); height: calc(13 * var(--u)); }

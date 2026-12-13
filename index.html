@@ -2,7 +2,9 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <!-- minimum-scale=1: a phone must not zoom the page out to fit the 1920px stage before it is scaled (js/game.js fitStage);
+       no pinch zoom, which would fight dragging with a finger -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <title>Weirdo Kitchen</title>
   <meta name="claude:search" content="Weirdo Kitchen is a browser cooking game in a cartoon Chinese diner, in English or Chinese. You buy food at a morning market, put two foods in a wok to discover weird dishes, roll dice for customers and seasoning, and serve customers who order a taste within a budget and star level. It looks like an illustrated restaurant counter with wooden market crates, a pantry and a recipe book sorted by taste. A casual cooking, recipe-discovery and shop-management game that saves your progress.">
   <link rel="artifact-thumbnail" href="thumb.jpg">
@@ -29,9 +31,29 @@
           <span id="coin-num"></span>
         </div>
       </div>
-      <div id="road">
-        <div id="road-label"></div>
-        <div id="road-track"></div>
+      <!-- the middle (the user, 12/12): two progress blocks, each an icon, a number and a bar. The foods: how many are
+           unlocked, the bar filling with Total Sales towards the next food, then that food and the few after it as
+           silhouettes (all unlocked: "✓ All ingredients unlocked" and a gold stamp). The recipes: found / all. -->
+      <div id="progress">
+        <div class="prog" id="road">
+          <svg class="prog-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5h18l-2 8.4a2.4 2.4 0 0 1-2.3 1.8H7.3A2.4 2.4 0 0 1 5 18.9z"/><path d="M9 14v3.5M12 14v3.5M15 14v3.5"/><path d="M6.4 10.5a3.2 3.2 0 0 1 6.2-1.1"/><path d="M12.6 10.5c.4-3.2 2.7-5.3 6-5.5-.2 3.3-2.4 5.3-6 5.5z"/></svg>
+          <div class="prog-body">
+            <div class="prog-head">
+              <span class="prog-name" id="road-name"></span><b class="prog-num" id="road-num"></b>
+              <span class="prog-done" id="road-done"><span id="road-done-text"></span><i class="prog-stamp" aria-hidden="true">★</i></span>
+              <span class="prog-note" id="road-label"></span>
+            </div>
+            <div class="prog-bar"><div class="prog-fill" id="road-fill"></div></div>
+          </div>
+          <div id="road-track"></div>
+        </div>
+        <div class="prog" id="book-prog">
+          <svg class="prog-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 6.5C9.6 4.9 6.4 4.4 3 5.2v13.3c3.4-.8 6.6-.3 9 1.3 2.4-1.6 5.6-2.1 9-1.3V5.2c-3.4-.8-6.6-.3-9 1.3z"/><path d="M12 6.5v13.3"/></svg>
+          <div class="prog-body">
+            <div class="prog-head"><span class="prog-name" id="book-name"></span><b class="prog-num" id="book-num"></b></div>
+            <div class="prog-bar"><div class="prog-fill" id="book-fill"></div></div>
+          </div>
+        </div>
       </div>
       <div class="top-actions">
         <button class="btn ghost lang" id="lang-btn"></button>
@@ -53,7 +75,8 @@
     </section>
 
     <section class="panel" id="pantry-panel">
-      <div class="panel-head"><h2 id="pantry-title"></h2></div>
+      <!-- the pantry by taste (the user, 12/11 night): All + each taste unlocked so far, like the recipe book's tabs -->
+      <div class="panel-head"><h2 id="pantry-title"></h2><div id="pantry-tabs" role="group"></div></div>
       <div id="pantry"></div>
     </section>
 
@@ -144,6 +167,13 @@
       </div>
     </section>
 
+    <!-- the portrait (phone) layout only, style.css #stage.portrait: the market and the pantry share the bottom of the
+         screen, and these two tabs pick which one shows (js/game.js setBottomTab) -->
+    <nav id="bottom-tabs" role="tablist">
+      <button class="bottom-tab" data-tab="market" role="tab" type="button"><span id="tab-market-label"></span><b class="tab-note" id="tab-market-note"></b></button>
+      <button class="bottom-tab" data-tab="pantry" role="tab" type="button"><span id="tab-pantry-label"></span><b class="tab-count" id="tab-pantry-count"></b></button>
+    </nav>
+
     <!-- a slightly rough ink edge for the type stamps on the order slips (UI brief v6, 14.6) -->
     <svg class="svg-defs" width="0" height="0" aria-hidden="true" focusable="false">
       <filter id="ink-rough" x="-15%" y="-15%" width="130%" height="130%">
@@ -163,13 +193,24 @@
         <div id="cover-people"></div>
         <div id="cover-title">Weirdo Kitchen</div>
       </div>
-      <!-- Start; or, with a saved game in this browser, Continue + New game -->
+      <!-- the user, 12/12 night: 开始营业, or 继续营业 with the real progress under it; 怎么玩 | 通关记录 under that, and
+           新游戏 while a game is saved; language and sound at the top right; at the foot what is kept where -->
       <div class="title-actions">
-        <button class="btn red big hidden" id="continue-btn"></button>
-        <button class="btn red big" id="start-btn"></button>
+        <button class="btn red big" id="start-btn" type="button"></button>
+        <p id="title-progress"></p>
+        <div class="title-row">
+          <button class="btn cream" id="howto-btn" type="button"></button>
+          <button class="btn cream" id="clears-btn" type="button"></button>
+          <button class="btn cream hidden" id="new-btn" type="button"></button>
+        </div>
       </div>
       <p id="save-note"></p>
-      <button class="btn gold lang" id="title-lang-btn"></button>
+      <div class="title-top">
+        <button class="btn round ghost" id="title-sound-btn" type="button" aria-label="Sound on or off">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z"/><path class="wave" d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/><path class="mute" d="M16 9l5 6M21 9l-5 6"/></svg>
+        </button>
+        <button class="btn gold lang" id="title-lang-btn" type="button"></button>
+      </div>
     </div>
   </div>
 

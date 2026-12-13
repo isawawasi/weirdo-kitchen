@@ -39,7 +39,10 @@ SIZE_UI = {"ui_wok.png": 560, "ui_awning.png": 800, "ui_cardback.png": 420, "ui_
            "panel_wood_frame.png": 640, "ui_market_shelf.png": 900, "ui_pantry_cubby.png": 300, "ui_stove.png": 520,
            "ui_dish_tray.png": 900, "ui_chalkboard.png": 420,
            "ui_price_tag.png": 360,  # 14.4: the market's price tags, shown about 115 wide (a 9-slice)
-           "ui_menu_paper.png": 900}  # UI brief v7 (14.16): the serve picker's and the payment card's paper (a 9-slice)
+           "ui_menu_paper.png": 900,  # UI brief v7 (14.16): the serve picker's and the payment card's paper (a 9-slice)
+           # the day's summary (the user's brief of 12/12): stat icons, shown 18-28 screen px
+           **{f"icon_{k}.png": 96 for k in ("served", "perfect", "new_dish", "half_paid", "season_success", "season_fail",
+                                            "swap", "discard", "restock", "unlock")}}
 SIZE_POSE = 640        # UI brief v7 (15.1): the classmates' reaction poses on the cover (shown up to 500 tall)
 AVIF_QUALITY = "72"
 JPEG_QUALITY = "80"

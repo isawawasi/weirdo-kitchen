@@ -112,10 +112,20 @@ window.GAME_DATA = {
     // UI brief v2: the counter takes at most the bottom third of the scene, so the customers and their order cards
     // are the main thing; customerScale = how much bigger the classmates are drawn behind the counter.
     customersBehindCounter: true,
-    counterTopY: 84.4,
+    // (90.9 since 12/12: the kitchen row grew 46px for the bigger stove, the scene is 594 tall instead of 640, and the
+    // counter stays on the same line, 540px down, so the customers and their slips stay where they were)
+    counterTopY: 90.9,
     counterLeftX: 0,
     counterRightX: 100,
     customerScale: 1.2,
+    // The day's summary (the user's brief of 12/12): its stat icons; a missing file shows just the words.
+    sumIcons: { served: "icon_served.png", perfect: "icon_perfect.png", newDish: "icon_new_dish.png",
+      halfPaid: "icon_half_paid.png", seasonOk: "icon_season_success.png", seasonBad: "icon_season_fail.png",
+      swap: "icon_swap.png", discard: "icon_discard.png", restock: "icon_restock.png", unlock: "icon_unlock.png" },
+    // The phone layout (portrait, the user 12/12): the scene there is narrow and short, so the picture is drawn by its
+    // height (138.5% of the scene's, from its top: the counter line, 63.58% down the picture, lands 88% down the scene),
+    // the classmates smaller so their order slips still end above their heads, and no door on the left.
+    portrait: { sceneBgSize: "auto 138.5%", sceneBgY: "0%", counterTopY: 88, customerScale: 0.55, doorArea: 3 },
     // If sceneBg is missing, the back wall is the top part of the cover instead, down to this fraction of
     // its height, with a drawn counter and floor.
     coverWallFraction: 0.45
@@ -154,6 +164,9 @@ window.GAME_DATA = {
   coverDish: { x: 50.5, y: 40.5, sparkles: [[45, 16.5], [41.5, 24.5], [58.5, 23.5], [44.5, 33], [56, 34.5], [53.5, 11]] },
   // the short names the newer art files use (yuchen_wang -> yuchen_wait.png, cover_yuchen.png)
   classmateArtNames: { yuchen_wang: "yuchen" },
+  // the names the game shows, where they differ from the picture's file name (the user, 12/12 night: "Fonda叫Fangda 然后
+  // Yuchen Wang改为Yuchen"); the files, the faces and saved games keep the old file names
+  classmateNames: { fonda: "Fangda", yuchen_wang: "Yuchen" },
   // Optional: Jay on his scooter rides past a back window of the cover now and then. window = the part of
   // ui.cover he is seen through [left, top, right, bottom] in % of the screen; every = seconds between rides.
   // null = no Jay on the cover.
@@ -183,6 +196,10 @@ window.GAME_DATA = {
   budgetSpread: 0.2,     // CUSTOMER_BUDGET_SPREAD
   // and food bought after the shop opens (the first bell of the day) costs this much more, rounded up.
   daytimeMarkup: 0.5,    // DAYTIME_PURCHASE_MARKUP
+  // Dishes don't keep overnight (the user, 2026-12-11 night: "到了第二天没卖出去的菜会在开业前回收，让jay骑车来收走"):
+  // the next morning, before the shop opens, Jay rides by and takes away every dish that was not sold; no coins back.
+  // false = ready dishes carry over to the next day, as before.
+  collectLeftoverDishes: true,
 
   // One six-sided die roll picks the arriving customer. A roll for a type that is not open
   // yet is rolled again (Economy: "Reroll locked customer outcomes").

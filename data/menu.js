@@ -650,7 +650,7 @@ window.GAME_MENU = {
    "id": "mala_red_bean_stew",
    "num": 28,
    "name": "Mala Red Bean Stew",
-   "nameZh": "麻辣红豆炖锅",
+   "nameZh": "川味红豆炖锅",
    "ingredients": [
     "sichuan_pepper",
     "red_bean"
@@ -740,7 +740,7 @@ window.GAME_MENU = {
    "id": "wake_up_double_kill_noodles",
    "num": 34,
    "name": "Wake-Up Double-Kill Noodles",
-   "nameZh": "醒脑双杀拌面",
+   "nameZh": "提神芥末拌面",
    "ingredients": [
     "wasabi",
     "coffee"
@@ -800,7 +800,7 @@ window.GAME_MENU = {
    "id": "toothpaste_fermented_tofu_noodles",
    "num": 38,
    "name": "Toothpaste Fermented Tofu Noodles",
-   "nameZh": "刷牙味腐乳拌面",
+   "nameZh": "牙膏味腐乳拌面",
    "ingredients": [
     "mint",
     "fermented_tofu"
@@ -830,7 +830,7 @@ window.GAME_MENU = {
    "id": "old_ginger_century_egg_mush_congee",
    "num": 40,
    "name": "Old Ginger Century Egg Mush Congee",
-   "nameZh": "老姜皮蛋糊糊粥",
+   "nameZh": "皮蛋姜末糊糊",
    "ingredients": [
     "ginger",
     "century_egg"
@@ -905,7 +905,7 @@ window.GAME_MENU = {
    "id": "teeth_chilling_cheesy_cold_noodles",
    "num": 45,
    "name": "Teeth-Chilling Cheesy Cold Noodles",
-   "nameZh": "冰牙拉丝凉皮",
+   "nameZh": "冰牙奶酪凉皮",
    "ingredients": [
     "mint",
     "cheese"
@@ -980,7 +980,7 @@ window.GAME_MENU = {
    "id": "toothpaste_red_bean_risotto",
    "num": 51,
    "name": "Toothpaste Red Bean Risotto",
-   "nameZh": "刷牙豆沙烩饭",
+   "nameZh": "薄荷豆沙烩饭",
    "ingredients": [
     "mint",
     "red_bean"
@@ -1085,7 +1085,7 @@ window.GAME_MENU = {
    "id": "stringy_cheese_espresso",
    "num": 58,
    "name": "Stringy Cheese Espresso",
-   "nameZh": "拉丝芝士浓缩",
+   "nameZh": "芝士浓缩特调",
    "ingredients": [
     "cheese",
     "coffee"
@@ -1100,7 +1100,7 @@ window.GAME_MENU = {
    "id": "mala_strawberry_tanghulu",
    "num": 59,
    "name": "Mala Strawberry Tanghulu",
-   "nameZh": "麻辣草莓糖葫芦",
+   "nameZh": "麻香草莓糖葫芦",
    "ingredients": [
     "sichuan_pepper",
     "strawberry"
@@ -1115,7 +1115,7 @@ window.GAME_MENU = {
    "id": "black_gold_onion_macaron",
    "num": 60,
    "name": "Black Gold Onion Macaron",
-   "nameZh": "黑金洋葱马卡龙",
+   "nameZh": "暗黑洋葱马卡龙",
    "ingredients": [
     "onion",
     "century_egg"
@@ -1175,7 +1175,7 @@ window.GAME_MENU = {
    "id": "mala_durian_tart",
    "num": 64,
    "name": "Mala Durian Tart",
-   "nameZh": "麻辣榴莲挞",
+   "nameZh": "椒盐榴莲挞",
    "ingredients": [
     "durian",
     "sichuan_pepper"
@@ -1250,7 +1250,7 @@ window.GAME_MENU = {
    "id": "numbing_green_mash_onigiri",
    "num": 69,
    "name": "Numbing Green Mash Onigiri",
-   "nameZh": "麻舌绿泥饭团",
+   "nameZh": "椒麻牛油果饭团",
    "ingredients": [
     "sichuan_pepper",
     "avocado"
@@ -1280,7 +1280,7 @@ window.GAME_MENU = {
    "id": "stringy_cheese_jelly_cubes",
    "num": 71,
    "name": "Stringy Cheese Jelly Cubes",
-   "nameZh": "拉丝果冻块",
+   "nameZh": "芝士冻冻",
    "ingredients": [
     "jelly",
     "cheese"
@@ -1385,7 +1385,7 @@ window.GAME_MENU = {
    "id": "golden_tentacle_puff_pastry",
    "num": 78,
    "name": "Golden Tentacle Puff Pastry",
-   "nameZh": "金色触手千层酥",
+   "nameZh": "金色鱿鱼千层酥",
    "ingredients": [
     "squid",
     "durian"
@@ -1400,7 +1400,7 @@ window.GAME_MENU = {
    "id": "tentacle_red_bean_ice_jelly",
    "num": 79,
    "name": "Tentacle Red Bean Ice Jelly",
-   "nameZh": "触手红豆冰粉",
+   "nameZh": "鱿鱼红豆冰粉",
    "ingredients": [
     "squid",
     "red_bean"
@@ -1415,7 +1415,7 @@ window.GAME_MENU = {
    "id": "stringy_cheese_ginger_dessert_soup",
    "num": 80,
    "name": "Stringy Cheese Ginger Dessert Soup",
-   "nameZh": "姜汁拉丝糖水",
+   "nameZh": "姜汁芝士糖水",
    "ingredients": [
     "cheese",
     "ginger"
@@ -1505,7 +1505,7 @@ window.GAME_MENU = {
    "id": "nose_burning_strawberry_soda",
    "num": 86,
    "name": "Nose-Burning Strawberry Soda",
-   "nameZh": "冲鼻草莓苏打",
+   "nameZh": "呛口草莓汽水",
    "ingredients": [
     "strawberry",
     "wasabi"

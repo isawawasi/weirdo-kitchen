@@ -29,11 +29,13 @@ internet); until then such a character shows in the computer's own Chinese font.
 
 ## Where the content and numbers live
 - `../Weirdo_Kitchen_Final_Menu.xlsx` - ingredients (with tastes), the 5 tastes and all 88 dishes.
-- `../Weirdo_Kitchen_Economy.xlsx` - every balance number (currently the team's version of the evening of 12/10,
-  `Weirdo_Kitchen_Economy (2) (3).xlsx`; the one from earlier that day is kept as
+- `../Weirdo_Kitchen_Economy.xlsx` - every balance number (currently the team's version of 12/11,
+  `Weirdo_Kitchen_Economy (2) (4).xlsx`; the one of the evening of 12/10 is kept as
+  `../Weirdo_Kitchen_Economy_old_2026-12-10_evening.xlsx`, the one from earlier that day as
   `../Weirdo_Kitchen_Economy_old_2026-12-10.xlsx`, the 12/3 one as `../Weirdo_Kitchen_Economy_old_2026-12-03.xlsx`):
   ingredient prices, starting coins, pool size, market slots and stock, customer budgets and minimum stars,
-  star bonuses, seasoning, taste tip, mismatch discount, discovery reward, unlock thresholds, dish base prices
+  star bonuses, seasoning, the payment rules (liked-food markup, discounts, full-match reward, Food Critic
+  refusals), discovery reward, unlock thresholds, dish base prices
   (`DISH_BASE_PRICE_nn`), test days, arrivals and swap rules. Its Economy tab has an "Old value" column (the 12/3
   number); the other tabs (Ingredients, Dishes, Customers, Unlocks, Settlement, Rules) explain the rules with
   formulas. The game reads only the Economy tab's Key / Value; many keys added on 12/10 only describe what the
@@ -99,17 +101,17 @@ customer's head. Screenshots: `after_15.1_*_title.jpg` (the cover; its before is
   gets its `classmateSizes` height); everyone faces the mystery dish (Yuchen, Sicheng, Fonda, Xiaolong and Feier
   face right in their poses, Boke, Ty and Max left, Junyu and Jessie right, so those two are flipped on the right
   side); no face is cut by the edge, the title (top 20%) or Start. Steam rises either side of the glowing "?" and
-  sparkles twinkle round it (`coverDish`: the plate's x/y and the sparkle points, % of the screen); everyone bobs
-  1-2px on their own 2-4 s beat, and the classmate under the mouse hops (judged on what is drawn, not the picture's
-  box). With effects off (`__noFx`) or reduced motion it all stands still. Then the title "Weirdo Kitchen" in the display font at the top (or a drawn logo:
+  sparkles twinkle round it (`coverDish`: the plate's x/y and the sparkle points, % of the screen); the "?" glows
+  softly, every few seconds one classmate hops (never all at once, since 12/12 night), and the classmate under the mouse
+  hops (judged on what is drawn, not the picture's box). With effects off (`__noFx`) or reduced motion it all stands still. Then the title "Weirdo Kitchen" in the display font at the top (or a drawn logo:
   put it in `art/` and set `ui.titleLogo`, e.g. "title_logo.png"), and Start at the bottom centre on the empty
   floor. Now and then Jay rides past a back window (`coverJay`: the window as [left, top, right, bottom] % and
   the seconds between rides; null = no Jay). Change the numbers
   and reload to see the cover move. (The old one-picture cover `art/cover_ten_customers.png`, with the in-game Ty
   and Jessie of earlier on 12/10, is no longer used; the replaced pictures are in `art_replaced_2026-12-10/`.)
   The game saves itself in the browser after every move (see "Saving" below); with a saved game the start screen
-  shows Continue (its day, coins and recipes) and New game, which asks for a second click because it replaces the
-  saved game.
+  shows 继续营业 with "第 X 天 · 菜谱 Y/88" under it, and 新游戏, which asks first because it replaces the saved game
+  (the buttons since 12/12 night: see "Clear summary, kitchen memories, clear records, the cover" at the end).
 - Counter scene: Feier's straight-on counter with a plain back wall, `art/restaurant_counter_plain_wall.png`
   (`sceneBg`, brief v6). (The brief first asked for `restaurant_round_table_background.png`, but both "round_table"
   pictures are rooms with no counter, so until v6 the scene used the older `cover_restaurant_background.png`, with
@@ -134,7 +136,11 @@ customer's head. Screenshots: `after_15.1_*_title.jpg` (the cover; its before is
   in handwriting): each ready dish is its picture on a plate with a star badge (1★ plain, 2★ gold, 3★ dark). Hovering shows its name, ingredients, price, tastes, bonuses and seasoning in a tooltip;
   tapping selects it (red ring) and shows the same under the strip with its Season button (same rules and numbers).
   Drag a dish onto its twin (same dish, same ★) to merge, or onto a customer to serve. More dishes than fit: the
-  strip scrolls (a "+N" chip, or the mouse wheel). Ready dishes still carry over to the next day.
+  strip scrolls (a "+N" chip, or the mouse wheel). Dishes don't keep overnight (the user, 12/11 night: "到了第二天没卖出去的菜
+  会在开业前回收，让jay骑车来收走"): the day's summary says how many are left, and the next morning, before the shop
+  opens, Jay rides in along the back, the dishes fly from the tray onto his scooter and he rides off ("Jay took away
+  the dishes left from yesterday (n)"); no coins back. `collectLeftoverDishes: false` in `data/game_data.js` keeps
+  them for the next day as before.
 - The bell (top-left of the scene): each press brings one customer in at once, who reaches the counter in 0.8 s
   (12/10, the user: "删除摇骰子等人进来这个操作，要等待的时间太长了" / "就点一下铃铛进一个人"; before, a die
   rolled on the bell and they walked 1.6 s). When the counter is full the bell stays as a readable, disabled
@@ -144,9 +150,12 @@ customer's head. Screenshots: `after_15.1_*_title.jpg` (the cover; its before is
   `data/game_data.js` sets each picture's size (1 = full size; Jessie is the smallest). A new classmate picture
   gets `classmateSizeDefault`. Brief v7 (15.2, 15.3): each classmate has three faces, `art/<short name>_wait.png`,
   `_happy.png` and `_disgust.png` (`ui.faceArt`), the same size and crop as their customer picture: the waiting face
-  at the counter; after a dish that meets every demand (taste, the food they'd like, no food they won't eat) the happy
-  face, otherwise the disgusted one, for 1.2 s (`FACE_MS`) while the payment card shows, then they go as before; when
-  seasoning ruins a dish everyone at the counter pulls the disgusted face for 1.2 s. A missing face falls back to the
+  at the counter; after every successful serve the happy face and a little hop, whatever the price (the user, 12/12
+  night: "上菜成功应该是开心的表情哦 有些角色并不是"; from 12/11 night until then the face followed the price: happy only at
+  full price, the waiting face at 80% / 70%, disgusted at half), for 1.2 s (`FACE_MS`) while the payment card shows,
+  then they go as before. A customer who refuses a dish pulls the
+  disgusted face for 1.2 s and keeps waiting (my addition for the 12/11 refusals), and when seasoning ruins a dish
+  everyone at the counter does. A missing face falls back to the
   customer picture. No lines and no speech bubbles (the classmates' bubble pictures are not used any more).
 - Order slips (brief v5, "Feier's chosen style", rewritten by v6 and v7: 14.11 one size for all, 14.12 the swap
   corner, 14.15 bigger writing and no gaps, 14.17 the type stamp): each order is a paper slip (`art/ui_order_slip.png`)
@@ -161,25 +170,29 @@ customer's head. Screenshots: `after_15.1_*_title.jpg` (the cover; its before is
   bigger where the user asked the same night ("星级大一点 金币大一点 名字大一点 类型tag大一点 右下角刷新的那个折角大一点"): the
   name 26px (a name too long for its row next to the stamp, like "Yuchen Wang", is drawn smaller until it fits, never
   below 18px: `fitSlip` in js/game.js), the type stamp's word 18px, the stars and the budget 21px with a 20px
-  coin, the curl 1.4 times its size in the picture (`--cs`). The lines are one block in the middle of the slip, all
-  starting at its left edge, the English labels one width so what follows them lines up, and the Serve stamp starts
-  at that edge too when there is room (the user: "不要太靠左 居中一点，然后图标文字横向纵向尽量对齐"; `fitSlip`); the Serve
-  stamp, the swap price and the ↻ share one centre line. From the top, 5-6px apart, with no empty
+  coin, the curl 1.4 times its size in the picture (`--cs`). Every line is centred on the slip, the same way whatever
+  the slip holds (the user: "不要太靠左 居中一点", then "为什么有些居中有些不是": a centred block of lines left-aligned
+  looked different from slip to slip): the name with its stamp as one group, each line of wants, the stars with the
+  budget; the Serve stamp sits in the middle of the room left of the swap price (`fitSlip`); the Serve stamp, the swap
+  price and the ↻ share one centre line. From the top, 5-6px apart, with no empty
   line between them (free space is at the bottom): the name under the red band with the type on its right as a
   rectangular ink stamp (14.17: the word across it in bold, 15px then 18px, a 2px border and a 12% fill in its colour, a
   slightly rough edge from `#ink-rough` in index.html on the frame only, -6°; Student #2F5FA8, Regular #276A43, Food
   Critic #7A3FA0 in `ui.typeStampColors`: the brief's Regular green #2E7D4F gives only 3.7:1 on the paper, so it is
   a little darker to pass 4.5:1); "Wants: <taste>" with the taste in its own colour and a red pen underline; one
-  line for the foods, "Likes: <food> +1" (the bonus a dish with it adds, `INGREDIENT_MATCH_BONUS`, on a little gold
-  coin; "Must have:" if the sheet's `INGREDIENT_REQUIRED_FOR_FULL_PRICE` is 1) and "No: <food>" (faded, one thin red
+  line for the foods, "Likes: <food> +6" (on a little gold coin the full-match reward their taste with that food
+  brings, `FULL_MATCH_REWARD_<tier>`: Student 2, Regular 6, Critic 10 / 16; the tooltip adds the markup and what a
+  dish of their taste without it pays) and "No: <food>" (faded, one thin red
   pen line across it) side by side, left out when they have neither; then the minimum stars as "N★+" and the budget
   (coin + number in a clear font, never handwritten numbers). The pieces of the sprite sheets are set in
   `data/game_data.js` (`ui.sprites`), and the string is drawn by the game with the knots of `ui_order_string.png`.
   At the bottom left, the Serve stamp (brief v2's states, v5's colours, 14.15: at the bottom, so an empty slot leaves
   the space at the bottom, not in the middle; a flat ink stamp, clear of the curled corner): it only shows what the
-  payment rules (`paymentFor`) already say. No ready dish has the stars they need: no stamp. Some do but none matches (wrong
-  taste, or a food they won't eat: the mismatch rate): yellow "Serve ½" / "半价上菜". One matches: red "Serve ✓",
-  with "+n" when a matching dish also has the food they'd like. Pressing it opens the picker (14.13), also for one
+  payment rules (`paymentFor`) already say, for the best-paying of the ready dishes they'd take (`serveOptions`). None
+  they'd take (too few stars, or a Food Critic's refusal): no stamp. The best pays full price: red "Serve ✓", with
+  "+n" when a dish also earns the full-match reward. The best has their taste but not the food they'd like: yellow
+  "Serve 80%" (Regular) / "Serve 70%" (Critic) ("上菜 80%"). Otherwise (wrong taste, or a food a Regular won't eat):
+  yellow "Serve ½" / "半价上菜". Pressing it opens the picker (14.13), also for one
   dish, and never picks for you. v7 (14.16, laid out like the user's reference picture): the game dimmed behind, a
   wooden frame with the blank menu paper inside (`ui.menuPaper`, `art/ui_menu_paper.png` as a 9-slice; missing: the
   frame's board colour); the question in red ("Which dish for Ty?"); the customer's request in a dashed box (taste,
@@ -187,13 +200,13 @@ customer's head. Screenshots: `after_15.1_*_title.jpg` (the cover; its before is
   identical dishes, same dish, stars, price and seasoning, are one ticket with "×n", and of those the selected one is
   served), in the slip's paper colour with a perforated left edge and a thin outline (green = every demand met,
   yellow = some, brown = none): the dish (80px), its name and stars in handwriting (22px), ✓/✗ for each demand
-  (taste, the food they'd like, "No durian" / "Has durian"; 16px), then ink tags without pills (15px): Full / Half
-  price, "Taste tip +n", "Liked food +n", "📖 New discovery +n" (the first-sale reward); on the right the price this
+  (taste, the food they'd like, "No durian" / "Has durian"; 16px), then ink tags without pills (15px): Full price /
+  "80% price" / Half price, "Full match +n" (the full-match reward), "Liked food +n" (what the liked food's markup
+  added to the price, after the budget cap), "📖 New discovery +n" (the first-sale reward); on the right the price this
   customer pays for the dish (30px with a 28px coin, "Dish price" 13px) and a Serve stamp (18px), green when every
-  demand is met, otherwise yellow; Cancel is a smaller button at the bottom. 14.16's CHECK ("Tip +1" next to
-  "✗ Likes: Scallop"): the tip is the taste tip (`TASTE_TIP`, paid whenever the taste matches and there is no food
-  they won't eat), not the liked-food bonus, which has its own tag; every tag comes from `paymentFor`, which also
-  pays the coins, so the tag now says "Taste tip" / "口味小费".
+  demand is met, otherwise yellow; Cancel is a smaller button at the bottom. Dishes they'd refuse are not listed.
+  Every tag comes from `paymentFor`, which also pays the coins (the taste tip of 14.16's CHECK is retired since the
+  12/11 sheet).
   Swapping (14.12, 14.15): the paper's own curled corner is the button, drawn 1.4x its size in the picture: ↻ written
   on it in dark ink (27px at 1600×950), and next to it, small, what a swap costs, saying what it is for ("Free swap" / "免费换人", "Swap 2" / "换人 2"
   with a coin; it used to sit by the budget and read like part of it); on hover the corner lifts a little (the curl
@@ -201,25 +214,32 @@ customer's head. Screenshots: `after_15.1_*_title.jpg` (the cover; its before is
   it masked out); the button covers the curl and the words.
   Served (14.14, redone after the user's reference picture, 12/11): one paper card (the menu paper) pops up on the
   counter in front of the customer, below their face (which shows their reaction): the title ("Served!", or "New
-  dish, first sale!" for a first sale), the dish and its name, a line each for the dish payment (half price says so),
-  the taste tip and the liked food (green) and the discovery reward (purple, when the recipe book glows once), then
+  dish, first sale!" for a first sale), the dish and its name, a line each for the dish payment (80%, 70% or half price
+  says so), what the liked food's markup added and the full-match reward (green) and the discovery reward (purple,
+  when the recipe book glows once), then
   "Total earned" in big numbers counting up; its coins fly into the coin counter, which counts up too, and the card
   goes. A first sale adds a purple note. About 2.5 s, a click skips it, none with effects off. The numbers are the
-  ones serve() added; an unlock, the first-sale tip and the end of the day wait for it. The "Served" stamp lands on
+  ones serve() added; an unlock, the first-sale tip and closing time wait for it. The "Served" stamp lands on
   the slip, then the slip tears off and flies away (swapped or closing time: it slides back up). A new customer's slip slides down onto the string as they walk in.
   While a dish is dragged or selected in the tray, the customers who would take it, and their slips, glow: green =
-  full match, yellow = half price. A dish dragged over a customer or their slip ticks what it meets and greys out
-  the rest; too few stars or a food they won't eat is marked red, and a refusal makes the stars flash.
+  full price, yellow = less (80%, 70% or half). A dish dragged over a customer or their slip ticks what it meets and
+  greys out the rest; too few stars or a food they won't eat is marked red, and a refusal makes the stars flash, with
+  a message saying why (too few stars; a Food Critic won't eat one of its foods; neither their taste nor their food).
   The budget: v1 and v3 of the brief put it with the stars; the user first kept it next to the name ("预算放在名字旁
   边", "放回名字旁"), then v5, her chosen slip style, puts it with the stars again, which is what the slip shows; asked, she
   kept it there ("保持现在").
 - Behind the slips the picture is a little less saturated and a soft warm dark band covers the top third of the
   scene (brief v4), so the slips stand out.
-- Unlock road (top bar): the last food unlocked, the stretch to the next one (filled as far as Total Sales go),
-  the next food in colour, the three after it as dark silhouettes, then "+N" for the rest; the text "Total sales
-  X / Y · next: ___" stays. The next unlocks are drawn ahead in that order (`state.upcoming`, by the same rule as
-  before; saves from before 12/10 get theirs when loaded). An unlock plays the celebration as before, and when
-  it is closed the road moves on one stop.
+- Top bar, middle (12/12, the user: "中间放两个进度块，每块都有图标、数字和一条进度条"): two progress blocks, each an
+  icon, a number and a bar. Ingredients (a basket): "Ingredients 7/21" (unlocked / this game's foods), the bar
+  filling as far as Total Sales go towards the next unlock with "Total sales X / Y · next: ___" above its end, then
+  the next food in colour, the three after it as dark silhouettes and "+N" for the rest (the next unlocks are drawn
+  ahead in that order, `state.upcoming`). An unlock plays the celebration as before; when it is closed the number
+  hops, the bar starts again from empty and the foods move on one stop. Every food unlocked: "✓ All ingredients
+  unlocked" in 16px bold with a small gold stamp (★) and the bar full; no food picture (the unlock road of 12/10
+  kept the last food unlocked at its start, a lone garlic once everything was unlocked). Recipes (a book):
+  "Recipes 4/88" (found / the dishes this game can make) and a bar; the number hops on a new recipe. The book
+  button next to Cook! still opens the book.
 - Market ("Today's market", v6 14.4): the foods stand right on the boards of a market shelf (`ui_market_shelf.png`),
   four to a board, five smaller ones when there are more than eight, so it stays two boards; no card behind them,
   a soft shadow under each. Every picture fills the same square by what is drawn in it, standing on its bottom
@@ -246,7 +266,10 @@ customer's head. Screenshots: `after_15.1_*_title.jpg` (the cover; its before is
   whole name in the tooltip). It never scrolls (`fitPantry` in js/game.js): the foods are about 73px, 5 a row, 16px
   apart; with more piles they get smaller and more fit a row (down to 56px); if even that is too much, the market's
   foods are drawn smaller so the market panel is shorter, and only then (some 30 piles) the foods go below 56px.
-  (`ui_pantry_cubby.png` is no longer used.) Click a pile to put one in the wok; drop a pile on itself or
+  (`ui_pantry_cubby.png` is no longer used.) Tabs by taste next to the title (the user, 12/11 night: "食材柜也按按照
+  口味来个按钮吧"), like the recipe book's: All and each taste unlocked so far, a dot in its colour, how many foods in
+  the tooltip, a taste with none greyed out; only that taste's piles show, and a food of another taste arriving
+  (bought, a gift) switches back to All. Click a pile to put one in the wok; drop a pile on itself or
   double-click it to merge two into one with an extra star. With one food in the wok, piles already tried
   with it (no recipe) get a "Tried ✗" stamp; two such foods in the wok stamp the wok. Likewise (the user, 12/11:
   "已经制作过的菜 再放到锅子旁边的时候 可以提醒 已经发现这道菜了"), piles that make a dish already discovered with it
@@ -256,7 +279,7 @@ customer's head. Screenshots: `after_15.1_*_title.jpg` (the cover; its before is
   two food spots are dashed circles on the stove top, either side of the wok ("+" while empty). Cook!:
   the two foods fly into the wok, it rocks and tosses them 2-3 times over flickering flames (`ui_flame.png`) with
   steam rising (`ui_steam.png`), about 1.2 s; then the dish pops out with a sparkle and drops onto its plate in the
-  tray (the new-recipe card flips after it, first time only), or a grey puff of smoke (`ui_smoke.png`) and the
+  tray (the 发现新菜 popup opens after it, first time only), or a grey puff of smoke (`ui_smoke.png`) and the
   usual "no recipe" message. A click on the wok (or on Cook! again) skips it; with effects off or when the player
   prefers reduced motion there is no animation. Only the animation is new: the rules, messages and log are as
   before, and the result is applied once, at the end of the animation or on skip.
@@ -328,16 +351,26 @@ customer's head. Screenshots: `after_15.1_*_title.jpg` (the cover; its before is
    Exactly `CUSTOMERS_SERVED_PER_DAY` customers come each day (12/9: no more than that; before, more kept
    coming and the rest were sent home at the 5th sale). Up to `COUNTER_CAPACITY` wait at once; once today's
    customers have all come the bell says so. A customer swapped in (rule 10) takes the place of the one who
-   left, so a swap doesn't add a customer. The day ends when all of today's customers have been served.
+   left, so a swap doesn't add a customer. When all of today's customers have been served it is closing time
+   (12/12, below): no more customers, but the day ends only when the player closes up.
    The user kept exactly 5 on 12/10; the sheet agrees since its 12/10 evening version
    (`MAX_NON_REFRESH_ARRIVALS_PER_DAY` = 5, earlier that day 7). The game takes the number from
    `CUSTOMERS_SERVED_PER_DAY`.
-7. A sale pays min(price, budget). A dish with the customer's taste adds `TASTE_TIP`; a dish without it,
-   or with an ingredient they won't eat, pays `MISMATCH_MULTIPLIER` of that (rounded down), no tip.
-   A recipe's first sale adds `DISCOVERY_BONUS`.
-   A dish with the ingredient they asked for adds `INGREDIENT_MATCH_BONUS` (1, the same as `TASTE_TIP`), even
-   at half price. `INGREDIENT_REQUIRED_FOR_FULL_PRICE` = 1 would pay full price only when the dish has both
-   the taste and the ingredient (the sheet has 0).
+7. Payment (since the 12/11 sheet, its "Settlement order"; `paymentFor` in js/game.js):
+   1. Refusal (`refusalOf`): everyone refuses too few stars; Food Critics also refuse a dish with the food they won't
+      eat (`FOOD_CRITIC_REJECT_DISLIKED_INGREDIENT`) and one with neither their taste nor the food they'd like
+      (`FOOD_CRITIC_REJECT_NEITHER_MATCH`). The dish stays, no sale, no coins.
+   2. The food they'd like in the dish raises this customer's quote by `INGREDIENT_MATCH_MARKUP_<tier>` (Student 1,
+      Regular 1★ 2 / 2★ 3, Critic 2★ 4 / 3★ 6), even with the wrong taste; the dish's price is unchanged.
+   3. The quote is cut to the budget.
+   4. A multiplier, rounded down: wrong taste, or a food they won't eat, `MISMATCH_MULTIPLIER` (½); their taste
+      without the food they'd like `MISSING_INGREDIENT_MULTIPLIER_<type>` (Student 1, Regular 0.8, Critic 0.7).
+   5. Outside the budget: `FULL_MATCH_REWARD_<tier>` (Student 2, Regular 6, Critic 2★ 10 / 3★ 16) for their taste +
+      the food they'd like + nothing they won't eat (none for an order of only a taste).
+   6. Outside the budget: `DISCOVERY_BONUS` for a recipe's first sale.
+   The tier is the customer's type and the stars they ordered, never the stars of the dish
+   (`econFor`: `<PREFIX>_<TYPE>_<n>_STAR`, else `<PREFIX>_<TYPE>`). The old `TASTE_TIP` and `INGREDIENT_MATCH_BONUS`
+   are 0 in the sheet and no longer read; `INGREDIENT_REQUIRED_FOR_FULL_PRICE` is retired.
    Everything received counts toward coins and toward Total Sales Earned.
 8. Unlocks at `UNLOCK_THRESHOLD_01..` of Total Sales Earned (since 12/10 1.5x the 12/3 numbers: 23, 53, 83,
    120, 158, 203, 248, 293, 345, 398, 450, 510, 570, 630, 698, 765, 840): a random pool ingredient, plus
@@ -353,11 +386,13 @@ customer's head. Screenshots: `after_15.1_*_title.jpg` (the cover; its before is
 11. No closing early: taken out after the 12/4 playtest (the sheet has `EARLY_CLOSE_ALLOWED` = 0 since 12/10).
 9. The game ends when every ingredient is unlocked and the book is complete (rule 1), after `TEST_DAYS` days
    (0 = no limit, the current setting), or
-   when today is stuck: no ready dish anyone at the counter takes, no dish that can still be made with the
-   coins, food and market at today's price, and swapping can't help. If a swap could help (a dish you have
-   or can make, and coins for the next swap), the game says so once a day and the ↻ buttons pulse.
-   There is no free rescue (12/10, the user: "免费兜底机制不要保留"): the sheet's `FREE_FALLBACK_UNITS` is
-   not read at all.
+   when today is stuck: no ready dish anyone at the counter takes (stars, and a Food Critic's refusals), no dish
+   that can still be made with the coins, food and market at today's price that a customer still to come (1★) or
+   one waiting would take, and swapping can't help. If a swap could help (a dish you have or can make, and coins
+   for the next swap), the game says so once a day and the ↻ buttons pulse.
+   There is no free rescue (12/10, the user: "免费兜底机制不要保留"; asked again on 12/11 when the sheet brought
+   back a once-a-day "emergency rescue" of a free 1★ Strawberry and Garlic, the user kept it out: "不加，保持现在"):
+   the sheet's `FREE_FALLBACK_*` keys are not read at all.
 
 ## Playtest rules (12/4)
 Set in `data/game_data.js`. The sheet has them too, and its keys win (`DAYTIME_PURCHASE_MARKUP`,
@@ -370,15 +405,16 @@ the Food Critic's orders changed that evening (see "Economy sheet of 12/10 (even
   Food Critics 3★ (they only come on a 6, after `FOOD_CRITIC_UNLOCK_STAGE`).
 - Budgets: the sheet's budget ± up to `budgetSpread` (0.2 = 20%), rounded, per customer (`CUSTOMER_BUDGET_SPREAD`);
   Students no longer (12/10 evening).
-- Orders (`demands`): 1 = a taste; 2 = + an ingredient they'd like (bonus); 3 = + an ingredient they won't eat
-  (half price). Equal odds of 1, 2 or 3; Students order at most 2.
+- Orders (`demands`): 1 = a taste; 2 = + an ingredient they'd like; 3 = + an ingredient they won't eat (what each
+  does to the price: rule 7). Equal odds of 1, 2 or 3; Students order at most 2.
 
 ## Playtest changes (12/9)
 - "Safe pick means what?": the known-recipe crates are now one gold frame with "+" and a "Known recipe" tag with
   the dish's picture (see the market above); the morning-market tip and the day's market note say what it is.
 - Saving: the whole game is saved in the browser's local storage (`wk_save`) after every move and when the page
   closes; Continue on the start screen picks it up where it was left (a game left on the day's summary shows the
-  summary again). One saved game; it is deleted when the game ends. It stays in that browser on that computer
+  summary again; one left at closing time comes back to closing time). One saved game; it is deleted when the game ends
+  (since 12/12 night a won game first goes into the clear records, `wk_clears`: see the last section). It stays in that browser on that computer
   (the single-file version, `index.html` and the claude.ai link each keep their own unless the browser shares
   storage between them), and clearing the browser's data deletes it. Where the browser keeps no storage the
   start screen doesn't mention saving. A save that names foods or dishes the menu no longer has is not offered.
@@ -431,3 +467,458 @@ The team's `Weirdo_Kitchen_Economy (2) (3).xlsx`; the user: "最新的表格 你
   the sheet (Regular 1★ 11-17, 2★ 16-24; Critic 2★ 18-26, 3★ 38-58; Students 7 with only the starters, 7-11 with
   everything unlocked), seasoning 10 → 16 → 26, two seasoned 1★ jams merge to 14, and the Food Critic opens at
   the 2nd unlock.
+
+## Economy sheet of 12/11
+The team's `Weirdo_Kitchen_Economy (2) (4).xlsx` (the user: "最新的经济系统 你看下更改"); the evening one of 12/10 is
+kept as `../Weirdo_Kitchen_Economy_old_2026-12-10_evening.xlsx`. Menu, unlocks, market, seasoning and customer
+growth are unchanged.
+- Payment redone (rule 7): no taste tip and no +1 liked-food bonus any more; instead a liked-food markup inside the
+  budget, 80% / 70% for a Regular's / Critic's taste without the food they'd like, a full-match reward outside the
+  budget, and Food Critics refuse a dish with the food they won't eat or with neither their taste nor their food.
+  The slips, the Serve stamp ("Serve 80%" / "Serve 70%"), the picker's tags, the payment card, the glow, the faces,
+  the day summary ("Full-match rewards · discovery rewards · sales below full price") and the tips follow.
+- Food Critic budgets: 2★ 24 (19-29), 3★ 54 (43-65) (were 22 and 48).
+- Not used: the "emergency rescue" (`FREE_FALLBACK_*`), on the user's choice (rule 9).
+- Checked in the browser: `paymentFor` against the sheet's Settlement formulas for all 5 order tiers x taste /
+  liked food / disliked food / stars / three prices / three budgets / first sale or not: 1620 cases, no difference;
+  the slips, stamps, picker, payment card, refusals (both kinds, English and Chinese) and the stuck check with a
+  Critic who refuses every dish. Old saves: their log's taste tips count as rewards in the summaries.
+
+## Progress blocks and closing time (12/12)
+- Top bar: the unlock road became two progress blocks, Ingredients and Recipes (see Top bar, middle, above).
+- Closing time (the user: "第五位客人服务完不要直接进入下一天 得有时间采购囤货的物资"): after the day's last customer
+  no one else comes, but the day goes on until the player closes up. A slip of its own hangs in the middle of the
+  order string ("Closing time · All 5 of today's customers are served", and while the market still has food "市场里有
+  食材，可以囤货" / "The market has food: stock up for tomorrow": the user, 12/12, "市场里面没食材的时候不要提醒这一句"; its words
+  centred on the paper with room around them and the button always at the same place near its foot: "居中 不要很紧凑
+  打烊下一天按钮就固定偏下方一点") with a
+  red "Close up · next day" button, which shows the day's summary as before; its "Next day" starts tomorrow. Meanwhile
+  everything but serving works: buy from today's market (food keeps overnight), cook, merge, season. The market keeps
+  the daytime price (+50%), as the sheet's `DAYTIME_PURCHASE_MARKUP` holds from the first bell; dishes still don't keep
+  overnight (Jay). A first-time tip by the market explains it (and 怎么玩's 调味与打烊 page). Saved as `state.dayEnded` (false
+  until the player closes up): a game left at closing time comes back to it, one left on the summary to the summary;
+  saves from before 12/12 left on the summary come back to closing time. Logged as `closing_time`, then `day_end`.
+- Checked in the browser: the 5th customer rung in and served leads to closing time (no summary), buying then costs
+  the daytime price and lands in the pantry, a reload comes back to closing time, "Close up · next day" shows the
+  summary, a reload there shows the summary again, and "Next day" starts day 4 with the bell back; the progress
+  blocks before and during an unlock celebration, after it (number hop, bar from empty, the foods moving on) and with
+  every food unlocked, in Chinese and English; the single-file build; no console errors.
+
+## Phone layout (12/12)
+The user: "你帮我做一个移动端适配"; asked, she chose a portrait-only layout ("竖屏专用布局").
+- Before: on a phone the page zoomed out to fit the 1920px stage before it was scaled, so the game was a thin strip
+  or off the screen, and dragging did nothing (phones have no HTML drag and drop). Now the viewport has
+  `minimum-scale=1` (no zooming out, no pinch zoom), the stage is `position: fixed`, and `fitStage` measures the
+  window with `visualViewport`.
+- A window taller than wide (`width < 0.82 x height`: a phone held upright, a tablet standing) gets the portrait
+  layout: the stage is 720 wide and as tall as the window's shape (at least 1220; shorter screens get side margins),
+  shown at about half size on a phone. One column (`#stage.portrait` in style.css): the top bar (the stats and the
+  buttons, then the two progress blocks, with 2 silhouettes and the note "9/23"), the counter scene (422 tall), the
+  kitchen (the stove at 64% with Cook! and the recipe book under it, the tray beside it; no chalkboard), a bar with
+  two tabs and the bell, then the market or the pantry. Any other window keeps the 1920x1080 desktop layout; turning
+  the phone switches between them (`relayout`).
+- The tabs: "Market" with the price note (regular / +50%: the market's sign has no room) and "Pantry" with how much
+  food is on hand. The game switches at its moments (the morning and closing time: the market; the first bell: the
+  pantry); a tap switches any time. Food bought while the pantry is hidden flies onto its tab. The bell (and the
+  morning caption, left out) moved from the scene's corner into this bar, where it covers no customer.
+- The scene on a phone (`data/game_data.js ui.portrait`): the picture drawn by the scene's height (`auto 138.5%`, the
+  counter line 88% down), the classmates at 0.58 so the slips still end above their heads, no door. The slips are
+  206 x 206 (`--k` .095), the writing bigger than the desktop's relative to the stage, the liked / disliked foods
+  without their labels (the coin and the struck-out food say which is which), and the swap price just "Free" / "2" +
+  coin beside the curl's ↻.
+- Fingers: hold a food or a dish for 0.17 s, then move it: a copy follows the finger, whatever would take it lights
+  up (the same drop targets as the mouse: wok spots, piles, customers, slips, twin dishes) and letting go there drops
+  it; a quick swipe still scrolls, a pile lifted and let go in place does nothing. One tap on a pile puts it in the
+  wok, two quick taps merge (counted by the game, so it works where phones send no double click; a slower mouse
+  double click still merges). Long-press menus are off in the game.
+- Popups on a phone: as wide as the screen (684), one column (help, recipe book), the serve picker's Serve button
+  on its own row; the title screen shows the cover as a band, the title above, the buttons under it.
+- Checked in the browser at 375x812 and 390x664 (iPhone with Safari's bars): new game, morning market, bell, slips,
+  finger drag into the wok, swipe vs. hold, tap and double tap, cooking, serving by dragging onto a customer and by
+  the slip's stamp and the picker, the payment card, seasoning, closing time, the day summary, a 10-food market (two
+  shelves, at most a few px of scrolling on the shorter screen), help, recipe book, Chinese and English, switching
+  to the desktop size and back, and the single-file build; no errors.
+
+## Day-end summary (12/12)
+The user's brief "Day-end summary pop-up redesign" (replacing section 16 of the UI brief), then laid out like her
+reference picture 2 ("这个界面不对 应该是参考图2"). No game value or payment rule changed (`showDaySummary` /
+`buildDaySummary` / `fitDaySummary` in js/game.js, `.day-sum` in style.css).
+- A red "打烊啦" sign with a gold rim hangs on two ropes over the card's top edge; "第 X 天" in red between two gold
+  flourishes; a gold band with a pile of coins | "今日收入" **54** "金币" (the income is `state.coinsToday`: everything the
+  customers paid today, rewards included, swap fees not taken off).
+- The day's six stats in a 2 x 3 table with thin lines between the cells: an icon, the label, the number in red and its
+  unit (上菜 5 道 · 全对奖励 8 · 新菜奖励 5 · 未付全价 2 单 · 调味成功 0 次 · 调味失败 0 次); the two bonuses are parts of
+  the income, shown once. Always all six.
+- A pill in two halves with the swaps ("换客 4 次 | 花费 12 金币"), only on a day with swaps.
+- A gold panel with the dish found today: its picture with a red "发现新菜" tag, its name, a rule, and today's unlocks
+  under it ("今日解锁：无", or the foods as chips). Two or three dishes: their pictures fanned out ("发现新菜 · 3道") and
+  the names one a line; more: three pictures and "+N", the names in a list that scrolls with a fade. No dish that day:
+  a slim panel with just the unlocks.
+- When Jay will take away dishes nobody bought (`collectLeftoverDishes`, and there are some): "未售菜品将被丢弃，食材保留 ·
+  丢弃 N 道" in a red-tinted pill.
+- The restock note in a pill with little rays either side, then a red "下一天 →".
+- Sized in screen pixels (`--px` from `fitStage`): at most 560 wide; on a short screen the whole card is drawn smaller
+  (down to 80%, `fitDaySummary`) so it shows at once like the picture; only below that does its middle scroll. The sign,
+  day and income band and the footer stay put. Icons: `art/icon_*.png` (`ui.sumIcons`), a missing file leaves just the
+  words.
+- Fonts: `tools/fetch_fonts.py` was run again (the user OK'd the download) for the new characters, so every Chinese
+  character the game uses is in its fonts again (only the 📖 emoji comes from the system).
+- Checked in the browser at 1600x950, 1366x768, 1024x768 and 390x844, Chinese and English: no dish, one, two, three and
+  ten (very long names, six unlocks), swaps on and off, leftovers on and off; a real served day's income equals the
+  log's totals; Next day starts the next day; the one-file build; no errors, no sideways scrolling.
+
+## Wok spots (12/12)
+The user: "小锅旁边的两个食材圈需要做大一点 判定范围很不准确 每次都得点到最下边才能取消放到锅里". The wok's picture
+(`#wok-img`, above the spots) covered the top 70% of the right spot, so a click there missed it. Now the wok takes no
+clicks (`#wok-pan`: a click on it still reaches `#wok`, which skips the stir-fry), the spots are above it and bigger
+(72, were 54; 84 on the phone, where the stove is drawn at 64%), at the same centres, and a click up to 12 px off the
+circle (20 on the phone) still counts. Checked: every point of both spots takes a click, removing a food by its top
+edge, the stir-fry and skipping it by a click on the wok; on a 390-wide phone the spots are 29 px with a ~44 px reach.
+
+## A bigger stove (12/12)
+The user, after the bigger spots: "料理台也大一点吧？对应的比例". The whole stove (the brick stove, the wok and the two
+spots) is drawn 4/3 bigger (453 x 261 on the desktop stage, `transform: scale(1.3333)` on `#wok`, whose numbers stay the
+picture's own 340 x 196), so the spots are back in the stove's own proportion (54 in its numbers, 72 on screen, as
+they were made big). The kitchen row grew from 260 to 306 (its panel's padding 16 -> 5 above and below), the counter
+scene got 46px shorter (640 -> 594) and `counterTopY` went 84.4 -> 90.9, so the counter line stays 540px down: the
+customers and their slips are where they were, only the counter's front under them is narrower. On the phone the stove
+is drawn at 76% (was 64%), its spots 70 (29 screen px, a ~44 px reach for a finger), the scene 404 (was 422) and the
+classmates 0.55 (was 0.58), so the two market shelves still fit. Checked: both spots take a click everywhere, cooking,
+the slips (unchanged on the desktop, 95% on a short phone), no errors.
+- Then (the user: "这里的比例很奇怪 文字和图片都不在一起了要居中"): the kitchen's pieces are kept together and centred in the
+  row: Cook!, the recipe book and the hint under them as one group beside the stove (a little bigger with it: 32 / 22 /
+  17), the tray's title, the tray and the chosen dish's line as another (the empty line no longer takes room), and the
+  chalkboard; all on the row's middle line. Desktop only (`#stage.framed:not(.portrait)`); the phone layout is as it was.
+- Then ("这个可以短一点 然后做好的菜盘子可以长一点"): Cook! and the recipe book are only as wide as their words (both the same
+  width: about 155 in Chinese, 190 in English, were 224), the hint wraps under them in two lines, and the dish tray
+  takes the room they leave (about 494 wide in Chinese, was 425).
+- Then the user's table of 12/12 (现有元素 / 位置调整 / 字体调整) and her note on fonts, for the desktop kitchen row (her
+  sizes x 1.16 = stage px): one baseline near the bottom for the stove, the tray and the chalkboard's feet; Cook! and the
+  tray's title on one top line; Cook! 170 x 66 (30, the game font), the recipe book under it 10 apart, as wide, 52 tall
+  (23, the clear body font for its word and numbers, a 20 book); the cook hint 9 under it (16, medium, two fixed lines
+  "把 2 种不同的食材 / 拖进锅里"); the tray's title (23, game font, dark brown) on the tray's inner edge with the merge
+  hint under it (15, medium, a lighter brown), the tray 8 under that, "点一道菜…" under the tray; a chosen dish's facts and
+  Season take the title's place (no room under the tray); the chalkboard's day 21, coins 18.5, customers to come 16,
+  9 apart; the two "+" drawn as two bars, exactly centred and the same size. Game font for Cook!, the tray's title and
+  the chalkboard's day; the clear font for the hints and the recipe progress; titles bold, hints medium.
+
+## The Season button (12/12)
+The user's note (按钮突出结果 / 风险提示 / 只在有收益时提醒 / 成功后让加价明显发生); no rule or number changed.
+- Two lines: "撒点调料？" over "成功售价 7 → 11" (this dish's price now and after one more success); the times stay in the
+  dish's line ("已调味 0/2"). Under it, always: "掷出 3–6 加价，1–2 菜品损毁" (from `SEASON_MIN_ROLL`).
+- Picking a dish that one more success would make the best-paying customer at the counter pay more for: the button
+  glows once and "试试调味，让这道菜卖得更贵！" shows for a moment, once per dish. If that customer's budget is already
+  reached, "已达这位顾客的预算，继续调味不会增加菜钱" shows for a moment instead (again at each new price), no glow.
+  Nobody at the counter takes it: nothing is said. (`seasonOutlook`, `nudgeSeason`)
+- A success: the price in the dish's line runs from the old number to the new, "调味成功 · 售价 +4" rises over the dish,
+  and the dish shines with a little steam (`showSeasoned`).
+- The payment card has a line "调味加价" with what the seasoning added to what the customer paid (`paymentFor`'s
+  `seasonGain`: the price paid minus the same without the seasoning, after the budget and the multiplier; the dish line
+  shows the rest, so the lines still add up to the total). The fonts were filled again for the new characters.
+
+## Orders, picker, recipe book (12/12)
+- Orders a ready dish would serve (no more green halo; the customers never glow): a 2px warm gold line round the slip
+  (#E8AD45) with a small faint glow at full price, a thin static dark-ochre line (#BA813C) at less, nothing otherwise,
+  like their Serve stamps; with a dish picked or dragged, for that dish only. A dish just cooked that an order takes at
+  full price: that slip's line breathes twice, then stays still (`glowAcceptors`, `flashOrdersFor`).
+- The serve picker is one cream rounded panel (no wooden frame, orange board, metal corners or red inner line): the
+  title centred, the request centred ("顾客想要", the taste big, the foods, then the budget smaller), dish cards with one
+  thin line, an upright Serve button on the card's middle line, Cancel centred under the list and quieter.
+- The kitchen's cook hint can no longer widen the buttons (a long "you'd make … already found" did): it wraps under them,
+  at most 3 lines.
+- The recipe book: three views under the title, one at a time: 已发现 (default; two-column cards, the recipe and base
+  price quieter), 待探索 (a table by food, "果冻 · 还有 4 道"; a row opens its clue once, "果冻 + 未知食材", and the unlocked
+  foods not tried with it yet; one sentence, "另一种食材已解锁，试着搭配看看。", the rules behind "?"; locked dishes
+  counted), 失败记录 ("选择一种食材，查看试过的失败搭配。", the foods with failed pairs to pick, "查看全部"). One row of taste
+  tabs (sliding on a phone; hidden for failed pairs) and the ingredient filter folded into "按食材：全部 ▾", which all
+  three views follow. Fonts filled again for the new characters.
+- Then tidied ("建议再收一下"): the book always opens with the ingredient filter folded, so dish rows show at once; its
+  foods appear only while one is being chosen (left-aligned in even rows, 8 apart) and fold again after a pick; their
+  first chip is "重置筛选" / "Clear filter", not a second "全部". Three font sizes, at the user's screen scale x 1.16: the
+  title 35 (the game font), the three views 18.5 bold, the taste tabs, their counts and the food filter 16 (all one clear
+  body font); on a phone a size up (42 / 22 / 19). 14 between the filter and the list, and only the list scrolls: the
+  title, the views, the tabs, the filter and OK stay put (`.modal-card.book-card`, set by `showModal({cardClass})`).
+
+## Day summary digest, market highlight, pantry order (12/12 night)
+- The day's summary keeps one size whatever the day found ("固定弹窗＋新菜摘要"; a summary shows results, the full list
+  only on demand): one new dish shows its picture and full name; two or three, a small picture and the name each (17 on
+  screen, at most 3 lines) in one row; four or more, the first three and "另有 N 道 · 查看全部", which opens the whole list
+  over the middle of the card ("‹ 收起" goes back; the card keeps its size, 下一天 its place). No more fanned pictures
+  or scrolling name list. "今日解锁" only on a day with unlocks (no "今日解锁：无"). The dishes Jay takes are one quiet
+  14 line, "未售菜品丢弃3道 · 食材保留", without the box. No scroll bar: a short screen draws the card smaller (down to
+  60%, `fitDaySummary`). On a phone each dish's small picture stands over its name (16).
+- The market marks the foods you have none of ("每日市场会高亮你食材柜里没有的食材"): a warm light behind the food and
+  round its outline, its name on the tag marked in yellow like a highlighter, the tooltip "食材柜里没有"; not when sold
+  out, quieter when you can't afford it. Food on its way with Jay and the wok's two count as had, so a bought food stops
+  glowing at once. The morning-market tip says what the glow means.
+- The pantry puts the biggest piles first ("食材柜的食材要按照数量从高到低排列"); the same count keeps the foods' usual
+  order, a food's starred pile after its plain one.
+
+## Tray, picker, merge hints, Economy sheet (2) (5) (12/12 night)
+- The dish tray keeps its length on the desktop (its grid column was `auto` and grew with the dishes, under the
+  chalkboard: "菜多了这个就被挡住了"); now `minmax(0, 1fr)`, and "+N" scrolls to the rest.
+- The serve picker (the user's table): full price first, then 八折 / 七折, then half price (a first-sale reward no
+  longer lifts a dish that doesn't match); a compact request (顾客想要 16, the taste 25 bold, budget 17); cards 96 tall,
+  9 apart, the dish 72; the name 21 bold with its stars beside it; line 2 "✓ 辣 · 全价"; line 3 the extras in a quiet
+  brown-gold, "首次出售 +5" (no purple, no book); price 27.5 over "菜价" 14; Serve 101 x 46 in its own column, green and
+  solid at full price, else cream with brown words and a thin line, saying "半价上菜" / "八折卖出".
+- Part prices in Chinese say 折, not % ("折扣上菜不要叫上菜80% 要叫 八折卖出"): the slip stamp "八折卖出", the picker's
+  "八折", the payment card's "菜钱（八折）" (`zheOf`); English keeps the percent.
+- Over the tray (the user's table, "上方信息、下方托盘"): the dish's facts from the tray's inner left edge (name 20.5 bold
+  + its foods, "1★ · 售价 7" with the price in red and its tastes, "首卖 +5 · 已调味 0/2"), the Season button level
+  with the name at the right edge (162 x 58, "调味" over "成功售价 7 → 11"), the risk under it in two lines ("3–6：加价"
+  / "1–2：菜品损毁"), the tray 13 below; a picked plate has only a red ring.
+- A dish is always shown there while the tray has any ("调味这个按钮没显示出来 玩家会忘记有这个选项"): the one tapped, else
+  the one just cooked or the newest, scrolled into view. Only a dish the player tapped narrows the slips' outline.
+- Merge hints ("对方想要高星级的菜但是我合成了一个一星的 他没有提醒我"): when no ready dish has a customer's stars but one
+  they would otherwise take is on the tray, their slip's Serve spot says "再做1份合成" (or "合成后上菜" when the tray already
+  has enough of it), counted in 1★ dishes; pressing it explains and picks the dish; cooking one says it once.
+- Economy sheet "Weirdo_Kitchen_Economy (2) (5).xlsx" (now ../Weirdo_Kitchen_Economy.xlsx; data/economy.js values
+  unchanged): a Student's budget is MAX(7, M + B + R), B = INGREDIENT_MATCH_MARKUP_STUDENT (1) when the order names a food
+  (`rollBudget`, `maxBudgetOf`: the highest Student budget is 14).
+
+## Haggling, wok lines, the Season popup (12/12 night)
+- A dish over a customer's budget (the user: "把'已经到最高预算了'换成顾客在讨价还价的语气"): in the serve picker, under
+  that dish's card, the customer haggles (one line at random; "老板，便宜点呗！我只有7金币。" about a third of the time) and
+  a fixed line says what the sale comes to ("菜价 9 → 按预算收 7 金币"; with 八折 or half price, "菜价 11 → 按预算 8，半价收 4
+  金币"); its button says "7金币成交" (not "卖给他": the customers are boys and girls). At the budget: a happy line and
+  "菜价 7 · 刚好够买". A note under the list: "以上金额只表示菜钱，小费及首卖奖励另算。" The dish keeps its price on the tray;
+  the old "已经到最高预算了" notes (dish tooltip, the Season nudge) are gone.
+- Under Cook!: a known dish's name, then one line in the kitchen's voice ("老配方，熟悉的怪味！"); an untried pair and a
+  pair that failed before get lines of their own; picked again only when the pair changes (`tPick`, strings
+  potLinesKnown / potLinesNew / potLinesTried).
+- Seasoning: the line over the tray keeps the name, foods, stars, price and tastes; the button says "调味（0/2）" (off at
+  2/2) and only opens "给这道菜调味？": what a success sells for ("调味成功，售价变为 21 金币", "当前售价 13 金币 → 21 金币"),
+  the faces as dice and numbers (3、4、5、6 win, 1、2 ruin it), 取消 | 掷骰调味 (`askSeason`); only the roll uses a chance.
+- A customer's reaction to the dish the player picked (the user: "选中菜品时…在对应顾客订单底部的空白处显示风味文字"): in
+  warm brown 14 on their slip, in the blank under the order (a taste-only order) or on a small tag just under the slip
+  (an order with a liked or refused food fills the slip): "老板，便宜2金币呗！" when the price is over their budget, "这道才
+  1★，我要2★！" when the stars are too few (no haggling then). Another pick changes it; a tap on the picked dish un-picks it
+  (its red ring and the reactions go; it stays shown over the tray with its Season button). `updateSlipReactions`.
+- The full-match reward ("这个海苔旁边的+2是啥意思", then the user's four points): no coin badge by the food they'd like
+  (that row only says what they'd like); "全对奖励 +2" on a quiet brown-gold line under the stars and the budget (those
+  slips sit their rows a little closer so it clears the Serve stamp); the stamp is just "上菜 ✓"; the serve picker's
+  request box says what each does and what sets it off ("指定食材加价 +1：菜里有芝士 · 全对奖励 +2：甜口味、有芝士"), and
+  each card lists the ones it earns ("想吃加价" renamed "指定食材加价").
+- The slip's minimum stars are that many hand-drawn stars, no number and no "+" ("订单上只用星星的数量来表明几星级 不需要1+ /2+了").
+- Then "订单上不要显示全对奖励了": the slip has no full-match reward line either (the stamp stays "上菜 ✓"); the serve
+  picker's request box still says what the ingredient markup and the full-match reward are and what sets them off.
+- The pantry puts the most stars first ("食材柜里高星级的排在最前面"), then the biggest piles, then the foods' usual order.
+- Budget lines compare what the customer is charged before a discount, the dish's price plus the markup for the food
+  they'd like ("预算和售价相等的时候风味文字直接没有了是为啥": a dish of 8 with +1 for 腐乳 against a budget of 9 showed
+  nothing). Over it: haggling, "菜价 8 + 指定食材 1 → 按预算收 8 金币", the price column captioned "成交价"; just at it, and
+  only at full price (at 八折 or half they pay less): a happy line and "菜价 7 + 指定食材 1 · 刚好够买", now also on the
+  picked dish's slips, the same line in both places (`pairHash`).
+
+## Clear summary, kitchen memories, clear records, the cover (12/12 night)
+The user's reference picture (17.webp) and their two notes. No rule, price or Economy number changed.
+- The summary of a won game (`clearSummaryOpts` / `buildClearSummary`, `.clear-sum`): a gold medal over the card,
+  "怪味菜单集齐！", "天才厨师的怪味菜单完成了。", "88 / 88 道菜谱" on a gold band, "全部食材已解锁", three big numbers (经营天数,
+  总销售额, 接待顾客), six small ones with icons (全对奖励, 新菜奖励, 未付全价, 合成次数, 无效组合尝试, 调味 成功/失败), then
+  厨房回忆 | 再玩一次 (red, in the middle) | 回顾菜单. 再玩一次 asks first. Sized in screen px like the day summary and drawn
+  smaller on a short screen (`fitCardU`, down to 60%); in English the six small numbers sit in two columns.
+- 厨房回忆 (`showMemories`), two tabs. 招牌记忆 (the default): 第一份灵感 (the first dish found and its day), 店里的人气王 (the
+  dish sold most; ties side by side with "并列"), 最值钱的一单 (the customer's face and name, the day, "这单赚到 X 金币", then
+  the dish's money and the rewards apart), 菜单的最后一块拼图 (the last dish found, or "还有菜谱等你发现"). 店里的朋友: 头号熟客
+  ("在你这里吃了 X 顿"), 招待过哪些顾客 (Students / Regulars / Food Critics by successful serves), 熟客榜 (places 1-3; equal
+  meals share a place and say "并列"; a tie past the third row opens with "展开"). Only successful serves count; a
+  classmate is counted by their picture (`look`, logged with every serve since this version) whatever type they came
+  as, a type by each serve. A game without its whole log (no `game_start`) shows "本局暂无完整记录"; serves logged before
+  this version have no picture, so a game with such serves shows 本局暂无完整记录 for the friends instead of guessing.
+  One button: 返回总结.
+- Clear records: `wk_clears` in the browser's local storage, apart from the save. One record per game (its `gameId`:
+  recording the same game twice keeps one), written at the win before anything can start a new game: the numbers, the
+  memories worked out from that game's own log (`kitchenMemories`) and what its recipe book needs (`book`). If it can't
+  be written, the summary says so and 再玩一次 warns that the result will be gone; a stored list that can't be read is
+  never written over. No accounts, cloud sync or export.
+- 通关记录 (from the cover, `showClears`): the latest first; each row "第 N 次通关 · date", "经营 X 天 · 菜谱 88/88 · 总销售额 …
+  · 接待 … 位" and 查看总结, which opens that game's own summary ("第 N 次通关 · date" over the title; 厨房回忆 | 返回通关记录
+  (red) | 回顾菜单; from the record only, anything missing says 暂无记录). Empty: "这里还没有通关记录，第一份怪味菜单等你完成！";
+  a note that the records live in this browser; 返回封面. Only the list scrolls; on a phone 查看总结 goes under the row's words.
+- 回顾菜单: that game's recipe book, read only (`bookSrc`: the book reads the record instead of the game); its button
+  says 返回总结. A record without its book says 本局暂无完整记录.
+- The cover: "开始营业", or "继续营业" with "第 X 天 · 菜谱 Y/88"; 怎么玩 | 通关记录 (and 新游戏 when there is a save, which asks
+  first; the clear records stay) as cream buttons (#E8D3AD, words #654022, 1px #BD945E, hover #F0DEBC, pressed #DCC398,
+  a lighter shadow than the red one); the sound button beside the language button; "进度与通关记录保存在当前浏览器" at the
+  foot. 怎么玩 is the current rules in eight lines (`howToLines`).
+- The game the user had just won before this version can't be replayed from the game: the old version deleted its save
+  at the win and kept no record of it. The user confirmed the numbers on their reference picture are that game's real
+  result, so its summary was laid out in the new design as a picture only (`../screenshots/clear_summary_2026-12-12_40days.png`,
+  headless Chrome at 2x); it is not in the game's clear records.
+- Then two fixes from the user's play: every successful serve now shows the happy face (see the customers above), and a
+  dish's green check on a slip sits right after the words it ticks, on the paper ("订单上的绿色勾要和文字靠近 不应该超出订单":
+  the "Wants" row was the slip's whole width, so its check hung over the slip's right edge; now that row is only as wide
+  as its words).
+- Checked in the browser at 1366x768 and 390x664, Chinese and English: no save, a save in progress (an old one, without
+  pictures in its log), a first clear, two clears (order, numbers, dates), the same game recorded twice, old results
+  after a new game, an old record without memories or book, ties at the top and at the board's edge (展开 / 收起), the
+  longest dish names, one classmate as three types, a record that couldn't be saved, the in-game recipe book unchanged;
+  the single-file build; no errors.
+
+## How to play, the serve picker, the haggling bubble, the market rows (12/12 late night)
+- 怎么玩 (the user's four reference pictures; "根据已有的素材来制作就好"): the title; four tabs down the left (开始营业 | 做菜探索 |
+  接待顾客 | 调味与打烊), the chosen one on a beige pill (#F0DEBC) with a red bar; on the right the page's heading and three
+  or four rows, each a picture, a bold title and two lines (numbers bold; the die's two lines gold and red); 返回游戏 at
+  the foot. The words are the reference pictures' (every rule in them checked against the code: the swap cost 0, 2, 4…;
+  merged dishes keep their seasoning; a dish has the lower ★ of its two foods; Food Critics 2★ at first, then 70% 3★).
+  They live in `howPages` in data/strings_*.js (`**…**` = bold; `{ c, t }` = a coloured line), replacing `howToLines`.
+  The pictures are the game's own art (`howIcon` in js/game.js): the recipe-book, basket, cloche, swap and salt-shaker
+  icons (`ui.sumIcons`), the wok over its flame, the order slip with a coin, the slip with the purple 美食家 stamp and
+  ★★★, the bell of the "按铃迎客" button in gold, two of the game's dice, a small hanging 打烊 sign like the day
+  summary's, and two strawberries / two dishes -> one with the game's 2★ stars. The page area has one size, so the tabs
+  never move the card; only the page scrolls; a short screen draws the card smaller (`fitHowTo`); on a phone the tabs sit
+  in two rows over the page. Pictures: `../screenshots/howto_*.png`.
+- The serve picker: the title has the customer's type stamp after their name, as on their slip ("上菜的界面需要显示这个顾客
+  的类型"); a card's "指定食材加价" is the rule's amount (+2 for a Regular), as in the request box and the deal line, not
+  what the budget left of it (it said +1 when the budget capped the price); an over-budget card's button says just "成交"
+  ("不需要再重复一遍 12金币成交").
+- A dish dragged over a customer it costs too much for (price + ingredient markup over the budget) makes them haggle in a
+  speech bubble by their head, one of the picker's haggling lines, the same one for that dish and customer
+  (`haggleBubble`; the user: "做好的菜拖动到人身上的时候如果超过预算 得弹出一个气泡说风味文字吧？"). It goes when the dish
+  leaves them (a mouse: 0.6 s after the last dragover; a finger: when it moves off), is dropped or the drag ends.
+- The market's boards fill from the left in order, each food under the one above it ("今日市场不满10个的时候第二排不要居中
+  放在左侧 按顺序排列就好了"): the rows start where a full board's foods would (`--per-row`, `.shelf-row` padding).
+- Fonts re-fetched for the new characters. Checked at 1440x900, 1366x768 and 390x664, Chinese and English: all four
+  pages, the picker (a Regular over budget: 常客 stamp, +2, 成交), the bubble appearing and going, a 5-food market on
+  the desktop and the phone; no errors.
+- Then the top bar's "?" opens the same 怎么玩 (the user: "改，也打开它"; its 返回游戏 goes back to the game), in place of the
+  old list of every first-time tip, which is gone (`showHelp`, `helpTitle`, `.help-list`). The first-time tips still pop
+  up once each. Checked in the game at 1440x900 and 390x664: "?" opens it over the kitchen, 返回游戏 closes it, the game
+  is as it was.
+- Then ("这个很怪 你画风统一一下，食材超出格子了"): the two merge pictures stay inside the picture column (they hung over its
+  left edge): the column is 140 wide (the tab column 214, so the longest line still fits on one line) and the two foods,
+  the arrow and the merged one share it by percentages (on the phone 76); the arrow is gold with a dark brown outline like
+  the bell; the dice are drawn like the other pictures (a dark brown outline, a warm cream face with a little shading,
+  dark pips), and the 打烊 sign got the same outline. Checked: nothing past its column on any page, desktop or phone.
+
+## The serve picker, the user's five notes (12/12 late night)
+- The button says what happens, never a sum: 上菜 (green, full price), 八折卖出 / 七折卖出 or 半价上菜 (cream); level, 88 x 40,
+  18px bold ("12只是菜钱，用'成交'容易被理解成全部收入"; it had said "成交" over the budget).
+- On the right, big: "本单到账" and the order's total (`paymentFor`'s `total`: the dish's money plus the full-match and
+  first-sale rewards); under it, small, what it is made of: "菜钱12 · 全对奖励＋6" (two to a line; "首卖奖励＋5" under them
+  on a first sale). The card's third line keeps only the ingredient markup, at the rule's standard amount ("指定食材加价
+  +2", never the +1 the budget left).
+- The price's working is folded under "价格明细 ▸" (on a card with a markup, the budget's cap or a discount): "原价11＋
+  食材加价2＝13，按预算收12", "原价10，八折后8", "原价10＋食材加价2＝12，半价后6". The customer's haggling words (over the
+  budget) or happy line (just at it) stay on that bar.
+- The request box keeps the demands and "菜钱预算 12"; the line of what the bonuses need is gone (the cards' checks say it).
+- The note under the list, when a total has rewards: "全对奖励、首卖奖励另计，不受菜钱预算限制。" (the old "小费" note is gone:
+  the latest sheet has no separate tip).
+- Checked at 1440x900 and 390x664, Chinese and English: a Regular over budget with a first sale (本单到账 26: 菜钱15 · 全对
+  奖励＋6 / 首卖奖励＋5; 原价14＋食材加价2＝16，按预算收15), an 八折 card (本单到账 8, 原价10，八折后8), nothing past its card.
+
+## Orders makeable at their stars (12/12 late night)
+The user: "新解锁一个原材料的时候只会给你免费的一份 市场里是不会能买到的，所以 来的客人不能是想要两星菜的人". An order was
+built around a dish whose two foods could be had today, but the customer's stars were rolled apart from it, so a Regular
+could ask for 2★ with a food just unlocked (one free portion, not at the market until tomorrow): two portions are needed
+for 2★ (merged foods or merged dishes alike), so it could not be served that day.
+- `dishesToday(taste, minQ)` counts portions (`portionsNow`: the pantry and the wok, a 2★ food = 2, a 3★ = 4, plus what
+  today's market still has): a dish of N★ needs 2^(N-1) of each of its foods, or that much of the dish on the tray.
+- `makeCustomer` rolls the stars first, then takes a taste (and, for an order naming a food, a dish) makeable at those
+  stars today; now for taste-only orders too. If no taste is makeable at the stars rolled, the customer asks for one star
+  fewer, never below the fewest their type asks for now (`lowestStarIdx`: a Food Critic stays at 2★ or more). The star
+  odds are otherwise unchanged (a test of 400 Regulars at 53+ sales: 20.8% 2★, against the sheet's 20%).
+- Checked with a food given as one free portion and missing from the market: 1,000 customers (Regulars and Food
+  Critics, early and 53+ sales) never asked for it at 2★ or more (17 asked for it at 1★), and every order was makeable
+  that day. With the market empty and one portion of each food, Regulars asked for 1★ and Food Critics kept 2★ (they
+  cannot be served that day; the swap is the way out).
+- Then the user's spec for the request box ("左边看需求，右边看预算，下方选菜"): one row, 72 high, 24 in from each side: on the
+  left "顾客需求" (16, brown), the taste (22 bold, in its colour), then "想吃：榴莲" and "不要：草莓" (16) after thin bars; on
+  the right the dish budget alone ("菜钱预算 7", 16), level with them. When there is no room, the foods go to a second line,
+  and a food that starts a line has no bar (checked after layout: it starts a line when it begins below the part before
+  it). The title's type stamp is smaller (.48em) beside the name. The note "全对奖励、首卖奖励另计，不受菜钱预算限制。" moved
+  from under the list into each card's 价格明细 (shown on cards with rewards too). Phone: 84 high, 19 / 26 / 19.
+- Then the user's notes on the haggling bubble (its point aimed at the dish, as if the dish spoke; a font and a pale
+  colour off the game's style): it is placed by the customer, never by the dish or the pointer (`placeBubble`): 14px
+  off the head's outline on its right (on its left for the right-hand customer), from the top of the hair and at least
+  8px under their slip, its point towards the face; the head's outline is read once per picture from its see-through
+  pixels (`headSpan`: the widest part from the top of the hair to 30% down). Cream (#FBF1DC) with a 1.5px dark brown
+  line and a light shadow, the slips' handwriting (the font of "想要 / 想吃"), 16px dark brown, normal weight, line
+  height 1.4, 10-12px padding, as wide as its words (232 at most, so two lines at most). Its class for the left side is
+  `on-left`: a plain `.flip` was the old new-dish card's turn (300 x 400) and stretched it.
+
+## Classmates' names (12/12 late night)
+The user: "Fonda叫Fangda 然后Yuchen Wang改为Yuchen". A classmate's name comes from their picture's file name
+(`lookName`: customer_sicheng.png -> "Sicheng"); `classmateNames` in data/game_data.js now overrides it: fonda -> "Fangda",
+yuchen_wang -> "Yuchen". The files (customer_fonda.png, fonda_*.png, cover_fonda.png, customer_yuchen_wang.png, ...) keep
+their names, so saved games and clear records, which store the file, show the new names too.
+
+## The serve card: the total outside, every figure in 价格明细 (12/12 late night)
+- Outside, a card shows only the dish name (no ★ after it since the user's note; "×2" for identical dishes), the checks,
+  "本单到账 🪙22" and the button. "菜钱16 · 全对奖励＋6" under the total and the card's "指定食材加价 +3" line are gone.
+- "价格明细 ▾" under the button on every card, a drop-down folded by default (▾ folded, ▴ open: "价格明细那个箭头要保留的呀
+  还是下拉菜单"), lists one figure a line, label left, value right: 菜品原价, 指定食材加价 (the rule's standard amount),
+  预算封顶 19 → 16, 八折 / 七折 / 半价 X → Y, 全对奖励, 首卖奖励 (only when there is one), 本单到账 (under a dashed line),
+  and, with rewards, "全对奖励、首卖奖励另计，不受菜钱预算限制。". English uses a plain "+".
+- 怎么玩, 接待顾客 page ("美食家来了左边图标不要边框 你想一个更好的处理方式"): the Food Critic's own picture
+  (customer_critic.png, an old picture on white, so `mix-blend-mode: multiply`) with three of the slips' stars, instead
+  of an order slip with the purple stamp; and every "★" in the how-to words is drawn as the slips' star (`penStar`,
+  "星星的那个黑字用我们游戏里的星星标记").
+
+## 发现新菜 after the user's reference picture 2 (12/12 late night)
+The user sent the old popup next to their reference picture 2 with a spec ("去掉内层白色卡片和“新菜！”小标签，保留奶油色弹窗 …
+按钮改成“收下菜谱”，点击仍只是关闭弹窗"). `newDishBody(recipe, q)` replaces the flipping card (`flipCard`, the `.flip*`
+styles and `@keyframes flip` are gone):
+- The cream popup itself, no inner white card, no "新菜！" tag; the title 发现新菜！ sits in the middle (`hangTitle` lets the
+  empty right half of a full-width "！" hang out of the centring, which pushed the words to the left).
+- The dish picture in the middle, 170px (it pops in; not with reduced motion), the name 22px bold, its taste tags once, under
+  the name.
+- Two 16px lines: the two foods (pictures and names, "草莓 + 大蒜"), then 基础售价 + coin + the price in red.
+- 15px brown-gold (#A86F12) "首次卖出再获 +5 金币" (DISCOVERY_BONUS; left out when it is 0): the reward comes with the first
+  sale, the discovery itself pays nothing.
+- 13px "已收录至菜谱" (no more "next to the wok" explanation).
+- The button "收下菜谱" / "Keep the recipe" only closes the popup, as before.
+- Short gaps: 440 wide, padding 24 / 30 / 22; on phones 600 wide with every size about x1.3.
+- Strings: firstSaleHint "首次卖出再获 +{n} 金币", newRecipeSaved "已收录至菜谱", basePriceLabel, takeRecipe (new);
+  newRecipeTag and recipeLine removed. Fonts re-fetched (tools/fetch_fonts.py) for 至 and 获.
+
+## The serve card after the user's reference picture; a straight Serve stamp (12/12 late night)
+The user sent a picture of the picker as they want it ("上菜界面改成这个样子") and "订单上的上菜按钮不要斜着".
+- The slip's Serve stamp (`.serve-stamp`) is no longer tilted (it was `rotate(-3deg)`, also on hover / press); it keeps its
+  rough ink edge.
+- A card's checks are just "✓甜 · ✓鱿鱼" (each mark right before its word); 全价 / 八折 / 半价 is no longer written after them,
+  the button (上菜 / 八折卖出 / 半价上菜) and the card's colour say it.
+- The name 22, the checks 18, "本单到账" 17 and the sum 32 in green; "价格明细" 18 in dark brown right under the button, with a
+  drawn solid triangle (▼ folded, ▲ open) instead of the ▾ / ▴ characters; no dashed line above it any more.
+- Opened, the details sit under a dashed gold line, left to right, two lines: "实收菜钱 7" (21 bold) and its working in
+  brackets (18, lighter): "（原价 6＋指定食材加价 1）"; over the budget "（原价 11＋指定食材加价 2＝13，按预算收 12）"; discounted
+  "（原价 10，打八折）" or "（原价 10，算半价）"; then the rewards side by side, "全对奖励 +2　首卖奖励 +5" (only those there are).
+  "本单到账" is no longer repeated in the details, and the note "全对奖励、首卖奖励另计，不受菜钱预算限制。" is gone (the
+  picture has none). English: "Dish payment 7 (price 6 + ingredient markup 1)", "capped at the budget: 12", "at 80%",
+  "at half price", "Full-match reward +2", "First-sale reward +5".
+- Strings: detailPay, detailWhy, detailWhyBase / Markup / Sum / Cap / Part / Half, detailReward, detailFirst (new or
+  reworded); pickFull, pickPart, pickHalf, detailBase, detailMarkup, detailCap, detailPart, detailHalf, detailTotal and
+  dealNote removed.
+
+## The price details as a column again; "预算" (12/12 late night)
+The user sent a second picture ("还是按照这样 然后菜钱预算把菜钱两个字删了"), so the details are back to the right-hand column of
+the version before, without the note:
+- Under the card's top line a light dashed line; under it, on the right, "价格明细 ▼" (17, rust, the drawn ▼ / ▲); opened,
+  a column on the right, label left and figure right, 19 bold: 菜品原价, 指定食材加价 (＋N), 预算封顶 12 → 9, 八折 / 七折 /
+  半价 5 → 4, 全对奖励, 首卖奖励 (only when there is one), then under a dashed line 本单到账 in green. No note under it
+  (the user: "按图就好"), and no "实收菜钱" line.
+- The checks stay "✓ 甜 · ✓ 鱿鱼" (6px between a mark and its word) with nothing after them; "本单到账" 17 in a lighter brown.
+- The request row's budget reads "预算 8" ("菜钱" dropped) / "Budget: 8".
+- Strings: pickBudget; detailBase … detailTotal back; detailPay and detailWhy* removed.
+
+## The game's star in pop-up and tip words (12/12 late night)
+The user pointed at the unlock pop-up ("那里是一星海苔": "送你 1 份 1★ 海苔！" still had a black text ★). Like 怎么玩 before
+("星星的那个黑字用我们游戏里的星星标记"), every "★" in a pop-up's words (`showModal`'s sub, lines and list) and in a first-time
+tip (title and text) is now drawn as the slips' pen star (`starred(node, text)`, class `.pen-star`, 1.08em); 怎么玩's
+`boldParts` uses the same helper. Still text stars: toasts, the dish line by the wok ("1★ · 售价 6"), slip reactions and
+tooltips.
+
+## Every text star drawn as the game's star; 16 Chinese dish names (12/12 late night)
+- "也一起换": toasts (`toast()`), the dish line by the wok ("1★ · 售价 6"), the slips' reactions ("这道才1★，我要2★！") and the
+  tray's star badges now draw each "★" as the slips' pen star too (`starred()`; the badges keep their cream / gold / dark
+  pills). Only tooltips and screen-reader labels keep a text ★ (they can't hold pictures).
+- "刷牙味都改成牙膏味" and "有些重复的名字也改": the user picked new Chinese names, five rounds of options, one dish keeping each
+  repeated word. Changed in the Recipes sheet of `Weirdo_Kitchen_Final_Menu.xlsx` (column "Dish (ZH)"), then
+  `python3 tools/build_data.py`: 醒脑双杀拌面 → 提神芥末拌面, 冲鼻草莓苏打 → 呛口草莓汽水, 黑金洋葱马卡龙 → 暗黑洋葱马卡龙,
+  老姜皮蛋糊糊粥 → 皮蛋姜末糊糊, 冰牙拉丝凉皮 → 冰牙奶酪凉皮, 麻舌绿泥饭团 → 椒麻牛油果饭团, 拉丝芝士浓缩 → 芝士浓缩特调,
+  拉丝果冻块 → 芝士冻冻, 姜汁拉丝糖水 → 姜汁芝士糖水, 金色触手千层酥 → 金色鱿鱼千层酥, 触手红豆冰粉 → 鱿鱼红豆冰粉,
+  刷牙味腐乳拌面 → 牙膏味腐乳拌面, 刷牙豆沙烩饭 → 薄荷豆沙烩饭, 麻辣红豆炖锅 → 川味红豆炖锅, 麻辣草莓糖葫芦 → 麻香草莓糖葫芦,
+  麻辣榴莲挞 → 椒盐榴莲挞. Kept by the user: 全绿催泪蒸饺, 冰牙绿泥烫饭.
+- The English names are unchanged on purpose: a dish's id, picture and colour come from its English name, so renaming it
+  would break saved games and clear records. Fonts re-fetched (tools/fetch_fonts.py) for 呛川暗汽特盐神酪.
+

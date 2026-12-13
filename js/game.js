@@ -41,9 +41,10 @@ const TEST_DAYS = econ("TEST_DAYS", 0); // 0 = no day limit
 // - Budget: <KEY>_BUDGET_<n>_STAR for an order of n minimum stars when the sheet has one (Regular 2★: 20,
 //   Food Critic 2★: 22), else <KEY>_BUDGET (Regular 1★: 14, Food Critic 3★: 48); each customer gets up to
 //   BUDGET_SPREAD more or less (<KEY>_BUDGET_USE_SPREAD = 0 turns that off). A type with
-//   <KEY>_DYNAMIC_BUDGET_ENABLED = 1 (Students) gets MAX(<KEY>_BUDGET_MINIMUM, M + 0 or 1) instead, where M is
-//   the cheapest 1★ price of a dish that fills the whole order with unlocked ingredients (discovered or not,
-//   whatever today's market has).
+//   <KEY>_DYNAMIC_BUDGET_ENABLED = 1 (Students) gets MAX(<KEY>_BUDGET_MINIMUM, M + B + R) instead (Economy sheet of
+//   12/12), where M is the cheapest 1★ base price of a dish that fills the whole order with unlocked ingredients
+//   (discovered or not, whatever today's market has), B is INGREDIENT_MATCH_MARKUP_<KEY> when the order names a food
+//   they'd like (else 0: the markup that food adds to the quote then fits the budget), R is 0 or 1.
 // All of it is drawn once when the customer walks in and kept (CUSTOMER_ORDER_FIXED_AT_ARRIVAL).
 const BUDGET_SPREAD = econ("CUSTOMER_BUDGET_SPREAD", D.budgetSpread ?? 0);
 function typeKey(type) { return D.customerTypes[type].key; }
@@ -79,9 +80,10 @@ function rollBudget(type, stars, order) {
   const fits = unlockedRecipes().filter(r => recipeTastes(r).includes(order.taste) &&
     (!order.want || r.ingredients.includes(order.want)) && !(order.dislike && r.ingredients.includes(order.dislike)));
   const m = fits.length ? Math.min(...fits.map(r => r.basePrice)) : budgetOf(type, stars);
+  const b = order.want ? econFor("INGREDIENT_MATCH_MARKUP", { type, minQ: stars - 1 }, 0) : 0;
   const add = Math.random() < econ(k + "_BUDGET_RANDOM_PLUS_ONE_PROBABILITY", 0.5)
     ? econ(k + "_BUDGET_RANDOM_MAX", 1) : econ(k + "_BUDGET_RANDOM_MIN", 0);
-  return Math.max(econ(k + "_BUDGET_MINIMUM", 1), m + add);
+  return Math.max(econ(k + "_BUDGET_MINIMUM", 1), m + b + add);
 }
 // The most a customer of this type who would take a dish of star index q could have now (for the budget
 // cap note), or null if none would take it.
@@ -89,8 +91,8 @@ function maxBudgetOf(type, q) {
   const tiers = Object.keys(starOdds(type)).map(Number).filter(n => q >= n - 1);
   if (!tiers.length) return null;
   if (!dynamicBudget(type)) return Math.max(...tiers.map(n => Math.round(budgetOf(type, n) * (1 + spreadOf(type)))));
-  const k = typeKey(type);
-  return Math.max(econ(k + "_BUDGET_MINIMUM", 1), Math.max(0, ...unlockedRecipes().map(r => r.basePrice)) + econ(k + "_BUDGET_RANDOM_MAX", 1));
+  const k = typeKey(type), b = Math.max(0, ...tiers.map(n => econFor("INGREDIENT_MATCH_MARKUP", { type, minQ: n - 1 }, 0)));
+  return Math.max(econ(k + "_BUDGET_MINIMUM", 1), Math.max(0, ...unlockedRecipes().map(r => r.basePrice)) + b + econ(k + "_BUDGET_RANDOM_MAX", 1));
 }
 // Seasoning (Economy sheet, 12/10 evening): a success multiplies the dish's current price by
 // SEASONING_MULTIPLIER_FIRST / _SECOND (1.6) and rounds to SEASONING_ROUND_DIGITS decimals (0: whole coins,
@@ -110,6 +112,13 @@ const MARKUP_PCT = Math.round(DAYTIME_MARKUP * 100);
 // Fill {placeholders} in a string from the strings file.
 function t(key, params = {}) {
   let s = S[key] ?? LANGS.en[key] ?? key;
+  for (const k in params) s = s.replaceAll("{" + k + "}", params[k]);
+  return s;
+}
+// One of a few lines (an array in the strings files): the i-th, wrapping round, with its {params} filled in
+function tPick(key, i, params = {}) {
+  const list = S[key] ?? LANGS.en[key] ?? [key];
+  let s = list[((i % list.length) + list.length) % list.length];
   for (const k in params) s = s.replaceAll("{" + k + "}", params[k]);
   return s;
 }
@@ -295,6 +304,13 @@ const sfx = (() => {
 
 // ---------- visual effects ----------
 let stageScale = 1;
+// The phone layout (the user, 12/12: "你帮我做一个移动端适配"; asked, she chose a portrait-only layout): a window taller
+// than wide gets a stage PORTRAIT_W wide and as tall as the window (at least PORTRAIT_MIN_H), in one column: the top
+// bar, the counter scene, the kitchen, then the market or the pantry under two tabs (style.css #stage.portrait).
+// Any other window keeps the 1920x1080 stage. sceneUi(): the scene's numbers for this layout (data/game_data.js ui.portrait).
+const PORTRAIT_W = 720, PORTRAIT_MIN_H = 1220;
+let portrait = false, STAGE_W = 1920, STAGE_H = 1080, viewW = 1920; // viewW: the window's width in screen pixels
+function sceneUi(key) { const p = portrait && D.ui.portrait; return p && p[key] !== undefined ? p[key] : D.ui[key]; }
 // Centre of an element in stage coordinates (the stage is scaled to fit the window).
 function stageXY(node) {
   const r = node.getBoundingClientRect(), s = $("stage").getBoundingClientRect();
@@ -371,7 +387,7 @@ function showPayment(at, head, recipe, dish, p, cust, done) {
   const stage = $("stage"), scene = $("scene");
   const sr = scene.getBoundingClientRect(), st = stage.getBoundingClientRect();
   const sx = (sr.left - st.left) / stageScale, sy = (sr.top - st.top) / stageScale;
-  const line = scene.clientHeight * (D.ui.counterTopY ?? 66) / 100; // the countertop
+  const line = scene.clientHeight * (sceneUi("counterTopY") ?? 66) / 100; // the countertop
   const card = el("div", "pay-card" + (p.discovery ? " first" : ""));
   card.appendChild(el("div", "pay-title", t(p.discovery ? "payTitleFirst" : "payTitle")));
   const pic = el("div", "pay-dish");
@@ -385,9 +401,13 @@ function showPayment(at, head, recipe, dish, p, cust, done) {
     r.append(el("span", "pay-label", label), amt);
     card.appendChild(later(r));
   };
-  row("p-price", t(p.match ? "payDish" : "payDishHalf"), p.pay);
-  if (p.tip) row("p-tip", t("payTip"), p.tip);
-  if (p.wantBonus) row("p-want", t("payWant", { name: ingName(cust.want) }), p.wantBonus);
+  // the dish (full, 80% / 70% or half price), what the food they'd like added to it (12/11 sheet: inside the budget),
+  // the full-match reward and the first-sale reward (both outside it)
+  row("p-price", p.level === "full" ? t("payDish") : p.level === "part" ? t("payDishPart", partVars(p)) : t("payDishHalf"),
+    p.pay - p.markupGain - p.seasonGain);
+  if (p.seasonGain) row("p-season", t("paySeason"), p.seasonGain); // (so the player sees what the seasoning earned)
+  if (p.markupGain) row("p-want", t("payWant", { name: ingName(cust.want) }), p.markupGain);
+  if (p.reward) row("p-tip", t("payReward"), p.reward);
   if (p.discovery) {
     row("p-first", t("payFirst"), p.discovery);
     const book = $("recipe-btn");
@@ -467,6 +487,7 @@ function newGame() {
   }
   makeMarket();
   logAction("game_start", { pool: pool.join("|"), poolRecipes: state.poolRecipes.length });
+  setBottomTab("market");
   render();
 }
 
@@ -482,6 +503,8 @@ function freshState(pool) {
     dishes: [],                 // { id, recipeId, q, cost, qualityBonus, price, seasonUsed, seasonBonus }
     counter: new Array(COUNTER_SLOTS).fill(null), // see makeCustomer
     shopOpen: false,            // false = morning market (regular prices) until the first bell of the day
+    dayEnded: false,            // true once the day is closed up (its summary); before that, after the last customer,
+                                // it is closing time: shopping for tomorrow (the user, 12/12)
     spawnedToday: 0,
     servedToday: 0,
     coinsToday: 0,
@@ -508,8 +531,11 @@ function freshState(pool) {
 // Clear the table for a new or loaded game: popups, customers, Jay's trips, dice.
 function resetTable() {
   modalQueue.length = 0;
+  pantryTaste = "all";
   roadHold = 0; // an unlock celebration that was open is gone with its popup
   roadSnap = null;
+  roadKey = ""; // the top bar's blocks are drawn afresh for this game (the food row, no hop of the recipe number)
+  bookShown = -1;
   selectedDish = null;
   hideDishTip();
   if (cookAnim) { clearTimeout(cookAnim.timer); cookAnim = null; }
@@ -615,9 +641,13 @@ function loadGame(save) {
   loadedSavedAt = save.savedAt || 0;
   logAction("game_resume", { savedAt: new Date(save.savedAt || Date.now()).toISOString() });
   setSwapNudge(false);
+  setBottomTab(!state.shopOpen || closingTime() ? "market" : "pantry");
   render();
-  if (state.servedToday >= CUSTOMERS_PER_DAY) showDaySummary(); // it was left on the day's summary
-  else checkStuck();
+  if (state.servedToday < CUSTOMERS_PER_DAY) checkStuck();
+  else if (state.dayEnded) showDaySummary(); // it was left on the day's summary
+  // else it was left at closing time (render shows the closing slip); saves from before 12/12 that were left on the
+  // summary come back there too, so their player can still shop before closing up
+
 }
 
 // ---------- account save (the claude.ai link only) ----------
@@ -765,6 +795,8 @@ function logAction(action, details = {}) {
 function addIngredient(type, q) {
   const item = { id: newId(), type, q };
   state.inventory.push(item);
+  // a food of another taste than the pantry shows (bought, a gift) brings back All, so it never lands out of sight
+  if (pantryTaste !== "all" && D.ingredients[type].taste !== pantryTaste) pantryTaste = "all";
   return item;
 }
 
@@ -807,6 +839,7 @@ function marketPrice(type) {
 }
 function openShop() {
   state.shopOpen = true;
+  setBottomTab("pantry"); // the morning's shopping is done: now the cooking
   logAction("open_shop", { coins: state.coins });
   if (DAYTIME_MARKUP > 0) toast(t("shopOpened", { pct: MARKUP_PCT }));
   setRollCaption(null);
@@ -850,6 +883,7 @@ function buy(type) {
 // The parcel code below (deliver / parcels) is kept for a version where he carries the food again.
 const RIDE_IN_MS = 1100, DROP_MS = 650, RIDE_OUT_MS = 900;
 const JAY_STOP_X = 21;       // % across the counter scene where Jay stops
+function jayWidth() { return portrait ? 200 : 290; } // style.css .jay
 const inTransit = new Set(); // ids of bought food not dropped off yet
 const parcels = [];          // bought food waiting for Jay's next trip
 let trip = null;             // { items, node, dropped, game }
@@ -872,8 +906,8 @@ function startTrip() {
   node.style.left = "108%";
   const behind = behindCounter();
   if (behind) {
-    const h = $("scene").clientHeight, line = h * (D.ui.counterTopY ?? 66) / 100;
-    const tall = 290 * (img.naturalWidth ? img.naturalHeight / img.naturalWidth : 0.914);
+    const h = $("scene").clientHeight, line = h * (sceneUi("counterTopY") ?? 66) / 100;
+    const tall = jayWidth() * (img.naturalWidth ? img.naturalHeight / img.naturalWidth : 0.914);
     node.style.bottom = Math.round(h - line - tall * JAY_HIDDEN) + "px";
   }
   $("scene").appendChild(node);
@@ -933,14 +967,19 @@ function dropIntoPantry(type, crate, done) {
   const pantry = $("pantry");
   const from = crate ? stageXY(crate) : stageXY($("shop"));
   const pile = pantry.querySelector(`.stack[data-key="${stackKey(type, 0)}"]`);
-  const to = pile ? stageXY(pile) : (() => { const p = stageXY(pantry); return { x: p.x - 150, y: p.y - 150 }; })();
+  const tab = !pantryShown() && document.querySelector('.bottom-tab[data-tab="pantry"]');
+  const to = tab ? stageXY(tab) : pile ? stageXY(pile) : (() => { const p = stageXY(pantry); return { x: p.x - 150, y: p.y - 150 }; })();
   const f = uiImg(D.ingredients[type].art, "fly-food");
   f.style.left = from.x + "px"; f.style.top = from.y + "px";
   $("fx").appendChild(f);
   f.animate([{ transform: "translate(0,0) scale(.8)", opacity: 1 },
              { transform: `translate(${(to.x - from.x) * .5}px, ${Math.min(0, to.y - from.y) - 40}px) scale(1.05)`, opacity: 1, offset: .35 },
              { transform: `translate(${to.x - from.x}px, ${to.y - from.y}px) scale(.85)`, opacity: .9 }],
-            { duration: 520, easing: "cubic-bezier(.45,0,.75,1)" }).onfinish = () => { f.remove(); done(); };
+            { duration: 520, easing: "cubic-bezier(.45,0,.75,1)" }).onfinish = () => {
+    f.remove();
+    done();
+    if (tab) bumpEl($("tab-pantry-count"));
+  };
 }
 // A new game: Jay's trips under way are dropped (their food belonged to the old game).
 function resetDelivery() {
@@ -1114,14 +1153,9 @@ function finishCook(a, b, recipe, animated) {
     result: "hit", dish: recipe.id, quality: qName(q), price: dish.price, newRecipe: isNew });
   if (isNew) {
     setTimeout(() => sfx.fanfare(), 300);
-    // the new-recipe card flips once the dish has popped out of the wok
-    setTimeout(() => showModal({
-      title: t("newRecipeTitle"),
-      body: flipCard(recipe, q),
-      lines: [t("recipeLine", { a: ingName(a.type), b: ingName(b.type), n: recipe.basePrice,
-        tastes: recipeTastes(recipe).map(tasteName).join(" · ") }),
-        t("firstSaleHint", { n: econ("DISCOVERY_BONUS", 0) }), t("newRecipeSaved")]
-    }), animated ? 650 : 0);
+    // the new recipe pops up once the dish has popped out of the wok
+    setTimeout(() => showModal({ titleNode: () => hangTitle(t("newRecipeTitle")), body: newDishBody(recipe, q), cardClass: "newdish-card",
+      button: t("takeRecipe") }), animated ? 650 : 0); // ("收下菜谱" only closes it: nothing more to do to keep it)
     // the Recipes button next to the wok glows for a moment: that's where the new dish went
     const book = $("recipe-btn");
     book.classList.remove("fresh"); void book.offsetWidth; book.classList.add("fresh");
@@ -1130,8 +1164,16 @@ function finishCook(a, b, recipe, animated) {
   } else {
     toast(t("cooked", { name: dishName(recipe) }));
   }
+  selectedDish = dish.id; // (the dish just made shows over the tray with its Season button)
+  dishPicked = false;
   render(null, dish.id);
   if (animated) dishPopsOut(recipe, q, dish.id);
+  setTimeout(() => flashOrdersFor(dish), animated ? 900 : 0); // (once it is on the tray)
+  if (!isNew) setTimeout(() => { if (selectedDish === dish.id) nudgeSeason(dish); }, animated ? 1000 : 0); // (a new recipe's card would hide it)
+  // too few stars for someone who'd take it otherwise: say how to get there, once, as it lands (the user, 12/12 night)
+  setTimeout(() => {
+    for (const c of state.counter) { const h = mergeHint(c); if (h && h.recipe.id === recipe.id) { toast(mergeHintText(c, h)); break; } }
+  }, animated ? 1200 : 0);
   if (state.log.filter(l => l.action === "cook" && l.result === "hit").length === 1) {
     showTip("discover", "#wok-area", "right");
     showTip("serve", "#tray-area", "above");
@@ -1177,18 +1219,35 @@ function hasWon() {
   return state.pool.every(i => state.unlocked.includes(i)) && state.poolRecipes.every(id => state.knownRecipes.includes(id));
 }
 
-// The card that flips over when a new recipe is discovered.
-function flipCard(recipe, q) {
-  const wrap = el("div", "flip"), inner = el("div", "flip-inner");
-  const back = el("div", "flip-face flip-back");
-  back.style.backgroundImage = `url("${artPath(D.ui.cardBack)}")`;
-  const front = el("div", "flip-face flip-front");
-  const chips = el("div", "chips");
+// The new recipe (the user's reference picture 2, 12/12 night): in the cream popup itself, no inner card and no "新菜！"
+// tag: the dish (about 170px), its name and its tastes once; what it is made of (both foods' pictures and names) and its
+// base price on two lines; the first sale's reward, said as a reward for SELLING it (no coins come with the discovery);
+// "已收录至菜谱" small; then "收下菜谱". Short gaps: what was found, from what, for how much, and what its first sale gives.
+// A title ending in a full-width "！"/"？": that mark's empty right half is left out of the centring (.hang), so the words
+// sit in the middle of the popup like the rest of its column.
+function hangTitle(text) {
+  const f = document.createDocumentFragment(), m = /^([\s\S]*?)([！？])$/.exec(text);
+  if (!m) { f.append(text); return f; }
+  f.append(m[1], el("span", "hang", m[2]));
+  return f;
+}
+
+function newDishBody(recipe, q) {
+  const box = el("div", "nd-body");
+  const art = dishArt(recipe, q);
+  art.classList.add("nd-art");
+  const chips = el("div", "chips nd-chips");
   recipeTastes(recipe).forEach(x => chips.appendChild(tasteChip(x)));
-  front.append(el("div", "flip-tag", t("newRecipeTag")), dishArt(recipe, q), el("div", "flip-name", dishName(recipe)), chips);
-  inner.append(back, front);
-  wrap.appendChild(inner);
-  return wrap;
+  const foods = el("div", "nd-foods");
+  const food = type => { const f = el("div", "nd-food"); f.append(ingredientArt(type, 0), el("span", "", ingName(type))); return f; };
+  recipe.ingredients.forEach((type, i) => { if (i) foods.appendChild(el("span", "nd-plus", "+")); foods.appendChild(food(type)); });
+  const price = el("div", "nd-price");
+  price.append(el("span", "", t("basePriceLabel")), uiImg(D.ui.coin), el("b", "", recipe.basePrice));
+  box.append(art, el("div", "nd-name", dishName(recipe)), chips, foods, price);
+  const bonus = econ("DISCOVERY_BONUS", 0);
+  if (bonus > 0) box.appendChild(el("div", "nd-first", t("firstSaleHint", { n: bonus })));
+  box.appendChild(el("div", "nd-saved", t("newRecipeSaved")));
+  return box;
 }
 
 // ---------- customers ----------
@@ -1210,11 +1269,13 @@ function pickLook(type) {
   const inUse = state.counter.filter(Boolean).map(c => c.look);
   return pick(looks.filter(l => !inUse.includes(l)).length ? looks.filter(l => !inUse.includes(l)) : looks);
 }
-// "customer_yuchen_wang.png" -> "Yuchen Wang"
+// "customer_sicheng.png" -> "Sicheng"; a name set in data/game_data.js classmateNames wins ("customer_fonda.png" ->
+// "Fangda", "customer_yuchen_wang.png" -> "Yuchen")
 function lookName(file) {
   const base = file.split("/").pop().replace(/\.[a-z]+$/i, "").replace(/^customer_/i, "");
   if (Object.values(D.customerTypes).some(ct => ct.art === file)) return null;
-  return base.split(/[_\s-]+/).map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
+  const set = (D.classmateNames || {})[base.toLowerCase()];
+  return set || base.split(/[_\s-]+/).map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(" ");
 }
 // UI brief v7 (15.1, 15.2): the newer art per classmate, named by their short name: the three faces in the game and
 // the reaction pose on the cover. A file that is missing falls back to art/customer_<name>.png.
@@ -1251,24 +1312,28 @@ function openTastes() {
 }
 
 // A dish of this taste the player can make TODAY (the user, 12/10: "人们如果不想要某个食材 那拿到菜必须是可以
-// 做出来的"): both ingredients are in the pantry or the wok, or still on sale at today's market, or the dish
-// is already on the tray; discovered or not. A customer's order with a liked / disliked ingredient is built
-// around one, so it can be met in full the day they come (at the time they come: the market can still sell
-// out). Only if no such dish exists does it fall back to any dish of unlocked ingredients (the sheet's rule:
-// "a valid unlocked recipe supports the order, but may be undiscovered or unavailable today").
-function obtainableNow() {
-  const have = new Set(state.inventory.map(x => x.type));
-  state.pot.forEach(x => { if (x) have.add(x.type); });
-  state.market.forEach(m => { if (m.stock > 0) have.add(m.type); });
-  return have;
+// 做出来的"), at the stars the customer needs (the user, 12/12 night: "新解锁一个原材料的时候只会给你免费的一份 市场里是不会能
+// 买到的，所以 来的客人不能是想要两星菜的人"): a dish of N★ takes 2^(N-1) portions of each of its foods (merged foods or
+// merged dishes alike), counted from the pantry, the wok and what today's market still has; or that much of the dish
+// on the tray already. Discovered or not. A customer's order is built around one, so it can be met in full the day
+// they come (at the time they come: the market can still sell out; coins are not counted). Only if no such dish exists
+// does an order naming a food fall back to any dish of unlocked ingredients (the sheet's rule: "a valid unlocked recipe
+// supports the order, but may be undiscovered or unavailable today").
+function portionsNow() { // how much of each food can be had today, in 1★ portions (a 2★ one counts as two)
+  const units = new Map(), add = (k, n) => units.set(k, (units.get(k) || 0) + n);
+  for (const x of state.inventory) add(x.type, 2 ** (x.q || 0));
+  for (const x of state.pot) if (x) add(x.type, 2 ** (x.q || 0));
+  for (const m of state.market) if (m.stock > 0) add(m.type, m.stock);
+  return units;
 }
-function dishesToday(taste) {
-  const now = obtainableNow();
+function dishesToday(taste, minQ = 0) {
+  const units = portionsNow(), need = 2 ** minQ;
   return unlockedRecipes().filter(r => recipeTastes(r).includes(taste) &&
-    (r.ingredients.every(i => now.has(i)) || state.dishes.some(d => d.recipeId === r.id)));
+    (r.ingredients.every(i => (units.get(i) || 0) >= need)
+      || state.dishes.filter(d => d.recipeId === r.id).reduce((n, d) => n + 2 ** d.q, 0) >= need));
 }
-function pickOrderDish(taste) {
-  const today = dishesToday(taste);
+function pickOrderDish(taste, minQ = 0) {
+  const today = dishesToday(taste, minQ);
   const fits = today.length ? today : unlockedRecipes().filter(r => recipeTastes(r).includes(taste));
   return fits.length ? pick(fits) : null;
 }
@@ -1287,10 +1352,15 @@ function makeCustomer(type, roll, replaced = null) {
   const notWant = replaced && econ("CUSTOMER_REFRESH_EXCLUDE_WANTED_INGREDIENT", 0) === 1 ? replaced.want : null;
   const tastes = openTastes().filter(x => x !== notTaste);
   let choices = tastes.length ? tastes : openTastes();
-  // an order naming an ingredient takes a taste that has a dish the player can make today (see pickOrderDish)
-  if (demands >= 2 && choices.some(x => dishesToday(x).length)) choices = choices.filter(x => dishesToday(x).length);
+  // their stars first: the order takes a taste with a dish the player can make today at those stars (see dishesToday;
+  // since 12/12 night for every order, a taste alone too). If no taste has one at the stars rolled, they ask for fewer
+  // stars, never fewer than the fewest their type asks for now (a Food Critic stays at 2★ or more).
+  let minQ = pickWeighted(starOdds(type)) - 1;
+  const floor = Math.max(0, lowestStarIdx(type));
+  while (minQ > floor && !choices.some(x => dishesToday(x, minQ).length)) minQ--;
+  if (choices.some(x => dishesToday(x, minQ).length)) choices = choices.filter(x => dishesToday(x, minQ).length);
   const taste = pick(choices);
-  const order = demands >= 2 ? pickOrderDish(taste) : null;
+  const order = demands >= 2 ? pickOrderDish(taste, minQ) : null;
   const wants = order ? order.ingredients.filter(i => i !== notWant) : []; // a dish has two different foods
   const want = wants.length ? pick(wants) : null;
   let dislike = null;
@@ -1298,7 +1368,6 @@ function makeCustomer(type, roll, replaced = null) {
     const others = state.unlocked.filter(k => !order.ingredients.includes(k));
     if (others.length) dislike = pick(others);
   }
-  const minQ = pickWeighted(starOdds(type)) - 1;
   return { id: newId(), type, roll, minQ, budget: rollBudget(type, minQ + 1, { taste, want, dislike }),
     demands, taste, want, dislike, look: pickLook(type) };
 }
@@ -1339,7 +1408,9 @@ function updateRefreshButtons() {
     const curl = el("span", "curl");
     curl.append(el("span", "curl-art"), el("span", "curl-icon", "↻"));
     // UI brief v7 (14.15): what a swap costs, small, next to the curl and saying what it is for
-    const price = el("span", "swap-cost", cost === 0 ? t("swapFree") : t("swapCostN", { n: cost }));
+    // (on a phone's narrow slip only the price: "Free" / "2" and a coin; the curl's ↻ says it is a swap)
+    const price = el("span", "swap-cost", cost === 0 ? t(portrait ? "refreshFree" : "swapFree")
+      : portrait ? String(cost) : t("swapCostN", { n: cost }));
     if (cost > 0) price.appendChild(uiImg(D.ui.coin));
     b.append(curl, price);
     b.disabled = !ok;
@@ -1437,7 +1508,7 @@ function season(dishId) {
     if (state !== game) return; // another game was loaded meanwhile
     dish.seasonUsed++;
     const ok = roll >= SEASON_MIN_ROLL;
-    const bonus = seasonBonusFor(dish.seasonUsed, dish.price);
+    const bonus = seasonBonusFor(dish.seasonUsed, dish.price), before = dish.price;
     if (ok) {
       dish.seasonBonus += bonus;
       dish.price += bonus;
@@ -1457,6 +1528,7 @@ function season(dishId) {
       overlay.classList.add("hidden");
       seasoning = false;
       render(null, ok ? dish.id : null);
+      if (ok) { showSeasoned(dish, before, bonus); setTimeout(() => nudgeSeason(selectedDishObj()), 1900); }
       if (!ok) checkStuck();
     }, SEASON_RESULT_MS);
   });
@@ -1464,54 +1536,90 @@ function season(dishId) {
 
 // UI brief v7 (15.2): the customers at the counter see a dish ruined: their disgusted face for a moment
 function faceAll(mood, ms) {
-  for (const c of state.counter) {
-    const node = c && guestNodes.get(c.id);
-    if (!node) continue;
-    setFace(node, c, mood);
-    setTimeout(() => { if (guestNodes.get(c.id) === node && !node.classList.contains("leaving")) setFace(node, c, "wait"); }, ms);
-  }
+  for (const c of state.counter) if (c) faceFor(c, mood, ms);
+}
+// one customer's face for a moment (also when they refuse a dish), then their waiting face again
+function faceFor(c, mood, ms) {
+  const node = guestNodes.get(c.id);
+  if (!node) return;
+  setFace(node, c, mood);
+  setTimeout(() => { if (guestNodes.get(c.id) === node && !node.classList.contains("leaving")) setFace(node, c, "wait"); }, ms);
 }
 // The most any customer who would accept this dish could pay: customers at the
 // counter if any accept it, otherwise the best a customer of an open type could have.
 function topBudgetFor(dish) {
-  const here = state.counter.filter(c => c && dish.q >= c.minQ).map(c => c.budget);
+  const here = state.counter.filter(c => c && takesDish(dish, c)).map(c => c.budget);
   if (here.length) return { n: Math.max(...here), atCounter: true };
   const open = state.openCustomers.map(type => maxBudgetOf(type, dish.q)).filter(n => n !== null);
   return open.length ? { n: Math.max(...open), atCounter: false } : null;
 }
 
-// What a customer would pay for a dish, split into its parts.
-// Matching taste: min(price, budget) + taste tip. Wrong taste, or an ingredient they won't eat
-// (playtest rule): discounted (MISMATCH_MULTIPLIER), no tip.
-// Plus the one-time first-sale (discovery) reward. Rewards sit outside the budget cap.
+// Economy sheet of 12/11 ("Confirmed game and settlement rules"): some numbers depend on the order's tier, the
+// customer type and the minimum stars they ordered (never the stars of the dish offered): the sheet's
+// <PREFIX>_<TYPE>_<n>_STAR if it has one, else <PREFIX>_<TYPE>, e.g. INGREDIENT_MATCH_MARKUP_REGULAR_2_STAR,
+// FULL_MATCH_REWARD_REGULAR, MISSING_INGREDIENT_MULTIPLIER_FOOD_CRITIC.
+function econFor(prefix, cust, fallback) {
+  const k = typeKey(cust.type);
+  return econ(`${prefix}_${k}_${cust.minQ + 1}_STAR`, econ(`${prefix}_${k}`, fallback));
+}
+// Why this customer would refuse the dish, or "" if they'd take it. Everyone refuses too few stars; per the 12/11
+// sheet Food Critics also refuse a dish with the food they won't eat (<TYPE>_REJECT_DISLIKED_INGREDIENT) and one
+// with neither their taste nor the food they'd like (<TYPE>_REJECT_NEITHER_MATCH). A refused dish stays on the tray:
+// no sale, no coins, and the customer keeps waiting.
+function refusalOf(dish, cust) {
+  if (dish.q < cust.minQ) return "stars";
+  const r = recipeById(dish.recipeId), k = typeKey(cust.type);
+  if (cust.dislike && r.ingredients.includes(cust.dislike) && econ(k + "_REJECT_DISLIKED_INGREDIENT", 0) === 1) return "dislike";
+  if (econ(k + "_REJECT_NEITHER_MATCH", 0) === 1 && !recipeTastes(r).includes(cust.taste)
+    && !(cust.want && r.ingredients.includes(cust.want))) return "neither";
+  return "";
+}
+function takesDish(dish, cust) { return !refusalOf(dish, cust); }
+
+// What a customer would pay for a dish, split into its parts, in the order of the 12/11 sheet ("Settlement order"):
+//  1. refused (refusalOf): nothing;
+//  2. the food they'd like is in the dish: this customer's quote is the dish's price + INGREDIENT_MATCH_MARKUP_<tier>
+//     (Student 1, Regular 1★ 2 / 2★ 3, Critic 2★ 4 / 3★ 6), even with the wrong taste; the dish keeps its price;
+//  3. the quote is cut to their budget;
+//  4. times a multiplier, rounded down: wrong taste, or a food they won't eat, MISMATCH_MULTIPLIER (½); their taste
+//     without the food they'd like MISSING_INGREDIENT_MULTIPLIER_<type> (Student 1, Regular 0.8, Critic 0.7); else 1;
+//  5. outside the budget: FULL_MATCH_REWARD_<tier> (Student 2, Regular 6, Critic 2★ 10 / 3★ 16) when the dish has their
+//     taste AND the food they'd like and nothing they won't eat (an order with no liked food gets none);
+//  6. outside the budget: the one-time first-sale (discovery) reward.
+// The old taste tip and liked-food bonus are retired (TASTE_TIP, INGREDIENT_MATCH_BONUS = 0) and not paid.
+// `level`: "full" (multiplier 1: the slip's red ✓, a happy face), "part" (0.8 / 0.7) or "half".
 function paymentFor(dish, cust) {
   const r = recipeById(dish.recipeId);
   const budget = cust.budget ?? budgetOf(cust.type, cust.minQ + 1);
   const tasteOk = recipeTastes(r).includes(cust.taste);
   const wantOk = !!cust.want && r.ingredients.includes(cust.want);
   const disliked = !!cust.dislike && r.ingredients.includes(cust.dislike);
-  // INGREDIENT_REQUIRED_FOR_FULL_PRICE = 1 (Economy sheet): full price only with the taste AND the
-  // ingredient. Default 0: the taste decides the price, the ingredient adds INGREDIENT_MATCH_BONUS
-  // (default: the same as TASTE_TIP). The sheet has both since 12/10 (0, and 1 = TASTE_TIP).
-  const match = tasteOk && !disliked && (econ("INGREDIENT_REQUIRED_FOR_FULL_PRICE", 0) !== 1 || !cust.want || wantOk);
-  let pay;
-  if (match) {
-    pay = Math.min(dish.price, budget);
-  } else {
-    const mult = econ("MISMATCH_MULTIPLIER", 1);
-    const round = v => econ("MISMATCH_ROUND_DOWN", 1) === 1 ? Math.floor(v) : v;
-    pay = econ("MISMATCH_BEFORE_BUDGET_CAP", 0) === 1
-      ? Math.min(round(dish.price * mult), budget)
-      : round(Math.min(dish.price, budget) * mult);
-  }
-  const tip = match && econ("TASTE_TIPS_PER_DISH", 1) > 0 ? econ("TASTE_TIP", 0) : 0;
-  const firstSale = !state.soldRecipes.includes(r.id) && (econ("DISCOVERY_INCLUDE_STARTERS", 1) === 1 || !r.knownAtStart);
+  const refused = refusalOf(dish, cust);
+  const half = econ("MISMATCH_MULTIPLIER", 0.5);
+  const mult = !tasteOk || disliked ? half : cust.want && !wantOk ? econFor("MISSING_INGREDIENT_MULTIPLIER", cust, 1) : 1;
+  const down = v => econ("MISMATCH_ROUND_DOWN", 1) === 1 ? Math.floor(v + 1e-9) : v;
+  const payWith = markup => down(Math.min(dish.price + markup, budget) * mult);
+  const markup = wantOk ? econFor("INGREDIENT_MATCH_MARKUP", cust, 0) : 0;
+  const pay = refused ? 0 : payWith(markup);
+  const markupGain = refused ? 0 : pay - payWith(0); // what the liked food added (the budget may take some or all)
+  // what the seasoning added to the dish's price, as paid (the budget may take some or all): the payment card's
+  // "调味加价" line (the user, 12/12); the three parts always add up to pay
+  const seasonGain = refused ? 0 : payWith(0) - down(Math.min(dish.price - (dish.seasonBonus || 0), budget) * mult);
+  const fullMatch = !refused && tasteOk && wantOk && !disliked;
+  const reward = fullMatch ? econFor("FULL_MATCH_REWARD", cust, 0) : 0;
+  const firstSale = !refused && !state.soldRecipes.includes(r.id) && (econ("DISCOVERY_INCLUDE_STARTERS", 1) === 1 || !r.knownAtStart);
   const discovery = firstSale ? econ("DISCOVERY_BONUS", 0) : 0;
-  const wantBonus = wantOk ? econ("INGREDIENT_MATCH_BONUS", econ("TASTE_TIP", 1)) : 0;
-  const extras = tip + wantBonus + discovery;
-  const total = econ("REWARDS_OUTSIDE_BUDGET", 1) === 1 ? pay + extras : Math.min(pay + extras, budget);
-  return { match, tasteOk, wantOk, disliked, pay, tip, wantBonus, discovery, total };
+  const extras = reward + discovery;
+  const total = refused ? 0 : econ("REWARDS_OUTSIDE_BUDGET", 1) === 1 ? pay + extras : Math.min(pay + extras, budget);
+  const level = mult >= 1 ? "full" : mult > half ? "part" : "half";
+  return { refused, match: !refused && level === "full", level, mult, tasteOk, wantOk, disliked, markup, markupGain, seasonGain,
+    pay, reward, fullMatch, discovery, total };
 }
+function pctOf(p) { return Math.round(p.mult * 100); }
+// 80% -> "八折", 70% -> "七折", 75% -> "七五折": the Chinese strings say a part price the way a shop does (the user, 12/12
+// night: "折扣上菜不要叫上菜80% 要叫 八折卖出"); English keeps the percent
+function zheOf(pct) { const d = "〇一二三四五六七八九"; return (pct % 10 ? d[Math.floor(pct / 10)] + d[pct % 10] : d[pct / 10]) + "折"; }
+function partVars(p) { const pct = typeof p === "number" ? p : pctOf(p); return { pct, zhe: zheOf(pct) }; }
 
 function serve(dishId, slot) {
   const dish = state.dishes.find(d => d.id === dishId);
@@ -1519,13 +1627,17 @@ function serve(dishId, slot) {
   if (state.over || !dish || !cust) return;
   const recipe = recipeById(dish.recipeId);
   const node = guestNodes.get(cust.id);
-  if (dish.q < cust.minQ) {
-    logAction("refusal", { customer: cust.type, dish: recipe.id, quality: qName(dish.q), needs: qName(cust.minQ) });
-    toast(t("refused", { customer: guestName(cust), q: qName(cust.minQ) }), true);
+  const why = refusalOf(dish, cust);
+  if (why) {
+    logAction("refusal", { customer: cust.type, dish: recipe.id, quality: qName(dish.q), needs: qName(cust.minQ), reason: why });
+    toast(why === "dislike" ? t("refusedDislike", { customer: guestName(cust), name: ingName(cust.dislike) })
+      : why === "neither" ? t("refusedNeither", { customer: guestName(cust), taste: tasteName(cust.taste), name: ingName(cust.want) })
+      : t("refused", { customer: guestName(cust), q: qName(cust.minQ) }), true);
     sfx.refuse();
     for (const n of [node, slipNodes.get(cust.id)]) {
       if (n) { n.classList.remove("refuse"); void n.offsetWidth; n.classList.add("refuse"); }
     }
+    faceFor(cust, "disgust", FACE_MS); // (my addition: the faces of v7 15.2 show a refusal too)
     return;
   }
   const p = paymentFor(dish, cust);
@@ -1539,22 +1651,22 @@ function serve(dishId, slot) {
   state.servedToday++;
   state.dishes = state.dishes.filter(d => d !== dish);
   state.counter[slot] = null;
-  logAction("serve", { customer: cust.type, minStars: qName(cust.minQ), budget: cust.budget, taste: cust.taste,
+  logAction("serve", { customer: cust.type, look: cust.look || "", minStars: qName(cust.minQ), budget: cust.budget, taste: cust.taste,
     want: cust.want || "", dislike: cust.dislike || "", dish: recipe.id, quality: qName(dish.q),
-    price: dish.price, match: p.match, wantOk: p.wantOk, disliked: p.disliked, paid: p.pay, tip: p.tip,
-    wantBonus: p.wantBonus, discovery: p.discovery, total: p.total });
+    price: dish.price, match: p.match, mult: p.mult, wantOk: p.wantOk, disliked: p.disliked, paid: p.pay,
+    markup: p.markupGain, seasonGain: p.seasonGain, reward: p.reward, discovery: p.discovery, total: p.total });
   // UI brief v6 (14.14): no message or window; what they paid shows above them (showPayment). UI brief v7 (15.2,
-  // 15.3): no speech bubble either: the customer's face is the reaction, happy when the dish met every demand
-  // (the picker's green), disgusted when not
-  const allMet = p.tasteOk && (!cust.want || p.wantOk) && !p.disliked;
-  leaveText.set(cust.id, { mood: p.match ? "happy" : "meh", kind: "served", n: p.total,
-    face: allMet ? "happy" : "disgust", cust });
+  // 15.3): no speech bubble either: the customer's face is the reaction. Every successful serve gets the happy face
+  // and a little hop, whatever the price (the user, 12/12 night: "上菜成功应该是开心的表情哦 有些角色并不是"; until then
+  // only full price smiled, 八折 / 七折 kept the waiting face and half price looked disgusted). The slip's stamp and the
+  // payment card still say what they paid.
+  leaveText.set(cust.id, { mood: "happy", kind: "served", n: p.total, face: "happy", cust });
   const first = state.log.filter(l => l.action === "serve").length === 1, dayDone = state.servedToday >= CUSTOMERS_PER_DAY;
   const after = () => { // what used to follow at once: an unlock, the first-sale tip, the end of the day
     checkUnlocks();
     render();
     if (first) showTip("sales", "#road", "below");
-    if (dayDone) endDay();
+    if (dayDone) startClosing();
     else checkStuck();
   };
   if (show) {
@@ -1583,19 +1695,29 @@ function openNextModal() {
   if (!opts) return $("modal").classList.add("hidden");
   const card = $("modal-card");
   card.innerHTML = "";
-  card.className = "modal-card" + (opts.celebrate ? " celebrate" : "") + (opts.compact ? " compact" : "") + (opts.picker ? " picker" : "");
-  card.appendChild(el("h1", "", opts.title));
+  if (opts.custom) { // a pop-up that lays itself out (the day's summary); its own button calls done()
+    card.className = "modal-card " + (opts.cardClass || "");
+    card.appendChild(opts.custom(() => { modalQueue.shift(); if (opts.onClick) opts.onClick(); openNextModal(); }));
+    $("modal").classList.remove("hidden");
+    if (opts.fit) opts.fit();
+    return;
+  }
+  card.className = "modal-card" + (opts.celebrate ? " celebrate" : "") + (opts.compact ? " compact" : "") + (opts.picker ? " picker" : "")
+    + (opts.cardClass ? " " + opts.cardClass : "");
+  const h1 = el("h1", "", opts.titleNode ? "" : opts.title);
+  if (opts.titleNode) h1.appendChild(opts.titleNode()); // (a title with more than words: the picker's type stamp)
+  card.appendChild(h1);
   if (opts.art) {
     const wrap = el("div", "big-art");
     wrap.appendChild(opts.art);
     card.appendChild(wrap);
   }
-  if (opts.sub) card.appendChild(el("p", "sub", opts.sub));
+  if (opts.sub) card.appendChild(starred(el("p", "sub"), opts.sub));
   if (opts.body) card.appendChild(opts.body);
-  for (const line of opts.lines || []) card.appendChild(el("p", "", line));
+  for (const line of opts.lines || []) card.appendChild(starred(el("p"), line)); // (a "★" is the game's star)
   if (opts.list) {
     const ul = el("ul", "lines");
-    for (const line of opts.list) ul.appendChild(el("li", "", line));
+    for (const line of opts.list) ul.appendChild(starred(el("li"), line));
     card.appendChild(ul);
   }
   card.appendChild(el("br"));
@@ -1697,10 +1819,10 @@ function tally(entries) {
   const seasons = entries.filter(l => l.action === "season");
   return {
     served: serves.length,
-    tips: serves.reduce((s, l) => s + l.tip, 0),
-    wants: serves.reduce((s, l) => s + (l.wantBonus || 0), 0),
+    // full-match rewards (12/11 sheet; a game saved before it may also have the old taste tips and liked-food bonuses)
+    rewards: serves.reduce((s, l) => s + (l.reward || 0) + (l.tip || 0) + (l.wantBonus || 0), 0),
     discovery: serves.reduce((s, l) => s + l.discovery, 0),
-    mismatches: serves.filter(l => !l.match).length,
+    discounted: serves.filter(l => (l.mult ?? (l.match ? 1 : 0.5)) < 1).length,
     seasonOk: seasons.filter(l => l.result === "success").length,
     seasonBad: seasons.filter(l => l.result === "ruined").length,
     merges: entries.filter(l => l.action === "merge" || l.action === "merge_dish").length,
@@ -1708,7 +1830,59 @@ function tally(entries) {
   };
 }
 
+// Closing time (the user, 12/12: "第五位客人服务完不要直接进入下一天 得有时间采购囤货的物资"): after the day's last
+// customer no one else comes, but the kitchen stays open: buy from today's market to stock up for tomorrow (food keeps
+// overnight; still at the daytime price, as the sheet's markup holds from the first bell to the end of the day), cook,
+// merge, season. A slip of its own in the middle of the order string says so; its button closes up for the day
+// (endDay: the day's summary, then the next day). A save made now comes back to closing time; one made on the summary
+// (state.dayEnded) comes back to the summary.
+function closingTime() { return !!state && !state.over && !state.dayEnded && state.servedToday >= CUSTOMERS_PER_DAY; }
+function startClosing() {
+  // Customers still waiting go home (none, normally: today's arrivals are all served by now).
+  state.counter.forEach((c, i) => { if (c) { leaveText.set(c.id, { mood: "", kind: "closed" }); state.counter[i] = null; } });
+  setSwapNudge(false);
+  setBottomTab("market"); // time to stock up
+  logAction("closing_time", { coins: state.coins, coinsToday: state.coinsToday });
+  render();
+  showTip("closing", "#market-panel", "right");
+}
+function renderClosing() {
+  const on = closingTime();
+  let sign = $("closing-slip");
+  if (!on) { if (sign) sign.hidden = true; return; }
+  if (!sign) { // made once, in the order string (resetTable takes away only the customers' .slip nodes)
+    sign = el("div", "closing-slip");
+    sign.id = "closing-slip";
+    sign.hidden = true;
+    const rows = el("div", "closing-rows");
+    const btn = el("button", "btn red");
+    btn.id = "close-day-btn";
+    btn.type = "button";
+    btn.addEventListener("click", closeUp);
+    const words = el("div", "closing-words"); // (centred above the button, which keeps its place near the paper's foot)
+    words.append(el("div", "closing-title"), el("div", "closing-text"), el("div", "closing-text"));
+    rows.append(words, btn);
+    sign.append(el("div", "closing-art"), rows, uiImg(D.ui.clothespin, "pin"));
+    $("order-rail").appendChild(sign);
+  }
+  const [title, served, shop] = sign.querySelectorAll(".closing-title, .closing-text");
+  title.textContent = t("closingTitle");
+  served.textContent = t("closingServed", { n: CUSTOMERS_PER_DAY });
+  // the stock-up line only while the market still has food (the user, 12/12: "市场里面没食材的时候不要提醒这一句")
+  shop.textContent = state.market.some(m => m.stock > 0) ? t("closingShop") : "";
+  $("close-day-btn").textContent = t("closeDay");
+  sign.style.left = slotX((COUNTER_SLOTS - 1) / 2) + "%";
+  if (sign.hidden) { // slides down onto the string, like a new order
+    sign.hidden = false;
+    sign.classList.remove("arriving");
+    void sign.offsetWidth;
+    sign.classList.add("arriving");
+  }
+}
+function closeUp() { if (closingTime()) endDay(); }
+
 function endDay() {
+  state.dayEnded = true; // closing time is over: the summary, then the next day
   // Customers still waiting go home; the counter is empty for tomorrow.
   state.counter.forEach((c, i) => { if (c) { leaveText.set(c.id, { mood: "", kind: "closed" }); state.counter[i] = null; } });
   render();
@@ -1717,34 +1891,167 @@ function endDay() {
   showDaySummary();
 }
 
-// The day's summary; "Next day" starts tomorrow (also shown again when a save left here is continued).
+// The day's summary ("第 X 天打烊"; the user's brief of 12/12, replacing section 16 of the UI brief); "Next day" starts
+// tomorrow. Also shown again when a save left here is continued. Only the day's real numbers, from its log as before:
+// the income is what the customers paid today (coinsToday: rewards included, swap fees not taken off: not a profit);
+// the rewards in the grid are parts of it, shown once and never added to it again.
 function showDaySummary() {
   const today = state.log.filter(l => l.day === state.day);
-  const x = tally(today);
-  const newRecipes = today.filter(l => l.action === "cook" && l.newRecipe).map(l => dishName(recipeById(l.dish)));
-  const unlocks = today.filter(l => l.action === "unlock").map(l => ingName(l.ingredient));
-  const swaps = today.filter(l => l.action === "refresh_customer");
-  const last = TEST_DAYS > 0 && state.day >= TEST_DAYS;
-  showModal({
-    title: t("summaryTitle", { n: state.day }),
-    list: [
-      t("sumCoins", { n: state.coinsToday }),
-      t("sumServed", { n: x.served }),
-      t("sumRewards", { tips: x.tips, wants: x.wants, discovery: x.discovery, mismatches: x.mismatches }),
-      t("sumSeason", { ok: x.seasonOk, bad: x.seasonBad }),
-      t("sumNewRecipes", { list: listJoin(newRecipes) || t("none") }),
-      t("sumUnlocks", { list: listJoin(unlocks) || t("none") }),
-      ...(swaps.length ? [t("sumRefresh", { n: swaps.length, fees: swaps.reduce((s, l) => s + l.cost, 0) })] : []),
-      ...(last ? [] : [t("sumMarket")])
-    ],
-    button: last ? t("seeResults") : t("nextDay"),
-    onClick: last ? () => endGame("days") : startNextDay
-  });
+  const d = {
+    day: state.day, income: state.coinsToday, x: tally(today), leftovers: state.dishes.length,
+    newRecipes: today.filter(l => l.action === "cook" && l.newRecipe).map(l => recipeById(l.dish)).filter(Boolean),
+    unlocks: today.filter(l => l.action === "unlock").map(l => l.ingredient).filter(k => D.ingredients[k]),
+    swaps: today.filter(l => l.action === "refresh_customer"),
+    last: TEST_DAYS > 0 && state.day >= TEST_DAYS
+  };
+  showModal({ cardClass: "day-sum", custom: done => buildDaySummary(d, done), fit: fitDaySummary,
+    onClick: d.last ? () => endGame("days") : startNextDay });
+}
+// Like the reference picture, the whole card shows at once, with no scroll bar (the user, 12/12 night): on a short
+// screen it is drawn smaller (every size in it is a multiple of --u), down to 60%; only below that would its middle scroll.
+function fitDaySummary() {
+  const card = $("modal-card");
+  if (!card.classList.contains("day-sum")) return;
+  card.style.removeProperty("--u");
+  const px = parseFloat(getComputedStyle($("stage")).getPropertyValue("--px")) || 1;
+  const body = card.querySelector(".sum-body");
+  const natural = card.offsetHeight - body.clientHeight + body.scrollHeight + 76 * px; // (76: the sign above it + the margins)
+  const room = $("modal").clientHeight;
+  if (natural > room) card.style.setProperty("--u", (px * Math.max(0.6, room / natural)).toFixed(4) + "px");
+}
+// A stat icon (data/game_data.js ui.sumIcons); a missing picture leaves just the words, never a broken image.
+function sumIcon(key, cls = "sum-icon") {
+  const file = (D.ui.sumIcons || {})[key];
+  if (!file) return null;
+  const img = uiImg(file, cls);
+  img.onerror = () => img.remove();
+  return img;
+}
+// Laid out like the user's reference picture 2 (12/12: "这个界面不对 应该是参考图2"): a red "打烊啦" sign hanging over the
+// card, "第 X 天" between gold flourishes, a gold band with a pile of coins and today's income in big red numbers; then a
+// 2 x 3 table of the day's stats (an icon, the label, the number in red with its unit), a strip with the swaps, a gold
+// panel with a digest of the dishes found today (and today's unlocks, if any), the dishes Jay takes in one quiet line,
+// the restock note in a pill and a red "下一天 →", always in sight at the foot. No scroll bar: a short screen draws the
+// card smaller (fitDaySummary).
+function buildDaySummary(d, done) {
+  const withIcon = (node, key, cls) => { const ic = sumIcon(key, cls); if (ic) node.prepend(ic); return node; };
+  const html = (cls, key, vars) => { const n = el("span", cls); n.innerHTML = t(key, vars); return n; }; // numbers only
+  const head = el("div", "sum-head");
+  const sign = el("div", "sum-sign");
+  sign.append(el("i", "sum-rope left"), el("i", "sum-rope right"), el("span", "sum-sign-board", t("sumSign")));
+  const band = el("div", "sum-band");
+  const pile = el("div", "sum-pile");
+  for (let i = 0; i < 4; i++) pile.appendChild(uiImg(D.ui.coin, "sum-pile-coin c" + i));
+  for (let i = 0; i < 3; i++) pile.appendChild(el("i", "sum-spark s" + i));
+  const income = el("div", "sum-income");
+  income.append(el("span", "sum-pill", t("sumIncome")), el("b", "sum-income-n", d.income), el("span", "sum-pill", t("sumCoins")));
+  band.append(pile, el("i", "sum-band-rule"), income);
+  head.append(sign, el("h1", "sum-title", t("sumDay", { n: d.day })), band);
+
+  const body = el("div", "sum-body");
+  // the day's business: always all six (0 too), so the table keeps its shape
+  const table = el("div", "sum-table");
+  const cell = (key, label, value, unit) => {
+    const c = el("div", "sum-cell"), words = el("div", "sum-words"), v = el("div", "sum-value");
+    v.append(el("b", "", value));
+    if (unit) v.append(el("span", "sum-unit", unit));
+    words.append(el("span", "sum-label", label), v);
+    c.appendChild(words);
+    return withIcon(c, key);
+  };
+  table.append(cell("served", t("sumServedShort"), d.x.served, t("unitDishes")), cell("perfect", t("sumPerfect"), d.x.rewards),
+    cell("newDish", t("sumNewBonus"), d.x.discovery), cell("halfPaid", t("sumNotFullShort"), d.x.discounted, t("unitOrders")),
+    cell("seasonOk", t("sumSeasonOk"), d.x.seasonOk, t("unitTimes")), cell("seasonBad", t("sumSeasonBad"), d.x.seasonBad, t("unitTimes")));
+  body.appendChild(table);
+  if (d.swaps.length) { // (no strip on a day without swaps)
+    const strip = el("div", "sum-swaps");
+    strip.append(withIcon(html("sum-swap-n", "sumSwapCount", { n: d.swaps.length }), "swap"), el("i", "sum-swap-rule"),
+      html("sum-swap-cost", "sumSwapCost", { fees: d.swaps.reduce((s, l) => s + (l.cost || 0), 0) }));
+    body.appendChild(strip);
+  }
+  // The dishes found today, as a digest (the user, 12/12 night: "固定弹窗＋新菜摘要"; the card never grows with the day's
+  // finds): one dish, its picture and full name; two or three, a small picture and the name each in one compact row;
+  // four or more, the first three and "另有 N 道 · 查看全部", which opens the whole list over the middle of the card
+  // (not there by default). Today's unlocks under them, only when there are some (no more "今日解锁：无").
+  const n = d.newRecipes.length;
+  let unlockLine = null;
+  if (d.unlocks.length) {
+    unlockLine = el("div", "sum-unlocks");
+    unlockLine.appendChild(el("span", "", t("sumUnlocked") + t("colon")));
+    for (const k of d.unlocks) { const chip = el("span", "sum-chip"); chip.append(ingredientArt(k), el("span", "", ingName(k))); unlockLine.appendChild(chip); }
+  }
+  const dishItem = r => { const it = el("div", "sum-dish"); it.title = dishName(r); it.append(dishArt(r), el("span", "sum-dish-name", dishName(r))); return it; };
+  let sheet = null, moreBtn = null;
+  const openList = () => { // the whole list, over the stats and the digest; the card keeps its size and 下一天 its place
+    if (!sheet) {
+      sheet = el("div", "sum-sheet");
+      sheet.setAttribute("role", "region");
+      sheet.setAttribute("aria-label", t("sumNewDishesN", { n }));
+      const top = el("div", "sum-panel-top"), back = el("button", "sum-more-btn back", t("sumLess"));
+      back.type = "button";
+      back.onclick = () => { sheet.hidden = true; moreBtn.focus(); };
+      top.append(el("span", "sum-tag", t("sumNewDishesN", { n })), back);
+      const list = el("div", "sum-dishes all");
+      d.newRecipes.forEach(r => list.appendChild(dishItem(r)));
+      sheet.append(top, list);
+      body.appendChild(sheet);
+    }
+    body.scrollTop = 0;
+    sheet.hidden = false;
+    sheet.querySelector("button").focus();
+  };
+  if (n || unlockLine) {
+    const panel = el("section", "sum-panel " + (n === 1 ? "one" : n ? "few" : "no-dish"));
+    if (n === 1) {
+      const r = d.newRecipes[0], words = el("div", "sum-panel-words");
+      words.append(el("span", "sum-tag", t("sumNewDishes")), el("div", "sum-dish-name", dishName(r)));
+      if (unlockLine) words.appendChild(unlockLine);
+      panel.append(dishArt(r), words);
+    } else if (n) {
+      const top = el("div", "sum-panel-top");
+      top.appendChild(el("span", "sum-tag", t("sumNewDishesN", { n })));
+      if (n > 3) {
+        moreBtn = el("button", "sum-more-btn", t("sumMoreDishes", { n: n - 3 }));
+        moreBtn.type = "button";
+        moreBtn.onclick = openList;
+        top.appendChild(moreBtn);
+      }
+      const row = el("div", "sum-dishes n" + Math.min(n, 3));
+      d.newRecipes.slice(0, 3).forEach(r => row.appendChild(dishItem(r)));
+      panel.append(top, row);
+      if (unlockLine) panel.appendChild(unlockLine);
+    } else panel.appendChild(withIcon(unlockLine, "unlock", "sum-unlock-icon"));
+    body.appendChild(panel);
+  }
+  // Jay takes the dishes nobody bought before the shop opens (data/game_data.js collectLeftoverDishes): one quiet line,
+  // only when there are some
+  if (D.collectLeftoverDishes && !d.last && d.leftovers) body.appendChild(withIcon(el("p", "sum-discard", t("sumDiscard", { n: d.leftovers })), "discard"));
+
+  const foot = el("div", "sum-foot");
+  if (!d.last) foot.appendChild(withIcon(el("p", "sum-hint", t("sumRestock")), "restock"));
+  const next = el("button", "btn red sum-next");
+  next.type = "button";
+  next.append(el("span", "", d.last ? t("seeResults") : t("nextDay")), el("span", "sum-arrow", "→"));
+  next.onclick = done;
+  foot.appendChild(next);
+  const all = document.createDocumentFragment();
+  all.append(head, body, foot);
+  return all;
 }
 
-// Everything carries over except the market (new offer, new stock) and today's customers.
+// Everything carries over except the market (new offer, new stock), today's customers and (data/game_data.js
+// collectLeftoverDishes) the dishes nobody bought, which Jay takes away before the shop opens.
 function startNextDay() {
+  // where the leftover dishes sit on the tray, for Jay's pickup (before render() redraws it without them)
+  const leftovers = D.collectLeftoverDishes ? state.dishes.slice() : [];
+  const spots = leftovers.map(d => { const n = document.querySelector(`#tray .tray-dish[data-id="${d.id}"]`); return n && stageXY(n); });
+  if (leftovers.length) {
+    state.dishes = [];
+    selectedDish = null;
+    logAction("leftovers_taken", { n: leftovers.length, dishes: leftovers.map(d => d.recipeId).join("|") });
+  }
   state.day++;
+  state.dayEnded = false;
   state.spawnedToday = 0;
   state.servedToday = 0;
   state.coinsToday = 0;
@@ -1754,6 +2061,7 @@ function startNextDay() {
   setSwapNudge(false);
   logAction("day_start");
   makeMarket();
+  setBottomTab("market"); // the morning market
   setRollCaption(null);
   render();
   // Show that the market restocked: the new foods pop onto the shelf. (No message listing them and today's known
@@ -1761,13 +2069,66 @@ function startNextDay() {
   if (fxOn()) document.querySelectorAll("#shop .crate").forEach((c, i) => c.animate(
     [{ transform: "translateY(-24px) scale(.7)", opacity: 0 }, { transform: "none", opacity: 1 }],
     { duration: 420, delay: 200 + i * 90, easing: "cubic-bezier(.3,1.5,.5,1)", fill: "backwards" }));
+  if (leftovers.length) collectLeftovers(leftovers, spots);
   checkStuck();
+}
+
+// The morning pickup (the user, 12/11 night: "到了第二天没卖出去的菜会在开业前回收，让jay骑车来收走"): the dishes are
+// already gone from the game (and the save); this shows it: Jay rides in along the back to the door, yesterday's
+// dishes fly from the tray onto his scooter, and he rides off; a message says how many. Bought food meanwhile waits
+// for his next trip (trip is taken). With effects off, only the message.
+function collectLeftovers(dishes, spots) {
+  toast(t("leftoversTaken", { n: dishes.length }));
+  if (!jayDelivers() || trip) return;
+  const node = el("div", "jay");
+  const img = uiImg(D.ui.delivery, "jay-img");
+  node.append(img);
+  node.style.left = "108%";
+  const behind = behindCounter();
+  if (behind) {
+    const h = $("scene").clientHeight, line = h * (sceneUi("counterTopY") ?? 66) / 100;
+    const tall = jayWidth() * (img.naturalWidth ? img.naturalHeight / img.naturalWidth : 0.914);
+    node.style.bottom = Math.round(h - line - tall * JAY_HIDDEN) + "px";
+  }
+  $("scene").appendChild(node);
+  const mine = trip = { items: [], node, dropped: true, game: tripGame, pickup: true };
+  sfx.honk();
+  void node.offsetWidth;
+  node.classList.add("riding");
+  node.style.left = (behind ? doorX() + 6 : JAY_STOP_X) + "%";
+  setTimeout(() => {
+    if (mine.game !== tripGame) return;
+    node.classList.remove("riding");
+    node.classList.add("stopped");
+    const box = stageXY(img), fallback = stageXY($("tray"));
+    dishes.forEach((d, i) => {
+      const from = spots[i] || fallback, to = { x: box.x + 40, y: box.y - 10 };
+      const f = uiImg(recipeById(d.recipeId).art, "fly-food");
+      f.style.left = from.x + "px"; f.style.top = from.y + "px";
+      $("fx").appendChild(f);
+      f.animate([{ transform: "translate(0,0) scale(.9)", opacity: 1 },
+                 { transform: `translate(${(to.x - from.x) / 2}px, ${Math.min(0, to.y - from.y) - 120}px) scale(1)`, opacity: 1, offset: .45 },
+                 { transform: `translate(${to.x - from.x}px, ${to.y - from.y}px) scale(.45)`, opacity: .3 }],
+                { duration: 650, delay: i * 110, easing: "cubic-bezier(.4,0,.6,1)", fill: "backwards" }).onfinish = () => { f.remove(); sfx.pop(); };
+    });
+    setTimeout(() => {
+      if (mine.game !== tripGame) return;
+      node.classList.remove("stopped");
+      node.classList.add("riding", "leaving");
+      node.style.left = "-30%";
+      setTimeout(() => {
+        node.remove();
+        if (trip === mine) trip = null;
+        if (parcels.length && mine.game === tripGame) startTrip();
+      }, RIDE_OUT_MS);
+    }, 700 + dishes.length * 110);
+  }, RIDE_IN_MS);
 }
 
 // Can the player still make some dish of at least `minQ` stars from what they own plus
 // today's market, with the coins they have, at today's price? An n-star unit takes 2^(n-1) one-star
-// units of the same food (merged), so the missing ones are bought at 1★.
-function canMakeDish(minQ) {
+// units of the same food (merged), so the missing ones are bought at 1★. `ok(recipe)`: only dishes that pass it.
+function canMakeDish(minQ, ok = () => true) {
   const owned = [...state.inventory, ...state.pot.filter(Boolean)];
   const costFor = (type, q) => {
     if (owned.some(i => i.type === type && i.q >= q)) return 0;
@@ -1779,9 +2140,10 @@ function canMakeDish(minQ) {
   };
   const costOf = (r, q) => r.ingredients.reduce((s, i) => s + costFor(i, q), 0);
   const makeable = r => state.poolRecipes.includes(r.id) && r.ingredients.every(i => state.unlocked.includes(i));
-  if (D.recipes.some(r => makeable(r) && costOf(r, minQ) <= state.coins)) return true;
+  if (D.recipes.some(r => makeable(r) && ok(r) && costOf(r, minQ) <= state.coins)) return true;
   // or cook a second copy of a ready dish that is one star short, and merge the two
-  return minQ > 0 && state.dishes.some(d => d.q === minQ - 1 && costOf(recipeById(d.recipeId), d.q) <= state.coins);
+  return minQ > 0 && state.dishes.some(d => d.q === minQ - 1 && ok(recipeById(d.recipeId))
+    && costOf(recipeById(d.recipeId), d.q) <= state.coins);
 }
 
 // Nothing to sell right now, but swapping a customer (↻) may help: once a day a toast and a tip say
@@ -1798,44 +2160,47 @@ function hintSwap() {
   showTip("swap", "#order-rail .slip.arrived .swap-corner", "right");
 }
 
-// The highest star tier the ready dishes reach, counting merges of identical dishes (2 x 1★ -> 2★).
-function bestDishQ() {
-  let best = -1;
+// The highest star tier each dish on the tray reaches, counting merges of identical dishes (2 x 1★ -> 2★):
+// recipe id -> star index.
+function readyBestQ() {
   const counts = new Map(); // recipe -> dishes per star tier
   for (const d of state.dishes) {
     if (!counts.has(d.recipeId)) counts.set(d.recipeId, new Array(QUALITY_COUNT).fill(0));
     counts.get(d.recipeId)[d.q]++;
   }
-  for (const c of counts.values()) {
+  const best = new Map();
+  for (const [id, c] of counts) {
     for (let q = 0; q < QUALITY_COUNT; q++) {
       if (q + 1 < QUALITY_COUNT) c[q + 1] += Math.floor(c[q] / 2);
-      if (c[q] > 0) best = Math.max(best, q);
+      if (c[q] > 0) best.set(id, q);
     }
   }
   return best;
 }
 
-// Stuck = no dish anyone at the counter will accept, no free spot for a customer who might
-// accept one, and no dish that could still be made for the customers who can come. If swapping a
-// customer could still help, the player is told to; otherwise the game ends (there is no closing
+// Stuck = no dish anyone at the counter will take (too few stars, or since the 12/11 sheet a Food Critic's refusal),
+// no free spot for a customer who might take one, and no dish that could still be made for the customers who can
+// come. If swapping a customer could still help, the player is told to; otherwise the game ends (there is no closing
 // early, so the day cannot end without its sales).
 function checkStuck() {
   if (state.over || seasoning || customerRolling) return; // a customer on the way is checked when they arrive
   setSwapNudge(false);
-  const top = bestDishQ(); // ready dishes, merged where possible
+  const ready = [...readyBestQ()]; // ready dishes, merged where possible
   const waiting = state.counter.filter(Boolean);
-  if (waiting.some(c => top >= c.minQ)) return;
+  if (waiting.some(c => ready.some(([recipeId, q]) => takesDish({ recipeId, q }, c)))) return;
   const canRollMore = canArrive(); // one of today's customers can still come
   if (!canRollMore && !waiting.length) return; // nobody left to sell to today (the day ends with the last sale)
   if (state.dishes.length && canRollMore) return; // the next customer may accept a ready dish
-  // Star tier needed: the easiest customer waiting, or 1★ if another customer can still come.
-  const need = canRollMore ? 0 : Math.min(...waiting.map(c => c.minQ));
-  if (canMakeDish(need)) return;
-  // No free rescue (the user, 12/10: "免费兜底机制不要保留"): the sheet's FREE_FALLBACK_UNITS is not read.
+  // a dish that can still be made: any 1★ dish if another customer can still come, or one a waiting customer takes
+  if (canRollMore && canMakeDish(0)) return;
+  if (waiting.some(c => canMakeDish(c.minQ, r => takesDish({ recipeId: r.id, q: c.minQ }, c)))) return;
+  // No free rescue (the user, 12/10: "免费兜底机制不要保留"; asked again on 12/11, when the sheet brought back a
+  // once-a-day emergency rescue of a free Strawberry and Garlic, they kept it out): FREE_FALLBACK_* are not read.
   // A swapped-in customer may take a dish you have or can make (students take 1★).
   if (waiting.length && refreshAffordable() && (state.dishes.length || canMakeDish(0))) return hintSwap();
+  const need = canRollMore ? 0 : Math.min(...waiting.map(c => c.minQ));
   const broke = state.market.some(m => m.stock > 0 && state.coins < marketPrice(m.type));
-  endGame("stuck", state.dishes.length || need > 0 ? "stuckPicky" : broke ? "stuckBroke" : "stuckSoldOut");
+  endGame("stuck", state.dishes.length || need > 0 || canMakeDish(0) ? "stuckPicky" : broke ? "stuckBroke" : "stuckSoldOut");
 }
 
 function endGame(kind, reasonKey) {
@@ -1844,6 +2209,15 @@ function endGame(kind, reasonKey) {
   const x = tally(state.log);
   logAction("game_end", { kind, reason: reasonKey || "", days: state.day, discovered: state.knownRecipes.length,
     poolRecipes: state.poolRecipes.length, earned: state.earnedTotal });
+  if (kind === "win") {
+    // the clear is recorded at once (before anything could start a new game); its summary opens after the card of the
+    // dish that completed the menu (that card opens a moment after cooking)
+    const rec = recordClear();
+    setTimeout(() => sfx.fanfare(), 300);
+    render();
+    setTimeout(() => showModal(clearSummaryOpts(rec, "now")), 750);
+    return;
+  }
   const title = kind === "win" ? t("winTitle", { n: state.day })
     : kind === "days" ? t("daysTitle", { n: state.day }) : t("stuckTitle", { n: state.day });
   const sub = kind === "win" ? t("winSub") : kind === "days" ? t("daysSub") : t(reasonKey);
@@ -1855,7 +2229,7 @@ function endGame(kind, reasonKey) {
       t("winRecipes", { n: found, total: state.poolRecipes.length }),
       t("winEarned", { n: state.earnedTotal }),
       t("winServed", { n: x.served }),
-      t("sumRewards", { tips: x.tips, wants: x.wants, discovery: x.discovery, mismatches: x.mismatches }),
+      t("sumRewards", { rewards: x.rewards, discovery: x.discovery, discounted: x.discounted }),
       t("winSeason", { ok: x.seasonOk, bad: x.seasonBad }),
       t("winMerges", { n: x.merges }),
       t("winMisses", { n: x.misses }),
@@ -1868,40 +2242,395 @@ function endGame(kind, reasonKey) {
   render();
 }
 
+// ---------- clears: every game won, kept in this browser (the user, 12/12 night) ----------
+// Each win is recorded on its own (localStorage "wk_clears"), apart from the game in progress, so a new game never
+// touches them: the day it was won (the player's own clock), the final numbers, its 厨房回忆 and its recipe book,
+// worked out from that game's own log when it is won, never later from another game. One record per game (its gameId),
+// however often its summary opens. Records hold ids only (recipes, foods, classmates); the pictures come from the art.
+const CLEARS_KEY = "wk_clears";
+function readClears() { // null: something is stored there but can't be read, and then it is never written over
+  try {
+    const raw = localStorage.getItem(CLEARS_KEY);
+    if (!raw) return [];
+    const list = JSON.parse(raw);
+    return Array.isArray(list) ? list.filter(r => r && typeof r === "object" && r.gameId) : null;
+  } catch (e) { return null; }
+}
+function writeClears(list) {
+  try { localStorage.setItem(CLEARS_KEY, JSON.stringify(list)); return true; } catch (e) { return false; }
+}
+// What the summary, the 厨房回忆 and the read-only recipe book of a won game need, from its state and its log.
+function clearRecord(st) {
+  const log = st.log || [];
+  const found = st.knownRecipes.filter(id => st.poolRecipes.includes(id)).length;
+  return { v: 1, gameId: st.gameId, at: Date.now(), days: st.day, found, total: st.poolRecipes.length,
+    allUnlocked: st.pool.every(k => st.unlocked.includes(k)), earned: st.earnedTotal, ...tally(log), memo: kitchenMemories(st),
+    book: { pool: st.pool.slice(), poolRecipes: st.poolRecipes.slice(), knownRecipes: st.knownRecipes.slice(),
+      unlocked: st.unlocked.slice(), unlockOrder: st.unlockOrder.slice(), failedPairs: st.failedPairs.slice(),
+      finds: log.filter(l => l.action === "cook" && l.newRecipe && recipeById(l.dish)).map(l => ({ dish: l.dish, day: l.day })) } };
+}
+// 厨房回忆, from the log alone. Only successful serves count as sales and meals (a swapped, waiting or refusing customer
+// is no serve); merges, seasoning and dishes thrown away are no sales; a pair with no dish is no discovery; the dishes
+// known at the start were never discovered. A log without its start (an older save) is not complete: nothing is
+// guessed. Classmates (who they looked like) are logged with each serve since 12/12 night: a game that has serves
+// without them has no friends' record.
+function kitchenMemories(st) {
+  const log = st.log || [];
+  if (!log.some(l => l.action === "game_start")) return { complete: false };
+  const finds = log.filter(l => l.action === "cook" && l.newRecipe && recipeById(l.dish));
+  const found = st.knownRecipes.filter(id => st.poolRecipes.includes(id)).length;
+  const serves = log.filter(l => l.action === "serve" && recipeById(l.dish));
+  const sold = new Map();
+  for (const l of serves) sold.set(l.dish, (sold.get(l.dish) || 0) + 1);
+  const most = Math.max(0, ...sold.values());
+  const totalOf = l => l.total ?? ((l.paid || 0) + (l.reward || 0) + (l.discovery || 0));
+  const best = Math.max(0, ...serves.map(totalOf));
+  const meals = new Map(), types = {};
+  for (const l of serves) {
+    if (l.look && lookName(l.look)) meals.set(l.look, (meals.get(l.look) || 0) + 1); // (a classmate, not a type's own picture)
+    types[l.customer] = (types[l.customer] || 0) + 1;
+  }
+  return {
+    complete: true, served: serves.length,
+    first: finds.length ? { dish: finds[0].dish, day: finds[0].day } : null,
+    last: found >= st.poolRecipes.length && finds.length ? { dish: finds[finds.length - 1].dish, day: finds[finds.length - 1].day } : null,
+    popular: most ? { n: most, dishes: [...sold].filter(([, n]) => n === most).map(([id]) => id) } : null,
+    best: best ? serves.filter(l => totalOf(l) === best).map(l => ({ dish: l.dish, look: l.look || "", type: l.customer, day: l.day,
+      total: best, paid: l.paid || 0, reward: (l.reward || 0) + (l.tip || 0) + (l.wantBonus || 0), discovery: l.discovery || 0 })) : [],
+    friends: serves.length && serves.every(l => l.look) ? [...meals].map(([look, n]) => ({ look, n })).sort((a, b) => b.n - a.n) : null,
+    types
+  };
+}
+// The game just won, recorded once; the summary shows the record (and says so if it could not be stored).
+function recordClear() {
+  const rec = clearRecord(state), list = readClears();
+  if (list === null) return Object.assign(rec, { unsaved: true });
+  const had = list.find(r => r.gameId === rec.gameId);
+  if (had) return had;
+  list.push(rec);
+  return writeClears(list) ? rec : Object.assign(rec, { unsaved: true });
+}
+function clearNumber(rec) { // "第 N 次通关": its place among the clears, oldest first
+  const list = readClears() || [];
+  const i = [...list].sort((a, b) => a.at - b.at).findIndex(r => r.gameId === rec.gameId);
+  return i < 0 ? list.length + 1 : i + 1;
+}
+function clearDate(rec) {
+  return new Date(rec.at).toLocaleDateString(isZh() ? "zh-CN" : "en-US", { year: "numeric", month: "long", day: "numeric" });
+}
+// the popups of these screens replace one another, never the queue behind them
+function goModal(opts) { if (modalQueue.length) modalQueue[0] = opts; else modalQueue.push(opts); openNextModal(); }
+// A card sized in screen pixels (--u, like the day's summary) drawn smaller on a short screen, down to 60%.
+function fitCardU(cls, extra = 70) {
+  const card = $("modal-card");
+  if (!card.classList.contains(cls)) return;
+  card.style.removeProperty("--u");
+  const px = parseFloat(getComputedStyle($("stage")).getPropertyValue("--px")) || 1;
+  const natural = card.scrollHeight + extra * px, room = $("modal").clientHeight;
+  if (natural > room) card.style.setProperty("--u", (px * Math.max(0.6, room / natural)).toFixed(4) + "px");
+}
+function inlineIcon(path) {
+  const s = el("span", "cs-svg");
+  s.innerHTML = `<svg viewBox="0 0 24 24" aria-hidden="true">${path}</svg>`;
+  return s;
+}
+
+// The summary of a won game, like the user's reference picture (12/12 night): a gold medal over the card,
+// "怪味菜单集齐！", "88 / 88 道菜谱" on a gold band, "全部食材已解锁", the three main numbers, then six smaller ones with
+// icons, and the buttons. Just won: 厨房回忆 | 再玩一次 | 回顾菜单 (再玩一次 asks first); from the clear records:
+// 厨房回忆 | 返回通关记录 | 回顾菜单. It shows the record only, never the game being played.
+function clearSummaryOpts(rec, from) {
+  return { cardClass: "clear-sum", custom: () => buildClearSummary(rec, from), fit: () => fitCardU("clear-sum") };
+}
+function buildClearSummary(rec, from) {
+  const shown = v => (v === undefined || v === null || Number.isNaN(v) ? t("noRecord") : v);
+  const all = document.createDocumentFragment();
+  const head = el("div", "cs-head");
+  const medal = el("div", "cs-medal");
+  medal.innerHTML = `<svg viewBox="0 0 120 120" aria-hidden="true">
+    <path d="M38 78 L28 116 L44 107 L53 119 L60 84Z" fill="#C8102E"/><path d="M82 78 L92 116 L76 107 L67 119 L60 84Z" fill="#A50D24"/>
+    <circle cx="60" cy="50" r="42" fill="#E2B04A" stroke="#B8801E" stroke-width="4"/>
+    <circle cx="60" cy="50" r="32" fill="#F6CF6A" stroke="#D49A2A" stroke-width="2.5"/>
+    <path d="M45 60 h30 v9 h-30z M43 46 a8 8 0 0 1 8 -12 a11 11 0 0 1 18 0 a8 8 0 0 1 8 12 q0 8 -4 14 h-26 q-4 -6 -4 -14z"
+      fill="#FFFDF5" stroke="#B8801E" stroke-width="2.6" stroke-linejoin="round"/></svg>`;
+  if (from === "history") head.appendChild(el("p", "cs-when", t("clearWhen", { n: clearNumber(rec), date: clearDate(rec) })));
+  head.append(medal, el("h1", "cs-title", t("clearTitle")), el("p", "cs-sub", t("clearSub")));
+  const band = el("div", "cs-band");
+  band.append(el("b", "", `${shown(rec.found)} / ${shown(rec.total)}`), el("span", "", t("clearRecipes")));
+  head.appendChild(band);
+  if (rec.allUnlocked) head.appendChild(el("div", "cs-unlocked", t("clearAllUnlocked")));
+  const big = el("div", "cs-big");
+  for (const [label, v, unit] of [[t("clearDays"), rec.days, t("unitDays")], [t("clearEarned"), rec.earned, t("sumCoins")],
+    [t("clearServed"), rec.served, t("unitGuests")]]) {
+    const c = el("div", "cs-stat"), n = el("div", "cs-num");
+    n.append(el("b", "", shown(v)), el("span", "", v === undefined ? "" : unit));
+    c.append(el("div", "cs-label", label), n);
+    big.appendChild(c);
+  }
+  const small = el("div", "cs-small");
+  const item = (icon, text) => { const r = el("div", "cs-item"); if (icon) r.appendChild(icon); r.appendChild(el("span", "", text)); return r; };
+  small.append(
+    item(sumIcon("perfect", "cs-icon"), t("csRewards", { n: shown(rec.rewards) })),
+    item(sumIcon("newDish", "cs-icon"), t("csDiscovery", { n: shown(rec.discovery) })),
+    item(sumIcon("halfPaid", "cs-icon"), t("csDiscounted", { n: shown(rec.discounted) })),
+    item(inlineIcon('<rect x="3" y="12" width="8" height="8" rx="1.5"/><rect x="13" y="12" width="8" height="8" rx="1.5"/><rect x="8" y="3" width="8" height="8" rx="1.5"/>'),
+      t("csMerges", { n: shown(rec.merges) })),
+    item(inlineIcon('<path d="M6 6 L18 18 M18 6 L6 18"/>'), t("csMisses", { n: shown(rec.misses) })),
+    item(sumIcon("seasonOk", "cs-icon"), t("csSeason", { ok: shown(rec.seasonOk), bad: shown(rec.seasonBad) })));
+  const body = el("div", "cs-body");
+  body.append(big, el("i", "cs-rule"), small);
+  if (rec.unsaved && from === "now") body.appendChild(el("p", "cs-unsaved", t("clearUnsaved")));
+  const foot = el("div", "cs-foot");
+  const memo = el("button", "btn cream cs-side", t("memoBtn")), menu = el("button", "btn cream cs-side", t("menuReview"));
+  const main = el("button", "btn red cs-main", from === "now" ? t("playAgain") : t("backToClears"));
+  for (const b of [memo, main, menu]) b.type = "button";
+  memo.onclick = () => showMemories(rec, from);
+  menu.onclick = () => reviewBook(rec, from);
+  main.onclick = from === "now" ? () => confirmAgain(rec) : () => showClears();
+  foot.append(memo, main, menu);
+  all.append(head, body, foot);
+  return all;
+}
+// "再玩一次" asks first: the game just won is kept in the clear records, the new game starts from day 1
+function confirmAgain(rec) {
+  goModal({ cardClass: "ask-card", custom: () => {
+    const f = document.createDocumentFragment(), row = el("div", "ask-row");
+    const no = el("button", "btn cream", t("againNo")), yes = el("button", "btn red", t("playAgain"));
+    no.type = yes.type = "button";
+    no.onclick = () => goModal(clearSummaryOpts(rec, "now"));
+    yes.onclick = () => newGame(); // (it closes every popup)
+    row.append(no, yes);
+    f.append(el("h1", "", t("againTitle")), el("p", "ask-line", t(rec.unsaved ? "againLineUnsaved" : "againLine")), row);
+    return f;
+  } });
+}
+
+// 厨房回忆 (the user, 12/12 night): two tabs, 招牌记忆 (the default) and 店里的朋友, from the record of that game only;
+// "返回总结" goes back to the summary it was opened from.
+let memoTab = "dishes", memoBoardOpen = false;
+function showMemories(rec, from) {
+  memoTab = "dishes";
+  memoBoardOpen = false;
+  goModal({ cardClass: "memo-card", custom: () => buildMemories(rec, from) });
+}
+function buildMemories(rec, from) {
+  const all = document.createDocumentFragment(), tabs = el("div", "memo-tabs"), page = el("div", "memo-page");
+  const m = rec.memo || { complete: false };
+  const draw = () => {
+    tabs.innerHTML = "";
+    for (const [id, label] of [["dishes", t("memoDishes")], ["friends", t("memoFriends")]]) {
+      const b = el("button", "memo-tab" + (memoTab === id ? " on" : ""), label);
+      b.type = "button";
+      b.setAttribute("aria-pressed", memoTab === id ? "true" : "false");
+      b.onclick = () => { memoTab = id; draw(); };
+      tabs.appendChild(b);
+    }
+    page.innerHTML = "";
+    page.scrollTop = 0;
+    if (!m.complete) page.appendChild(el("p", "memo-none", t("memoIncomplete")));
+    else if (memoTab === "dishes") drawMemoDishes(page, m);
+    else drawMemoFriends(page, m, draw);
+  };
+  draw();
+  const back = el("button", "btn cream memo-back", t("backToSummary"));
+  back.type = "button";
+  back.onclick = () => goModal(clearSummaryOpts(rec, from));
+  all.append(el("h1", "memo-title", t("memoTitle")), tabs, page, back);
+  return all;
+}
+function memoDishArt(id) {
+  const r = recipeById(id);
+  if (!r) return el("div", "art");
+  const a = dishArt(r, 0);
+  a.title = dishName(r);
+  return a;
+}
+function memoCard(label, cls) {
+  const c = el("section", "memo-cell " + (cls || ""));
+  c.appendChild(el("h3", "memo-label", label));
+  return c;
+}
+// a classmate's happy face, cut to a round portrait (their plain picture if the face is missing)
+function memoAvatar(look, cls = "memo-ava") {
+  const a = el("span", cls), face = artPath(faceFile(look, "happy"));
+  a.style.backgroundImage = `url("${face}")`;
+  const probe = new Image();
+  probe.onerror = () => { a.style.backgroundImage = `url("${artPath(look)}")`; };
+  probe.src = face;
+  return a;
+}
+function memoWho(look, type) { return (look && lookName(look)) || (D.customerTypes[type] ? typeName(type) : t("noRecord")); }
+function drawMemoDishes(page, m) {
+  const grid = el("div", "memo-grid");
+  const dishRow = (ids, lines, tie) => {
+    const row = el("div", "memo-dish");
+    row.appendChild(memoDishArt(ids[0]));
+    const words = el("div", "memo-words"), name = el("div", "memo-name");
+    name.textContent = ids.map(id => recipeById(id) ? dishName(recipeById(id)) : t("noRecord")).join(t("listSep"));
+    name.title = name.textContent;
+    if (tie) words.appendChild(el("span", "memo-tie", t("memoTie")));
+    words.appendChild(name);
+    for (const l of lines) words.appendChild(el("div", "memo-line", l));
+    row.appendChild(words);
+    return row;
+  };
+  // 1 第一份灵感
+  const first = memoCard(t("memoFirst"));
+  first.appendChild(m.first ? dishRow([m.first.dish], [t("memoFoundDay", { n: m.first.day })]) : el("p", "memo-empty", t("noRecord")));
+  // 2 店里的人气王
+  const pop = memoCard(t("memoPopular"));
+  pop.appendChild(m.popular ? dishRow(m.popular.dishes, [t("memoSold", { n: m.popular.n })], m.popular.dishes.length > 1)
+    : el("p", "memo-empty", t("memoNoSales")));
+  // 3 最值钱的一单: what came in for it, then the dish's money and the order's rewards apart
+  const best = memoCard(t("memoBest"), "best");
+  if (m.best && m.best.length) {
+    const o = m.best[0], row = dishRow([o.dish], [], m.best.length > 1);
+    const who = el("div", "memo-who");
+    if (o.look) who.appendChild(memoAvatar(o.look, "memo-ava small"));
+    who.appendChild(el("span", "", `${memoWho(o.look, o.type)} · ${t("memoDay", { n: o.day })}`));
+    const words = row.querySelector(".memo-words");
+    words.appendChild(who);
+    words.appendChild(el("div", "memo-big", t("memoEarned", { n: o.total })));
+    const parts = [t("memoPaid", { n: o.paid })];
+    if (o.reward) parts.push(t("memoReward", { n: o.reward }));
+    if (o.discovery) parts.push(t("memoFirstSale", { n: o.discovery }));
+    words.appendChild(el("div", "memo-small", parts.join(" · ")));
+    if (m.best.length > 1) words.appendChild(el("div", "memo-small", t("memoTiedOrders", { n: m.best.length })));
+    best.appendChild(row);
+  } else best.appendChild(el("p", "memo-empty", t("memoNoSales")));
+  // 4 菜单的最后一块拼图
+  const last = memoCard(t("memoLast"));
+  last.appendChild(m.last ? dishRow([m.last.dish], [t("memoLastDay", { n: m.last.day })]) : el("p", "memo-empty", t("memoNotYet")));
+  grid.append(first, pop, best, last);
+  page.appendChild(grid);
+}
+function drawMemoFriends(page, m, redraw) {
+  const wrap = el("div", "memo-friends");
+  const f = m.friends;
+  // 1 头号熟客
+  const top = memoCard(t("memoTop"), "top");
+  if (f && f.length) {
+    const most = f[0].n, tied = f.filter(x => x.n === most), who = el("div", "memo-topwho");
+    who.appendChild(memoAvatar(tied[0].look, "memo-ava big"));
+    const words = el("div", "memo-words");
+    if (tied.length > 1) words.appendChild(el("span", "memo-tie", t("memoTie")));
+    words.append(el("div", "memo-name", tied.map(x => memoWho(x.look)).join(t("listSep"))), el("div", "memo-line", t("memoAte", { n: most })));
+    who.appendChild(words);
+    top.appendChild(who);
+  } else top.appendChild(el("p", "memo-empty", t("memoIncomplete")));
+  // 2 招待过哪些顾客: successful serves by the type they came as each time
+  const types = memoCard(t("memoTypes"), "types"), row = el("div", "memo-types");
+  for (const type of Object.keys(D.customerTypes)) {
+    const cell = el("div", "memo-type"), stampEl = el("span", "type-stamp", typeStampName(type));
+    stampEl.style.color = typeStampColor(type);
+    cell.append(stampEl, el("b", "", (m.types && m.types[type]) || 0), el("span", "", t("memoGuests")));
+    row.appendChild(cell);
+  }
+  types.appendChild(row);
+  // 3 熟客榜: places 1-3 (equal meals share a place); a tie at the edge can be opened
+  const board = memoCard(t("memoBoard"), "board");
+  if (f && f.length) {
+    const ranked = f.map(x => ({ ...x, rank: 1 + f.filter(y => y.n > x.n).length })).filter(x => x.rank <= 3);
+    const shown = memoBoardOpen ? ranked : ranked.slice(0, 3), list = el("ol", "memo-board");
+    for (const x of shown) {
+      const li = el("li", "memo-rank"), name = el("span", "memo-rname", memoWho(x.look));
+      if (f.filter(y => y.n === x.n).length > 1) name.appendChild(el("span", "memo-tie", t("memoTie"))); // (a shared place says so)
+      li.append(el("b", "memo-place", t("memoPlace", { n: x.rank })), memoAvatar(x.look, "memo-ava small"),
+        name, el("span", "memo-meals", t("memoMeals", { n: x.n })));
+      list.appendChild(li);
+    }
+    board.appendChild(list);
+    if (ranked.length > 3) {
+      const more = el("button", "memo-more", memoBoardOpen ? t("memoLess") : t("memoMoreTied", { n: ranked.length - 3 }));
+      more.type = "button";
+      more.onclick = () => { memoBoardOpen = !memoBoardOpen; redraw(); };
+      board.appendChild(more);
+    }
+  } else board.appendChild(el("p", "memo-empty", t("memoIncomplete")));
+  wrap.append(top, types, board);
+  page.appendChild(wrap);
+}
+
+// 通关记录 (from the cover): every clear, the latest first; "查看总结" opens that game's own summary.
+function showClears() { goModal({ cardClass: "clears-card", custom: () => buildClears() }); }
+function buildClears() {
+  const all = document.createDocumentFragment(), list = readClears(), box = el("div", "clears-list");
+  if (list === null) box.appendChild(el("p", "clears-empty", t("clearsUnreadable")));
+  else if (!list.length) box.appendChild(el("p", "clears-empty", t("clearsEmpty")));
+  else {
+    const order = [...list].sort((a, b) => a.at - b.at);
+    for (const rec of [...order].reverse()) {
+      const row = el("div", "clears-row"), words = el("div", "clears-words");
+      const nth = el("b", "", t("clearsNth", { n: order.indexOf(rec) + 1 }) + " · "), day = el("time", "", clearDate(rec));
+      nth.appendChild(day); // (the date never breaks)
+      words.append(nth,
+        el("span", "", t("clearsLine", { days: rec.days, found: rec.found, total: rec.total, earned: rec.earned, served: rec.served })));
+      const view = el("button", "btn cream clears-view", t("clearsView"));
+      view.type = "button";
+      view.onclick = () => goModal(clearSummaryOpts(rec, "history"));
+      row.append(words, view);
+      box.appendChild(row);
+    }
+  }
+  const back = el("button", "btn cream clears-back", t("backToCover"));
+  back.type = "button";
+  back.onclick = () => closeModal();
+  all.append(el("h1", "clears-title", t("clearsTitle")), box, el("p", "clears-note", t("clearsNote")), back);
+  return all;
+}
+// 回顾菜单: the recipe book of that game, read only; closing it goes back to its summary
+function reviewBook(rec, from) {
+  if (!rec.book) { // (a record kept without its menu says so, never an empty book)
+    goModal({ cardClass: "ask-card", custom: () => {
+      const f = document.createDocumentFragment(), row = el("div", "ask-row"), back = el("button", "btn red", t("backToSummary"));
+      back.type = "button";
+      back.onclick = () => goModal(clearSummaryOpts(rec, from));
+      row.appendChild(back);
+      f.append(el("h1", "", t("menuReview")), el("p", "ask-line", t("memoIncomplete")), row);
+      return f;
+    } });
+    return;
+  }
+  bookSrc = rec.book;
+  showRecipeBook({ back: clearSummaryOpts(rec, from) });
+}
+
 // 0 for starting ingredients, otherwise its position in the unlock order (later = higher).
 function unlockRank(type) {
   if (D.ingredients[type].start) return 0;
-  const i = state.unlockOrder.indexOf(type);
+  const i = bookData().unlockOrder.indexOf(type); // (the book of a clear ranks by that game's unlocks)
   return i < 0 ? 99 : i + 1;
 }
 
-// The recipe book has a tab per taste (playtest 12/9): customers order a taste, so you can look up
-// the dishes you know of that taste. A dish of two tastes is under both. The open tab is remembered
-// while the page is open.
-// Under the tabs, the unlocked foods of that taste (all of them on "All"): pick one to see only its dishes and what
-// it goes with (the user, 12/11: "甜的里面细化到具体哪几个食材 … 然后可以搭配什么").
-let bookTab = "all", bookFood = null;
-function showRecipeBook() {
-  const pool = D.recipes.filter(r => state.poolRecipes.includes(r.id));
-  const known = pool.filter(r => state.knownRecipes.includes(r.id));
-  const tabs = el("div", "book-tabs"), foods = el("div", "book-foods"), page = el("div", "book");
+// The recipe book (the user, 12/12, keeping its look): under the title ("菜谱 68/88") three views, one at a time:
+// 已发现 (the dishes found, the default: look up a recipe at once), 待探索 (the dishes still to find) and 失败记录 (pairs
+// cooked with no dish, on demand). One row of taste tabs (customers order a taste) for the first two; an ingredient
+// filter folded into one entry ("按食材：全部 ▾": open it for the foods, pick one and it folds again: "按食材：草莓 ▾")
+// that all three views follow. The open view, taste and food are remembered while the page is open.
+let bookTab = "all", bookFood = null, bookView = "known", bookFoodsOpen = false, bookFailedAll = false, bookClue = null;
+// the game the book shows: this one, or a clear's record while 回顾菜单 is open (then nothing in it changes a game)
+let bookSrc = null;
+function bookData() { return bookSrc || state; }
+function showRecipeBook(opts = {}) {
+  bookFoodsOpen = false; // (the foods show only while one is being chosen: the user, 12/12 "食材筛选默认折叠")
+  const pool = D.recipes.filter(r => bookData().poolRecipes.includes(r.id));
+  const known = pool.filter(r => bookData().knownRecipes.includes(r.id));
+  const views = el("div", "book-views"), tabs = el("div", "book-tabs"), filter = el("div", "book-filter"), page = el("div", "book");
   const order = Object.keys(D.ingredients);
   const draw = () => {
-    const ofTab = state.unlocked.filter(k => bookTab === "all" || D.ingredients[k].taste === bookTab)
-      .sort((a, b) => order.indexOf(a) - order.indexOf(b));
-    if (bookFood && !ofTab.includes(bookFood)) bookFood = null;
-    foods.innerHTML = "";
-    foods.appendChild(el("span", "book-foods-label", t("bookFoods")));
-    for (const k of [null, ...ofTab]) {
-      const chip = el("button", "food-chip" + (k ? "" : " all") + (k === bookFood ? " on" : ""));
-      chip.type = "button";
-      if (k) { chip.append(ingredientArt(k), el("span", "", ingName(k))); chip.title = t("bookFoodTip", { name: ingName(k) }); }
-      else chip.append(el("span", "", t("bookFoodAll")));
-      chip.setAttribute("aria-pressed", k === bookFood ? "true" : "false");
-      chip.onclick = () => { bookFood = k; draw(); };
-      foods.appendChild(chip);
+    // the three views
+    views.innerHTML = "";
+    for (const [id, label] of [["known", t("bookViewKnown", { n: known.length })], ["explore", t("bookViewExplore", { n: pool.length - known.length })],
+      ["failed", t("bookViewFailed")]]) {
+      const b = el("button", "book-view" + (id === bookView ? " on" : ""), label);
+      b.type = "button";
+      b.setAttribute("aria-pressed", id === bookView ? "true" : "false");
+      b.onclick = () => { bookView = id; bookFoodsOpen = false; draw(); };
+      views.appendChild(b);
     }
+    // the taste tabs (not for failed pairs, which have no taste)
     tabs.innerHTML = "";
+    tabs.hidden = bookView === "failed";
     for (const id of ["all", ...D.tastes.map(x => x.id)]) {
       const of = r => id === "all" || recipeTastes(r).includes(id);
       const n = known.filter(of).length, total = pool.filter(of).length;
@@ -1914,73 +2643,161 @@ function showRecipeBook() {
       tab.onclick = () => { bookTab = id; draw(); };
       tabs.appendChild(tab);
     }
-    drawBookPage(page, pool, bookTab, bookFood);
+    // the ingredient filter, folded: the foods of the open taste (all of them for failed pairs)
+    const ofTab = bookData().unlocked.filter(k => bookView === "failed" || bookTab === "all" || D.ingredients[k].taste === bookTab)
+      .sort((a, b) => order.indexOf(a) - order.indexOf(b));
+    if (bookFood && !ofTab.includes(bookFood)) bookFood = null;
+    filter.innerHTML = "";
+    const pickBtn = el("button", "book-filter-btn" + (bookFoodsOpen ? " open" : "") + (bookFood ? " on" : ""));
+    pickBtn.type = "button";
+    if (bookFood) pickBtn.appendChild(ingredientArt(bookFood));
+    pickBtn.append(el("span", "", t("bookFoodPick", { name: bookFood ? ingName(bookFood) : t("bookFoodAll") })), el("b", "book-caret", "▾"));
+    pickBtn.setAttribute("aria-expanded", bookFoodsOpen ? "true" : "false");
+    pickBtn.onclick = () => { bookFoodsOpen = !bookFoodsOpen; draw(); };
+    filter.appendChild(pickBtn);
+    if (bookFoodsOpen) {
+      const foods = el("div", "book-foods");
+      for (const k of [null, ...ofTab]) {
+        const chip = el("button", "food-chip" + (k ? "" : " all") + (k && k === bookFood ? " on" : ""));
+        chip.type = "button";
+        if (k) { chip.append(ingredientArt(k), el("span", "", ingName(k))); chip.title = t("bookFoodTip", { name: ingName(k) }); }
+        else chip.append(el("span", "", t("bookFoodReset"))); // (not a second "全部" next to the taste row's)
+        chip.setAttribute("aria-pressed", k === bookFood ? "true" : "false");
+        chip.onclick = () => { bookFood = k; bookFoodsOpen = false; bookClue = null; draw(); };
+        foods.appendChild(chip);
+      }
+      filter.appendChild(foods);
+    }
+    page.innerHTML = "";
+    page.scrollTop = 0;
+    if (bookView === "known") drawKnownView(page, pool);
+    else if (bookView === "explore") drawExploreView(page, pool, draw);
+    else drawFailedView(page, draw);
   };
   draw();
   const body = el("div", "book-wrap");
-  body.append(tabs, foods, page);
-  showModal({
+  body.append(views, tabs, filter, page);
+  const modal = {
     title: t("recipeBookTitle", { n: known.length, total: pool.length }),
     body,
-    lines: known.length === pool.length ? [t("allDiscovered")] : []
-  });
+    cardClass: "book-card",
+    lines: known.length === pool.length ? [t("allDiscovered")] : [],
+    // (from a clear's summary: its button says 返回总结 and goes back to it)
+    button: opts.back ? t("backToSummary") : undefined,
+    onClick: opts.back ? () => { bookSrc = null; modalQueue.unshift(opts.back); } : undefined
+  };
+  if (opts.back) goModal(modal); else showModal(modal);
 }
-
-// One tab of the recipe book: "all" or a taste id; with a food picked, that food's page.
-function drawBookPage(page, pool, tab, food) {
-  page.innerHTML = "";
-  page.scrollTop = 0;
-  if (food) { drawFoodPage(page, pool, tab, food); return; }
-  const dishes = pool.filter(r => tab === "all" || recipeTastes(r).includes(tab));
-  const known = dishes.filter(r => state.knownRecipes.includes(r.id));
-  if (known.length) {
-    const list = el("div", "recipe-list");
-    for (const r of known) list.appendChild(knownDishRow(r));
-    page.appendChild(list);
-  } else if (tab !== "all") {
-    page.appendChild(el("p", "book-empty", t("bookNoneYet", { taste: tasteName(tab) })));
+const ofBookTaste = r => bookTab === "all" || recipeTastes(r).includes(bookTab);
+// 已发现: the dishes found, two to a row as before (the picture and the name first, the recipe and base price quieter)
+function drawKnownView(page, pool) {
+  const known = pool.filter(r => bookData().knownRecipes.includes(r.id) && ofBookTaste(r) && (!bookFood || r.ingredients.includes(bookFood)));
+  if (!known.length) {
+    page.appendChild(el("p", "book-empty", bookFood ? t("bookFoodNone", { name: ingName(bookFood) })
+      : bookTab !== "all" ? t("bookNoneYet", { taste: tasteName(bookTab) }) : t("bookNoneAtAll")));
+    return;
   }
-
-  // Hints: undiscovered dishes the player could already cook show only their newer
-  // ingredient ("??? = Avocado + ???"). Dishes needing a locked ingredient are only counted.
-  // The hidden one is always unlocked (a starter, or unlocked before the one shown) but may not be in
-  // the pantry; a note under the title says so (12/10: the user asked whether ??? could be locked).
-  const undiscovered = dishes.filter(r => !state.knownRecipes.includes(r.id));
-  const makeable = undiscovered.filter(r => r.ingredients.every(i => state.unlocked.includes(i)));
-  const lockedCount = undiscovered.length - makeable.length;
-  if (makeable.length > 0) {
-    const hints = el("div", "hints");
-    hints.appendChild(el("h3", "", t("hintTitle", { n: makeable.length })));
-    hints.appendChild(el("p", "hint-note", t("hintNote")));
-    const chips = el("div", "hint-chips");
-    for (const r of makeable) {
-      const reveal = [...r.ingredients].sort((x, y) => unlockRank(y) - unlockRank(x))[0];
-      const chip = el("span", "hint-chip");
-      chip.append(ingredientArt(reveal), el("span", "", t("hintChip", { a: ingName(reveal) })));
-      chips.appendChild(chip);
-    }
-    hints.appendChild(chips);
-    page.appendChild(hints);
-  }
-  if (lockedCount > 0) page.appendChild(el("p", "locked-note", t("lockedMore", { n: lockedCount })));
-
-  // Pairs already tried with no result, so the player doesn't waste food on them again (no taste: "all" only).
-  if (tab === "all" && state.failedPairs.length > 0) {
-    const tried = el("div", "tried");
-    tried.appendChild(el("h3", "", t("triedTitle")));
-    const chips = el("div", "tried-chips");
-    for (const key of state.failedPairs) {
-      const [a, b] = key.split("+").map(ingName);
-      chips.appendChild(el("span", "tried-chip", a + " + " + b));
-    }
-    tried.appendChild(chips);
-    page.appendChild(tried);
-  }
+  const list = el("div", "recipe-list");
+  for (const r of known) list.appendChild(knownDishRow(r));
+  page.appendChild(list);
 }
-
-// One food in the recipe book: the dishes you know with it (of the open tab's taste), then every unlocked food it
-// could go with: ✓ a dish you know (shown), ? not tried yet, ✗ tried with no dish. Nothing about an undiscovered dish
-// is given away beyond how many are left, as the hints already say.
+// 待探索: the dishes not found yet whose two foods are both unlocked (not that they are in the pantry), counted by food
+// instead of one "??? + food" line each: "果冻 · 还有 4 道". A food opened says its clue once ("果冻 + 未知食材 · 还有 4 道")
+// and which unlocked foods were never tried with it. Without a filter each dish counts under its newer food (the other
+// one is older, so always unlocked); with a food picked, its dishes. One sentence explains; the rules are behind "?".
+function drawExploreView(page, pool, redraw) {
+  const left = pool.filter(r => !bookData().knownRecipes.includes(r.id) && ofBookTaste(r));
+  const open = left.filter(r => r.ingredients.every(i => bookData().unlocked.includes(i)));
+  const locked = left.length - open.length;
+  const head = el("div", "explore-head");
+  head.appendChild(el("h3", "", t("exploreTitle")));
+  const note = el("p", "explore-note", t("exploreNote"));
+  const more = el("button", "explore-help", "?");
+  more.type = "button";
+  more.title = t("exploreRules");
+  const rules = el("p", "explore-rules", t("exploreRules"));
+  rules.hidden = true;
+  more.onclick = () => { rules.hidden = !rules.hidden; };
+  note.appendChild(more);
+  head.append(note, rules);
+  page.appendChild(head);
+  const counts = new Map();
+  for (const r of open) {
+    const key = bookFood ? (r.ingredients.includes(bookFood) ? bookFood : null)
+      : [...r.ingredients].sort((x, y) => unlockRank(y) - unlockRank(x))[0];
+    if (key) counts.set(key, (counts.get(key) || 0) + 1);
+  }
+  if (!counts.size) page.appendChild(el("p", "book-empty", t("exploreNone")));
+  else {
+    const table = el("div", "explore-table");
+    const th = el("div", "explore-row head");
+    th.append(el("span", "", t("exploreHeadFood")), el("span", "", t("exploreHeadClue")));
+    table.appendChild(th);
+    for (const [food, n] of [...counts].sort((a, b) => b[1] - a[1] || unlockRank(b[0]) - unlockRank(a[0]))) {
+      const row = el("button", "explore-row" + (bookClue === food ? " open" : ""));
+      row.type = "button";
+      const name = el("span", "explore-food");
+      name.append(ingredientArt(food), el("span", "", ingName(food)));
+      row.append(name, el("span", "explore-left", t("exploreLeft", { n })), el("b", "book-caret", bookClue === food ? "▴" : "▾"));
+      row.onclick = () => { bookClue = bookClue === food ? null : food; redraw(); };
+      table.appendChild(row);
+      if (bookClue === food) {
+        const clue = el("div", "explore-clue");
+        clue.appendChild(el("p", "explore-clue-line", t("exploreClue", { name: ingName(food), n })));
+        const untried = bookData().unlocked.filter(p => p !== food && !bookData().failedPairs.includes(pairKey(food, p))
+          && !pool.some(r => r.ingredients.includes(food) && r.ingredients.includes(p) && bookData().knownRecipes.includes(r.id)));
+        if (untried.length) {
+          const chips = el("div", "explore-partners");
+          chips.appendChild(el("span", "explore-partners-label", t("exploreUntried")));
+          for (const p of untried) { const c = el("span", "pair-chip new"); c.append(ingredientArt(p), el("span", "pair-name", ingName(p))); chips.appendChild(c); }
+          clue.appendChild(chips);
+        }
+        table.appendChild(clue);
+      }
+    }
+    page.appendChild(table);
+  }
+  if (locked > 0) page.appendChild(el("p", "locked-note", t("lockedMore", { n: locked })));
+}
+// 失败记录: on demand. With a food picked, the pairs with it that gave no dish; else a line asking for a food (the foods
+// that have failed pairs to pick from) and "查看全部" for the whole list.
+function drawFailedView(page, redraw) {
+  const pairs = bookData().failedPairs.map(k => k.split("+")).filter(([a, b]) => D.ingredients[a] && D.ingredients[b]);
+  const chipsOf = list => {
+    const box = el("div", "tried-chips");
+    for (const [a, b] of list) box.appendChild(el("span", "tried-chip", ingName(a) + " + " + ingName(b)));
+    return box;
+  };
+  if (!pairs.length) { page.appendChild(el("p", "book-empty", t("failedNone"))); return; }
+  if (bookFood) {
+    const mine = pairs.filter(pr => pr.includes(bookFood));
+    page.appendChild(el("h3", "book-sub", t("failedTitleFor", { name: ingName(bookFood) })));
+    page.appendChild(mine.length ? chipsOf(mine) : el("p", "book-empty", t("failedNoneFor", { name: ingName(bookFood) })));
+    return;
+  }
+  if (bookFailedAll) {
+    page.appendChild(el("h3", "book-sub", t("triedTitle")));
+    page.appendChild(chipsOf(pairs));
+    return;
+  }
+  page.appendChild(el("p", "failed-prompt", t("failedPrompt")));
+  const foods = [...new Set(pairs.flat())].sort((a, b) => Object.keys(D.ingredients).indexOf(a) - Object.keys(D.ingredients).indexOf(b));
+  const pick = el("div", "failed-foods");
+  for (const k of foods) {
+    const n = pairs.filter(pr => pr.includes(k)).length;
+    const chip = el("button", "food-chip");
+    chip.type = "button";
+    chip.append(ingredientArt(k), el("span", "", `${ingName(k)} ${n}`));
+    chip.onclick = () => { bookFood = k; redraw(); };
+    pick.appendChild(chip);
+  }
+  page.appendChild(pick);
+  const all = el("button", "btn gold failed-all", t("failedAll", { n: pairs.length }));
+  all.type = "button";
+  all.onclick = () => { bookFailedAll = true; redraw(); };
+  page.appendChild(all);
+}
+// One found dish: its picture and name, then its two foods and base price (quieter), its tastes
 function knownDishRow(r) {
   const row = el("div", "recipe-row");
   const [a, b] = r.ingredients.map(ingName);
@@ -1991,50 +2808,11 @@ function knownDishRow(r) {
   row.append(dishArt(r), text);
   return row;
 }
-function drawFoodPage(page, pool, tab, food) {
-  const name = ingName(food);
-  const withIt = pool.filter(r => r.ingredients.includes(food));
-  const known = withIt.filter(r => state.knownRecipes.includes(r.id) && (tab === "all" || recipeTastes(r).includes(tab)));
-  page.appendChild(el("h3", "book-sub", t("bookFoodTitle", { name })));
-  if (known.length) {
-    const list = el("div", "recipe-list");
-    known.forEach(r => list.appendChild(knownDishRow(r)));
-    page.appendChild(list);
-  } else page.appendChild(el("p", "book-empty", t("bookFoodNone", { name })));
-  const order = Object.keys(D.ingredients);
-  const pairs = el("div", "pairs");
-  pairs.append(el("h3", "", t("bookPairsTitle", { name })), el("p", "hint-note", t("bookPairsNote")));
-  const grid = el("div", "pair-chips");
-  const rank = { ok: 0, new: 1, no: 2 };
-  const partners = state.unlocked.filter(k => k !== food).map(p => {
-    const dish = withIt.find(r => r.ingredients.includes(p) && state.knownRecipes.includes(r.id));
-    const status = dish ? "ok" : state.failedPairs.includes(pairKey(food, p)) ? "no" : "new";
-    return { p, dish, status };
-  }).sort((x, y) => rank[x.status] - rank[y.status] || order.indexOf(x.p) - order.indexOf(y.p));
-  for (const { p, dish, status } of partners) {
-    const chip = el("span", "pair-chip " + status);
-    chip.append(ingredientArt(p), el("span", "pair-name", ingName(p)));
-    if (dish) {
-      chip.append(el("span", "pair-mark", "="), dishArt(dish));
-      chip.title = t("pairKnown", { a: name, b: ingName(p), dish: dishName(dish) });
-    } else {
-      chip.appendChild(el("span", "pair-mark", status === "no" ? "✗" : "?"));
-      chip.title = t(status === "no" ? "pairFailed" : "pairUntried", { a: name, b: ingName(p) });
-    }
-    grid.appendChild(chip);
-  }
-  pairs.appendChild(grid);
-  page.appendChild(pairs);
-  const left = withIt.filter(r => !state.knownRecipes.includes(r.id));
-  const open = left.filter(r => r.ingredients.every(i => state.unlocked.includes(i))).length;
-  if (open) page.appendChild(el("p", "locked-note", t("bookFoodLeft", { n: open, name })));
-  if (left.length > open) page.appendChild(el("p", "locked-note", t("bookFoodLocked", { n: left.length - open, name })));
-}
 
 // ---------- first-time tips ----------
 // Each tip appears once, next to the thing it explains, when its moment comes (the order of
 // the onboarding script). "Got it" closes it and shows the next one; "?" lists them all.
-const TIP_ORDER = ["welcome", "buy", "bell", "cook", "discover", "serve", "sales", "merge", "dishMerge", "season", "critic", "swap"];
+const TIP_ORDER = ["welcome", "buy", "bell", "cook", "discover", "serve", "sales", "closing", "merge", "dishMerge", "season", "critic", "swap"];
 let tipsSeen = new Set();
 try { tipsSeen = new Set(JSON.parse(localStorage.getItem("wk_tips_seen") || "[]")); } catch (e) {}
 const tipQueue = [];
@@ -2066,7 +2844,7 @@ function drawTip() {
   const target = document.querySelector(targetSel);
   const tip = el("div", "tip");
   const data = tipFor(key);
-  tip.append(el("div", "tip-title", data.title), el("div", "", data.text));
+  tip.append(starred(el("div", "tip-title"), data.title), starred(el("div"), data.text)); // (a "★" is the game's star)
   const ok = el("button", "btn gold", t("gotIt"));
   ok.onclick = () => {
     tipsSeen.add(key);
@@ -2080,7 +2858,12 @@ function drawTip() {
 }
 function placeTip(tip, target, side) {
   const W = 340, H = tip.offsetHeight, pad = 16;
-  let x = 960 - W / 2, y = 400, arrow = "";
+  let x = STAGE_W / 2 - W / 2, y = portrait ? 520 : 400, arrow = "";
+  if (target && side !== "center" && portrait && (side === "right" || side === "left")) {
+    // one column: a tip goes above or under what it is about
+    const r = target.getBoundingClientRect(), s = $("stage").getBoundingClientRect();
+    side = (r.top - s.top) / stageScale > H + 2 * pad ? "above" : "below";
+  }
   if (target && side !== "center") {
     const r = target.getBoundingClientRect(), s = $("stage").getBoundingClientRect();
     const tl = { x: (r.left - s.left) / stageScale, y: (r.top - s.top) / stageScale, w: r.width / stageScale, h: r.height / stageScale };
@@ -2089,33 +2872,30 @@ function placeTip(tip, target, side) {
     if (side === "below") { x = tl.x + Math.min(tl.w / 2, 300) - 40; y = tl.y + tl.h + pad; arrow = "arrow-up"; }
     if (side === "above") { x = tl.x + 40; y = tl.y - H - pad; arrow = "arrow-down"; }
   }
-  const cx = Math.max(pad, Math.min(1920 - W - pad, x)), cy = Math.max(pad, Math.min(1080 - H - pad, y));
+  const cx = Math.max(pad, Math.min(STAGE_W - W - pad, x)), cy = Math.max(pad, Math.min(STAGE_H - H - pad, y));
   tip.style.left = cx + "px"; tip.style.top = cy + "px";
   if (arrow) tip.classList.add(arrow);
   tip.style.setProperty("--ax", Math.max(24, Math.min(W - 40, x + 40 - cx)) + "px");
-}
-function showHelp() {
-  const list = el("div", "help-list");
-  for (const key of TIP_ORDER) {
-    const row = el("div");
-    row.append(el("b", "", tipFor(key).title), document.createTextNode(tipFor(key).text));
-    list.appendChild(row);
-  }
-  showModal({ title: t("helpTitle"), body: list });
 }
 
 // ---------- drag and drop ----------
 // Payloads: { kind: "stack", type, q } from the pantry, { kind: "dish", id } from the tray.
 let dragging = null; // kept here because dataTransfer is unreadable during dragover
 
+// With a mouse: the browser's drag and drop. With a finger (phones and tablets have no drag and drop for this), hold a
+// food or a dish a moment and move it (touchDrag below); a quick swipe still scrolls, a tap is still a tap.
+const NO_HOVER = window.matchMedia && matchMedia("(hover: none)").matches; // a touch screen with no mouse
 function makeDraggable(node, payload, artNode) {
-  node.draggable = true;
+  node.draggable = !NO_HOVER; // (a phone's own drag of a draggable picture would fight the finger drag)
+  node.addEventListener("touchstart", e => touchHold(e, node, payload, artNode), { passive: true });
   node.addEventListener("dragstart", e => {
     dragging = payload;
-    e.dataTransfer.setData("text/plain", payload.kind);
-    e.dataTransfer.effectAllowed = "move";
+    if (e.dataTransfer) { // (none on the finger drag's stand-in event: it has its own picture)
+      e.dataTransfer.setData("text/plain", payload.kind);
+      e.dataTransfer.effectAllowed = "move";
+    }
     // A slightly bigger copy of the picture follows the pointer, with a soft shadow.
-    if (artNode && e.dataTransfer.setDragImage) {
+    if (artNode && e.dataTransfer && e.dataTransfer.setDragImage) {
       const size = Math.round(artNode.offsetWidth * 1.2 * stageScale);
       const ghost = el("div", "drag-ghost");
       ghost.style.width = ghost.style.height = size + "px";
@@ -2130,8 +2910,9 @@ function makeDraggable(node, payload, artNode) {
   node.addEventListener("dragend", () => { dragging = null; node.classList.remove("lifting"); clearDropHighlights(); });
 }
 
-// accepts(drag) decides whether to highlight; onDrop(drag) performs the action.
+// accepts(drag) decides whether to highlight; onDrop(drag) performs the action. (Kept on the node for the finger drag.)
 function makeDropTarget(node, accepts, onDrop, onOver) {
+  node._drop = { accepts, onDrop, onOver };
   node.addEventListener("dragover", e => {
     if (dragging && accepts(dragging)) { e.preventDefault(); node.classList.add("drop-ok"); if (onOver) onOver(dragging); }
   });
@@ -2147,6 +2928,149 @@ function makeDropTarget(node, accepts, onDrop, onOver) {
 
 function clearDropHighlights() {
   document.querySelectorAll(".drop-ok").forEach(n => n.classList.remove("drop-ok"));
+  clearHaggleBubbles();
+}
+// A dish dragged over a customer it costs too much for (its price plus the markup for the food they'd like, over their
+// budget): they haggle in a speech bubble by their head, one of the serve picker's haggling lines, the same one for this
+// dish and customer while it is held there (the user, 12/12 night: "做好的菜拖动到人身上的时候如果超过预算 得弹出一个气泡说
+// 风味文字吧？"; the game's only speech bubble). It goes when the dish leaves them, is dropped or the drag ends.
+function haggleBubble(c, dish) {
+  const node = guestNodes.get(c.id);
+  let text = "";
+  if (node && dish && !refusalOf(dish, c)) {
+    const p = paymentFor(dish, c), budget = c.budget ?? budgetOf(c.type, c.minQ + 1), quote = dish.price + (p.markup || 0);
+    if (quote > budget) text = tPick("haggleLines", pairHash(c.id, dish.id), { price: dish.price, budget, gap: quote - budget, pay: p.pay, ...partVars(p) });
+  }
+  document.querySelectorAll(".haggle-bubble").forEach(b => { if (!text || b.parentNode !== node) b.remove(); });
+  if (!text) return;
+  let b = node.querySelector(".haggle-bubble");
+  if (!b) { b = el("div", "haggle-bubble"); b.setAttribute("role", "status"); node.appendChild(b); }
+  const flip = state.counter.indexOf(c) === COUNTER_SLOTS - 1; // (the right-hand customer says it on their left)
+  b.classList.toggle("on-left", flip); // (not "flip": that class is the new-dish card's turn)
+  if (b.textContent !== text) b.textContent = text;
+  placeBubble(b, node, c, flip);
+  if (!touchDrag) { // (a mouse drag sends dragover all the time it is held there; a finger drag clears it as it moves on)
+    clearTimeout(haggleBubble.timer);
+    haggleBubble.timer = setTimeout(clearHaggleBubbles, 600);
+  }
+}
+function clearHaggleBubbles() { document.querySelectorAll(".haggle-bubble").forEach(b => b.remove()); }
+// The bubble by the customer's head, never by the dish (the user's notes, 12/12 night): 14px to the right of the head's
+// outline (to the left for the right-hand customer), from the top of the hair down, its point towards the face; the
+// order slip hangs above the hair, so it stays clear of it.
+function placeBubble(b, node, c, flip) {
+  const img = node.querySelector(".body .art img");
+  if (!img) return;
+  const k = stageScale || 1, nr = node.getBoundingClientRect(), ir = img.getBoundingClientRect();
+  const x = (ir.left - nr.left) / k, y = (ir.top - nr.top) / k, w = ir.width / k, h = ir.height / k;
+  const f = figureOf(c), head = headSpan(img, f), slip = slipNodes.get(c.id);
+  let top = y + f.top * h; // (the top of the hair, and at least 8px under their slip, so it never covers the order)
+  if (slip) top = Math.max(top, (slip.getBoundingClientRect().bottom - nr.top) / k + 8);
+  b.style.top = Math.round(top) + "px";
+  if (flip) { b.style.left = "auto"; b.style.right = Math.round(nr.width / k - (x + head.left * w) + 14) + "px"; }
+  else { b.style.right = "auto"; b.style.left = Math.round(x + head.right * w + 14) + "px"; }
+}
+// how far a classmate's head reaches left and right, as fractions of the picture's width: the outline (hair included)
+// from the top of the hair to 30% further down, read once from the picture's see-through pixels
+const headSpans = new Map();
+function headSpan(img, f) {
+  const key = img.currentSrc || img.src, usual = { left: 0.24, right: 0.76 }; // (about where the chibi heads end)
+  if (headSpans.has(key)) return headSpans.get(key);
+  if (!img.complete || !img.naturalWidth) return usual;
+  let span = usual;
+  try {
+    const w = 64, h = Math.max(1, Math.round(64 * img.naturalHeight / img.naturalWidth));
+    const cv = document.createElement("canvas");
+    cv.width = w; cv.height = h;
+    const g = cv.getContext("2d");
+    g.drawImage(img, 0, 0, w, h);
+    const d = g.getImageData(0, 0, w, h).data;
+    let lo = w, hi = -1;
+    for (let yy = Math.floor(f.top * h), end = Math.min(h - 1, Math.floor((f.top + 0.3) * h)); yy <= end; yy++)
+      for (let xx = 0; xx < w; xx++) if (d[(yy * w + xx) * 4 + 3] > 60) { if (xx < lo) lo = xx; if (xx > hi) hi = xx; }
+    if (hi >= 0) span = { left: lo / w, right: (hi + 1) / w };
+  } catch (e) { /* a picture the page can't read back: the usual span */ }
+  headSpans.set(key, span);
+  return span;
+}
+
+// The finger drag (the user, 12/12, the phone layout). A finger held still on a food or a dish for TOUCH_HOLD_MS lifts
+// it: a copy follows the finger, whatever would take it lights up as with a mouse (the same makeDropTarget handlers),
+// and letting go there drops it. A finger that moves first is a scroll (the tray, a long pantry) and lifts nothing.
+// The page does not scroll during a drag, and the tap the browser may send after it is swallowed.
+const TOUCH_HOLD_MS = 170, TOUCH_SLOP = 10;
+let touchDrag = null, swallowClickUntil = 0;
+function touchHold(e, node, payload, artNode) {
+  if (e.touches.length !== 1 || touchDrag || state.over) return;
+  const t0 = e.touches[0], x = t0.clientX, y = t0.clientY;
+  let timer = 0;
+  const off = () => {
+    clearTimeout(timer);
+    node.removeEventListener("touchmove", move);
+    node.removeEventListener("touchend", off);
+    node.removeEventListener("touchcancel", off);
+  };
+  const move = ev => { const t = ev.touches[0]; if (!t || Math.hypot(t.clientX - x, t.clientY - y) > TOUCH_SLOP) off(); };
+  node.addEventListener("touchmove", move, { passive: true });
+  node.addEventListener("touchend", off);
+  node.addEventListener("touchcancel", off);
+  timer = setTimeout(() => { off(); startTouchDrag(node, payload, artNode, x, y); }, TOUCH_HOLD_MS);
+}
+function startTouchDrag(node, payload, artNode, x, y) {
+  if (!node.isConnected) return;
+  const art = artNode || node;
+  const size = Math.round((art.offsetWidth || 80) * 1.25 * stageScale);
+  const ghost = el("div", "drag-ghost touch");
+  ghost.style.width = ghost.style.height = size + "px";
+  const img = art.querySelector("img");
+  if (img) { const copy = img.cloneNode(); copy.removeAttribute("style"); ghost.appendChild(copy); }
+  document.body.appendChild(ghost);
+  touchDrag = { node, payload, ghost, size, x, y, moved: false, target: null };
+  node.dispatchEvent(new Event("dragstart")); // the same side effects as a mouse drag (dragging, the glow, ...)
+  dragging = payload;
+  moveTouchGhost(x, y);
+  if (navigator.vibrate && (!navigator.userActivation || navigator.userActivation.hasBeenActive)) navigator.vibrate(8); // a tiny buzz
+  document.addEventListener("touchmove", touchDragMove, { passive: false });
+  document.addEventListener("touchend", touchDragEnd);
+  document.addEventListener("touchcancel", touchDragEnd);
+}
+function moveTouchGhost(x, y) {
+  const g = touchDrag.ghost, half = touchDrag.size / 2;
+  g.style.left = (x - half) + "px";
+  g.style.top = (y - half - touchDrag.size * .35) + "px"; // a little above the finger, so it can be seen
+}
+function touchDragMove(e) {
+  if (!touchDrag) return;
+  e.preventDefault(); // no scrolling while a food is lifted
+  const t = e.touches[0];
+  if (!t) return;
+  if (Math.hypot(t.clientX - touchDrag.x, t.clientY - touchDrag.y) > TOUCH_SLOP) touchDrag.moved = true;
+  moveTouchGhost(t.clientX, t.clientY);
+  let n = document.elementFromPoint(t.clientX, t.clientY);
+  while (n && !(n._drop && dragging && n._drop.accepts(dragging))) n = n.parentElement;
+  if (n !== touchDrag.target) {
+    if (touchDrag.target) touchDrag.target.classList.remove("drop-ok");
+    clearHaggleBubbles(); // (the next customer's, if any, comes with onOver below)
+    touchDrag.target = n;
+    if (n) n.classList.add("drop-ok");
+  }
+  if (n && n._drop.onOver) n._drop.onOver(dragging);
+}
+function touchDragEnd() {
+  if (!touchDrag) return;
+  document.removeEventListener("touchmove", touchDragMove);
+  document.removeEventListener("touchend", touchDragEnd);
+  document.removeEventListener("touchcancel", touchDragEnd);
+  const { node, ghost, target, moved } = touchDrag;
+  touchDrag = null;
+  ghost.remove();
+  if (target) target.classList.remove("drop-ok");
+  const d = dragging;
+  dragging = null;
+  swallowClickUntil = Date.now() + 400;
+  // dropped only after a real move (a lifted pile let go where it was is not "dropped on itself": no merge)
+  if (moved && target && d && target._drop.accepts(d)) target._drop.onDrop(d);
+  node.dispatchEvent(new Event("dragend"));
 }
 
 // ---------- rendering ----------
@@ -2158,9 +3082,11 @@ function render(popStack = null, popDish = null) {
   renderTray(popDish);
   renderCounter();
   renderRollArea();
+  renderClosing();
   renderShop();
   renderToday();
   fitPantry(); // after the market: the pantry gets the rest of the column
+  renderBottomTabs();
   updateRefreshButtons();
   refreshOrders();
   saveGame(); // every move ends in a render
@@ -2172,51 +3098,101 @@ function renderTopBar() {
   $("coin-num").textContent = coinShown ?? state.coins;
   const found = state.knownRecipes.filter(id => state.poolRecipes.includes(id)).length;
   $("recipe-label").textContent = t("recipeBook", { n: found, total: state.poolRecipes.length });
+  drawBookProgress(found, state.poolRecipes.length);
 
   if (roadHold) drawRoad(roadSnap); else drawRoad(roadView());
 }
+function bumpEl(e) { e.classList.remove("bump"); void e.offsetWidth; e.classList.add("bump"); }
 
-// The unlock road (UI brief 12/10): where you are (the last food unlocked), the stretch you're on (filled as
-// far as your Total Sales go), the next food in colour, the 3 after it as dark silhouettes, then "+N" for the
-// rest. After an unlock's celebration the road moves on one stop (releaseRoad).
-let roadHold = 0, roadSnap = null;
+// The portrait layout's market and pantry share the bottom of the screen; two tabs pick which one shows. The game picks
+// at its moments (the morning market and closing time: the market; once the shop opens: the pantry) and a tap on a tab
+// switches any time. Food bought while the pantry is hidden flies onto its tab, which shows how much is on hand.
+// (The desktop layout shows both: there bottomTab only waits for a turn to portrait.)
+let bottomTab = "market";
+function setBottomTab(id) {
+  bottomTab = id;
+  $("stage").dataset.bottom = id;
+  renderBottomTabs();
+  if (id === "pantry") fitPantry();
+  if (tipActive) drawTip();
+}
+function pantryShown() { return !portrait || bottomTab === "pantry"; }
+function renderBottomTabs() {
+  for (const b of document.querySelectorAll("#bottom-tabs .bottom-tab")) {
+    const on = b.dataset.tab === bottomTab;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-selected", on);
+  }
+  $("tab-market-label").textContent = t("tabMarket");
+  // the market's sign (morning: regular prices / open: +50%) as a note on its tab: the phone has no room for the sign
+  const open = !!state && state.shopOpen && DAYTIME_MARKUP > 0, note = $("tab-market-note");
+  note.textContent = !state ? "" : open ? t("tabDaytime", { pct: MARKUP_PCT }) : t("tabMorning");
+  note.classList.toggle("open", open);
+  $("tab-pantry-label").textContent = t("tabPantry");
+  $("tab-pantry-count").textContent = state ? onHand().length : 0;
+}
+
+// The middle of the top bar (the user, 12/12: "中间放两个进度块，每块都有图标、数字和一条进度条"): two progress blocks.
+// The second: the recipes found / all the dishes this game can make, and a bar; the number hops on a new recipe.
+let bookShown = -1;
+function drawBookProgress(found, all) {
+  $("book-name").textContent = t("progBook");
+  $("book-num").textContent = `${found}/${all}`;
+  $("book-fill").style.width = (all ? found / all * 100 : 0) + "%";
+  $("book-prog").title = t("progBookTitle", { n: found, total: all });
+  if (bookShown >= 0 && found > bookShown) bumpEl($("book-num"));
+  bookShown = found;
+}
+
+// The first block: the foods (once the unlock road of UI brief 12/10). The foods unlocked / all the foods in this game,
+// the bar filling as far as your Total Sales go towards the next unlock, then the next food in colour, the 3 after it
+// as dark silhouettes and "+N" for the rest. After an unlock's celebration the foods move on one stop (releaseRoad).
+// Every food unlocked (the user, 12/12): "✓ All ingredients unlocked" in 16px bold with a small gold stamp, the bar
+// full, and no food picture any more (the road used to keep the last one unlocked there, e.g. a lone garlic).
+let roadHold = 0, roadSnap = null, roadKey = "";
 function roadView() {
   const stage = state.unlockOrder.length;
   const left = Math.max(0, Math.min(THRESHOLDS.length - stage, state.pool.length - state.unlocked.length));
-  const queue = left ? upcomingUnlocks().slice(0, Math.min(ROAD_SHOW, left)) : [];
+  const queue = left ? upcomingUnlocks().slice(0, Math.min(portrait ? ROAD_SHOW - 1 : ROAD_SHOW, left)) : [];
   const from = stage > 0 ? THRESHOLDS[stage - 1] : 0, goal = THRESHOLDS[stage];
   const progress = left ? Math.max(0, Math.min(1, (state.earnedTotal - from) / (goal - from))) : 1;
-  return { stage, last: state.unlockOrder[stage - 1] || null, queue, more: Math.max(0, left - queue.length), goal, progress };
+  return { stage, have: state.unlocked.length, total: state.unlocked.length + left, queue,
+    more: Math.max(0, left - queue.length), goal, progress };
 }
 function drawRoad(v, moveOn = false) {
-  $("road-label").innerHTML = v.queue.length
-    ? t("road", { n: state.earnedTotal, goal: v.goal, name: esc(ingName(v.queue[0])) })
-    : t("roadAll", { n: state.earnedTotal });
-  const track = $("road-track");
+  const block = $("road"), done = !v.queue.length, num = $("road-num"), fill = $("road-fill");
+  block.classList.toggle("done", done);
+  block.title = done ? t("progIngDoneTitle", { n: state.earnedTotal }) : t("progIngTitle", { n: v.have, total: v.total })
+    + (portrait ? " · " + t("road", { n: state.earnedTotal, goal: v.goal, name: ingName(v.queue[0]) }).replace(/<\/?b>/g, "") : "");
+  $("road-name").textContent = t("progIng");
+  num.textContent = `${v.have}/${v.total}`;
+  $("road-done-text").textContent = t("progIngDone");
+  $("road-label").innerHTML = done ? "" : portrait ? t("roadShort", { n: state.earnedTotal, goal: v.goal })
+    : t("road", { n: state.earnedTotal, goal: v.goal, name: esc(ingName(v.queue[0])) });
+  if (moveOn) { // a new stretch: the bar starts again from empty, the number hops
+    fill.style.transition = "none"; fill.style.width = "0"; void fill.offsetWidth; fill.style.transition = "";
+    bumpEl(num);
+  }
+  fill.style.width = (v.progress * 100) + "%";
+  const key = `${v.queue.join()}|${v.more}|${v.stage}|${lang}|${portrait}`;
+  if (key === roadKey) return; // the foods after the bar are drawn again only when they change
+  roadKey = key;
+  const track = $("road-track"), row = el("div", "road-row"); // (the row slides, the track clips it)
   track.innerHTML = "";
-  const row = el("div", "road-row");
-  const here = el("div", "road-node done" + (v.last ? "" : " start"));
-  if (v.last) { here.appendChild(ingredientArt(v.last)); here.title = ingName(v.last); }
-  else here.title = t("roadStart");
-  row.appendChild(here);
   v.queue.forEach((k, i) => {
-    const seg = el("div", "road-seg" + (i === 0 ? " now" : ""));
-    if (i === 0) { const fill = el("div", "road-fill"); fill.style.width = (v.progress * 100) + "%"; seg.appendChild(fill); }
-    row.appendChild(seg);
     const node = el("div", "road-node " + (i === 0 ? "next" : "soon"));
     node.appendChild(ingredientArt(k));
     node.title = i === 0 ? `${ingName(k)} · ${v.goal}` : t("roadSoon", { n: THRESHOLDS[v.stage + i] });
     row.appendChild(node);
   });
   if (v.more) {
-    row.appendChild(el("div", "road-seg"));
     const more = el("div", "road-more", "+" + v.more);
     more.title = t("roadMore", { n: v.more });
     row.appendChild(more);
   }
   track.appendChild(row);
-  if (moveOn && row.children.length > 2) { // slide in from one stop to the right: the road moved on
-    const step = row.children[2].offsetLeft - row.children[0].offsetLeft;
+  if (moveOn && row.children.length > 1) { // slide in from one stop to the right: the foods moved on
+    const step = row.children[1].offsetLeft - row.children[0].offsetLeft;
     row.animate([{ transform: `translateX(${step}px)` }, { transform: "none" }], { duration: 700, easing: "cubic-bezier(.3, .8, .3, 1)" });
   }
 }
@@ -2227,17 +3203,44 @@ function releaseRoad() {
 
 // Pantry: one pile per food + star tier, with a count. Click a pile to put one in the wok;
 // drop a pile on itself (or double-click it) to merge two into one with an extra star.
+// The pantry by taste (the user, 12/11 night: "食材柜也按按照口味来个按钮吧"): tabs like the recipe book's, All and each
+// taste unlocked so far (how many foods of it are on hand in the tooltip); a taste with none is greyed out. Only the
+// piles of the chosen taste are shown; when it has none left, All comes back. (Not saved: a new game starts on All.)
+let pantryTaste = "all";
+function drawPantryTabs(items) {
+  const box = $("pantry-tabs");
+  if (!box) return;
+  box.innerHTML = "";
+  for (const id of ["all", ...openTastes()]) {
+    const n = items.filter(i => id === "all" || D.ingredients[i.type].taste === id).length;
+    const tab = el("button", "pantry-tab" + (id === pantryTaste ? " on" : ""));
+    tab.type = "button";
+    tab.style.setProperty("--c", id === "all" ? "#8A5632" : (D.tasteColors && D.tasteColors[id]) || "#8A5632");
+    tab.append(el("span", "", id === "all" ? t("bookAll") : tasteName(id))); // (how many: in the tooltip)
+    tab.disabled = id !== "all" && !n;
+    tab.title = id === "all" ? t("pantryAllTitle", { n }) : t("pantryTabTitle", { taste: tasteName(id), n });
+    tab.setAttribute("aria-pressed", id === pantryTaste ? "true" : "false");
+    tab.onclick = () => { pantryTaste = id; renderPantry(); fitPantry(); };
+    box.appendChild(tab);
+  }
+}
 function renderPantry(popStack) {
   const grid = $("pantry");
   grid.innerHTML = "";
   const order = Object.keys(D.ingredients);
   const piles = new Map();
-  for (const i of onHand()) {
+  const items = onHand();
+  if (pantryTaste !== "all" && !items.some(i => D.ingredients[i.type].taste === pantryTaste)) pantryTaste = "all";
+  drawPantryTabs(items);
+  for (const i of items) {
+    if (pantryTaste !== "all" && D.ingredients[i.type].taste !== pantryTaste) continue;
     const k = stackKey(i.type, i.q);
     if (!piles.has(k)) piles.set(k, { type: i.type, q: i.q, items: [] });
     piles.get(k).items.push(i);
   }
-  const list = [...piles.values()].sort((a, b) => order.indexOf(a.type) - order.indexOf(b.type) || b.q - a.q);
+  // the most stars first (the user, 12/12 night: "食材柜里高星级的排在最前面"), then the biggest piles ("食材柜的食材要按照
+  // 数量从高到低排列"), then the foods' usual order
+  const list = [...piles.values()].sort((a, b) => b.q - a.q || b.items.length - a.items.length || order.indexOf(a.type) - order.indexOf(b.type));
   if (!list.length) grid.appendChild(el("div", "empty-note", "…"));
   const inWok = state.pot.filter(Boolean);
   const partner = inWok.length === 1 ? inWok[0].type : null;
@@ -2264,19 +3267,30 @@ function renderPantry(popStack) {
       d => d.kind === "stack",
       d => (d.type === pile.type && d.q === pile.q) ? mergeStack(pile.type, pile.q)
         : toast(t(d.type === pile.type ? "mergeNeedTwo" : "mergeDiffType"), true));
-    // single click = into the wok; double click = merge (the single click waits a moment)
-    let clickTimer = null;
+    // single click = into the wok; double click = merge (the single click waits a moment). Counted here, not with
+    // dblclick, so two quick taps on a phone merge too (the pile is drawn anew in between: pileTap is kept outside)
     node.addEventListener("click", () => {
-      clearTimeout(clickTimer);
-      clickTimer = setTimeout(() => {
+      const now = Date.now(), twice = pileTap.key === k && now - pileTap.at < 300;
+      clearTimeout(pileTap.timer);
+      if (twice) { pileTap.key = ""; pileTap.merged = now; return mergeStack(pile.type, pile.q); }
+      Object.assign(pileTap, { key: k, at: now });
+      pileTap.timer = setTimeout(() => {
+        pileTap.key = "";
         const item = onHand().find(i => i.type === pile.type && i.q === pile.q);
         if (item) putInPot(item.id);
-      }, 230);
+      }, 300);
     });
-    node.addEventListener("dblclick", () => { clearTimeout(clickTimer); mergeStack(pile.type, pile.q); });
+    node.addEventListener("dblclick", () => { // a slower double click with a mouse
+      if (Date.now() - pileTap.merged < 700) return;
+      clearTimeout(pileTap.timer);
+      pileTap.key = "";
+      mergeStack(pile.type, pile.q);
+    });
     grid.appendChild(node);
   }
 }
+
+const pileTap = { key: "", at: 0, timer: 0, merged: 0 }; // the last tap on a pile, to tell one tap from two
 
 // UI brief v6 (14.5, 14.9): the pantry never scrolls. The foods stand right on the panel (no cubby frames), 76px, 5 a
 // row, 16px apart, with the name always under each (two lines for a long English name while there is room, else one
@@ -2286,7 +3300,7 @@ function renderPantry(popStack) {
 const CUBBY = { max: 84, min: 56, last: 36, gap: 16, rowGap: 8, label: 19, label2: 34, cols: 5, edge: 8 }; // edge: room for the badges
 function fitPantry() {
   const grid = $("pantry"), shop = $("shop");
-  if (!$("stage").classList.contains("framed")) return;
+  if (!$("stage").classList.contains("framed") || !grid.offsetParent) return;
   const n = grid.querySelectorAll(".stack").length;
   const W = grid.clientWidth;
   const biggest = Math.min(CUBBY.max, Math.floor((W - (CUBBY.cols - 1) * CUBBY.gap - 2 * CUBBY.edge) / CUBBY.cols));
@@ -2302,7 +3316,7 @@ function fitPantry() {
     }
     return null;
   };
-  const steps = [[CUBBY.label, ""], [CUBBY.label, "short"], [CUBBY.label, "shorter"]];
+  const steps = portrait ? [[CUBBY.label, ""]] : [[CUBBY.label, ""], [CUBBY.label, "short"], [CUBBY.label, "shorter"]];
   if (long) steps.unshift([CUBBY.label2, ""]);
   let fit = null;
   for (const [label, market] of steps) {
@@ -2318,6 +3332,7 @@ function fitPantry() {
   grid.style.setProperty("--cub-label", fit.label + "px");
 }
 
+let potLine = { key: "", i: 0 };
 function renderPot() {
   document.querySelectorAll(".pot-slot").forEach(slotNode => {
     const slot = +slotNode.dataset.slot;
@@ -2333,9 +3348,20 @@ function renderPot() {
   const triedBefore = !!(a && b && state.failedPairs.includes(pairKey(a.type, b.type)));
   const recipe = a && b && a.type !== b.type ? findRecipe(a.type, b.type) : null;
   const known = !!(recipe && state.knownRecipes.includes(recipe.id));
-  $("pot-hint").textContent = triedBefore ? t("potTried") : known ? t("potKnown", { dish: dishName(recipe) }) : t("potHint");
-  $("pot-hint").classList.toggle("warn", triedBefore);
-  $("pot-hint").classList.toggle("known", known);
+  // The line under Cook! (the user, 12/12 night): a known dish's name, then one line in the kitchen's voice ("老配方，
+  // 熟悉的怪味！"); an untried pair and a pair that failed before get lines of their own. A line is picked again only
+  // when the pair in the wok changes.
+  const hint = $("pot-hint"), kind = !(a && b) || a.type === b.type ? "" : triedBefore ? "tried" : known ? "known" : "new";
+  hint.innerHTML = "";
+  if (!kind) hint.textContent = t("potHint");
+  else {
+    const key = kind + ":" + pairKey(a.type, b.type);
+    if (potLine.key !== key) potLine = { key, i: Math.floor(Math.random() * 1000) };
+    if (known) hint.append(el("b", "pot-dish", dishName(recipe)), document.createElement("br"));
+    hint.append(document.createTextNode(tPick({ known: "potLinesKnown", new: "potLinesNew", tried: "potLinesTried" }[kind], potLine.i)));
+  }
+  hint.classList.toggle("warn", triedBefore);
+  hint.classList.toggle("known", known);
   $("wok").classList.toggle("tried", triedBefore && !cookAnim);
   $("wok").classList.toggle("known", known && !cookAnim);
   const stamp = $("wok-stamp");
@@ -2353,32 +3379,45 @@ function renderPot() {
 // same ★) to merge, or onto a customer to serve (a shortcut for the order card's Serve button). While a dish is
 // dragged or selected, the customers who would take it glow: green = a full match, yellow = half price.
 // More than fit: the strip scrolls; a "+N" chip at its end says how many are out of view.
-let selectedDish = null; // id of the dish tapped in the tray
+let selectedDish = null; // id of the dish shown over the tray, with its Season button
+// While the tray has dishes, one is always shown (the user, 12/12 night: "调味这个按钮没显示出来 玩家会忘记有这个选项"):
+// the one the player tapped, else the dish just cooked or the newest. Only a dish the player picked narrows the order
+// slips' outline to itself; a dish shown by default leaves them outlined for the best ready dish, as before.
+let dishPicked = false, trayShown = null;
 function selectedDishObj() { return state.dishes.find(d => d.id === selectedDish) || null; }
-function selectDish(id) { selectedDish = id; hideDishTip(); renderTray(); glowAcceptors(selectedDishObj()); }
+function glowDish() { return dishPicked ? selectedDishObj() : null; }
+// a tap picks a dish (red ring); a tap on the picked one un-picks it, and it stays shown over the tray
+function selectDish(id) {
+  if (id === null) dishPicked = false; else { selectedDish = id; dishPicked = true; }
+  hideDishTip(); renderTray(); glowAcceptors(glowDish()); updateSlipReactions(); nudgeSeason(selectedDishObj());
+}
 function renderTray(popDish) {
   const tray = $("tray");
   tray.innerHTML = "";
-  if (selectedDish !== null && !selectedDishObj()) selectedDish = null;
+  if (selectedDish !== null && !selectedDishObj()) { selectedDish = null; dishPicked = false; }
+  if (selectedDish === null && state.dishes.length) selectedDish = state.dishes[state.dishes.length - 1].id; // (the newest)
   $("tray-empty").textContent = state.dishes.length ? "" : t("noDishes");
   for (const dish of state.dishes) {
     const r = recipeById(dish.recipeId);
     const twin = state.dishes.some(d => isTwin(d, dish));
+    const picked = dishPicked && dish.id === selectedDish;
     const node = el("div", "tray-dish" + (dish.id === popDish ? " pop" : "") + (twin ? " can-merge" : "")
-      + (dish.id === selectedDish ? " selected" : ""));
+      + (picked ? " selected" : ""));
     node.dataset.id = dish.id;
     node.tabIndex = 0;
     node.setAttribute("role", "button");
-    node.setAttribute("aria-pressed", dish.id === selectedDish ? "true" : "false");
+    node.setAttribute("aria-pressed", picked ? "true" : "false");
     node.setAttribute("aria-label", `${dishName(r)} · ${qName(dish.q)} · ${t("price")} ${dish.price}`);
     const art = dishArt(r, 0);
-    node.append(el("span", "plate"), art, el("span", `dish-stars q${dish.q + 1}`, "★".repeat(dish.q + 1)));
-    node.onclick = () => selectDish(dish.id === selectedDish ? null : dish.id);
+    const stars = el("span", `dish-stars q${dish.q + 1}`); // its stars, drawn as the game's star (the user, 12/12 night)
+    for (let i = 0; i <= dish.q; i++) stars.appendChild(sprite("penStar", "pen-star"));
+    node.append(el("span", "plate"), art, stars);
+    node.onclick = () => selectDish(picked ? null : dish.id);
     node.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); node.click(); } };
     node.addEventListener("mouseenter", () => showDishTip(dish, node));
     node.addEventListener("mouseleave", hideDishTip);
     node.addEventListener("dragstart", () => { hideDishTip(); glowAcceptors(dish); });
-    node.addEventListener("dragend", () => glowAcceptors(selectedDishObj()));
+    node.addEventListener("dragend", () => glowAcceptors(glowDish()));
     makeDraggable(node, { kind: "dish", id: dish.id }, art);
     // drop an identical dish (same dish, same ★) on this one to merge the two
     makeDropTarget(node, d => d.kind === "dish" && d.id !== dish.id && isTwin(state.dishes.find(x => x.id === d.id), dish),
@@ -2387,11 +3426,23 @@ function renderTray(popDish) {
   }
   renderDishDetail();
   requestAnimationFrame(updateTrayMore);
+  // a dish newly shown over the tray (just cooked, the newest, or picked from a slip's hint) is scrolled into view; the
+  // player's own scrolling is left alone otherwise
+  if (selectedDish !== trayShown) {
+    trayShown = selectedDish;
+    const n = tray.querySelector(`.tray-dish[data-id="${selectedDish}"]`);
+    if (n) requestAnimationFrame(() => {
+      const box = tray.getBoundingClientRect(), r = n.getBoundingClientRect();
+      if (r.right > box.right + 1) tray.scrollLeft += (r.right - box.right) / stageScale + 12;
+      else if (r.left < box.left - 1) tray.scrollLeft -= (box.left - r.left) / stageScale + 12;
+    });
+  }
   if (state.dishes.some(a => state.dishes.some(b => isTwin(a, b)))) showTip("dishMerge", "#tray-area", "above");
 }
-// What the tooltip and the selected-dish line say about a dish: its two ingredients, stars and price, tastes,
-// bonuses, how many seasoning rolls it has had, and a warning once its price is at the top budget.
-function dishFacts(dish) {
+// What the tooltip and the line over the tray say about a dish: its two ingredients, stars and price, tastes; the
+// tooltip also its bonuses and how many seasoning rolls it has had (the line over the tray keeps to the first two lines:
+// the user, 12/12 night). A price over a customer's budget is said in the serve picker, in the customer's words.
+function dishFacts(dish, short = false) {
   const r = recipeById(dish.recipeId);
   const box = el("div", "dish-facts");
   const head = el("div", "facts-head");
@@ -2400,20 +3451,18 @@ function dishFacts(dish) {
   r.ingredients.forEach((i, k) => { if (k) ings.append(el("span", "", "+")); ings.append(ingredientArt(i)); });
   head.append(ings);
   const price = el("div", "price-line");
-  price.innerHTML = `${esc(qName(dish.q))} · ${esc(t("price"))} <b>${esc(dish.price)}</b>`;
+  price.append(starred(el("span"), qName(dish.q)), ` · ${t("price")} `, el("b", "", dish.price)); // ("1★" with the game's star)
   const chips = el("span", "chips");
   recipeTastes(r).forEach(x => chips.appendChild(tasteChip(x)));
   price.appendChild(chips);
   box.append(head, price);
+  if (short) return box;
   const extras = [];
   if (dish.qualityBonus > 0) extras.push(t("starBonus", { n: dish.qualityBonus }));
   if (dish.seasonBonus > 0) extras.push(t("seasonBonus", { n: dish.seasonBonus }));
   if (!state.soldRecipes.includes(r.id) && econ("DISCOVERY_BONUS", 0) > 0) extras.push(t("firstSaleTag", { n: econ("DISCOVERY_BONUS", 0) }));
   extras.push(t("seasonStatus", { used: dish.seasonUsed, max: SEASON_MAX }));
   box.appendChild(el("div", "bonus", extras.join(" · ")));
-  // Budget cap: seasoning past the top budget earns nothing extra.
-  const top = topBudgetFor(dish);
-  if (top && dish.price >= top.n && dish.seasonUsed < SEASON_MAX) box.appendChild(el("div", "budget-warn", t("atCap")));
   return box;
 }
 // The line under the tray: the selected dish and its Season button (same rules and numbers as before).
@@ -2423,12 +3472,97 @@ function renderDishDetail() {
   const dish = selectedDishObj();
   box.classList.toggle("empty", !dish);
   if (!dish) { if (state.dishes.length) box.appendChild(el("p", "hint", t("trayPick"))); return; }
-  const btn = el("button", "btn red season-btn", dish.seasonUsed >= SEASON_MAX
-    ? t("seasonMaxed", { max: SEASON_MAX })
-    : t("seasonBtn", { bonus: seasonBonusFor(dish.seasonUsed + 1, dish.price), used: dish.seasonUsed, max: SEASON_MAX }));
+  // The Season button (the user, 12/12 night): how many of its rolls are used, "调味（0/2）", off at 2/2. It only opens
+  // a popup (askSeason) with the price a success sells for and which faces win or lose; "掷骰调味" there rolls.
+  const col = el("div", "season-col"), btn = el("button", "btn red season-btn", t("seasonBtn", { used: dish.seasonUsed, max: SEASON_MAX }));
+  btn.type = "button";
   btn.disabled = dish.seasonUsed >= SEASON_MAX || state.over || seasoning;
-  btn.onclick = () => season(dish.id);
-  box.append(dishFacts(dish), btn);
+  btn.onclick = () => askSeason(dish.id);
+  col.appendChild(btn);
+  box.append(dishFacts(dish, true), col);
+}
+// "给这道菜调味？": what a success would make this dish sell for ("调味成功，售价变为 21 金币", "当前售价 13 金币 → 21
+// 金币"), then the faces as dice and numbers (not colour alone): 3-6 win, 1-2 ruin it; 取消 | 掷骰调味. Only the roll
+// uses one of the dish's seasoning chances.
+function askSeason(dishId) {
+  const dish = state.dishes.find(d => d.id === dishId);
+  if (!dish || seasoning || state.over || dish.seasonUsed >= SEASON_MAX) return;
+  hideDishTip();
+  const r = recipeById(dish.recipeId), from = dish.price, to = from + seasonBonusFor(dish.seasonUsed + 1, from);
+  const top = el("div", "season-ask-top"), words = el("div", "season-ask-words"), big = el("div", "season-ask-big");
+  big.innerHTML = t("seasonWillBe", { to: "<b>" + to + "</b>" }); // (our own string, a number in it)
+  words.append(big, el("div", "season-ask-from", t("seasonFromTo", { from, to })));
+  top.append(dishArt(r, dish.q), words);
+  const odds = (lo, hi, cls, key) => {
+    const row = el("div", "season-odds " + cls), dice = el("span", "season-faces"), nums = [];
+    for (let n = lo; n <= hi; n++) { const d = el("span", "die mini"); drawDie(d, n); dice.appendChild(d); nums.push(n); }
+    row.append(dice, el("span", "", t(key, { faces: nums.join(t("listSep")) })));
+    return row;
+  };
+  const body = el("div", "season-ask-body");
+  body.append(top, odds(SEASON_MIN_ROLL, 6, "ok", "seasonOkFaces"));
+  if (SEASON_MIN_ROLL > 1) body.appendChild(odds(1, SEASON_MIN_ROLL - 1, "bad", "seasonBadFaces"));
+  showModal({ title: t("seasonAskTitle"), body, cardClass: "season-card", button: t("seasonRollBtn"), cancel: t("cancel"),
+    onClick: () => season(dish.id) });
+}
+// The waiting customer this dish would earn the most from, and what one more successful seasoning would add there
+// (null: nobody at the counter would take it)
+function seasonOutlook(dish) {
+  const takers = state.counter.filter(c => c && takesDish(dish, c));
+  if (!takers.length) return null;
+  const best = takers.reduce((a, c) => paymentFor(dish, c).total > paymentFor(dish, a).total ? c : a);
+  const bonus = seasonBonusFor(dish.seasonUsed + 1, dish.price);
+  const after = { ...dish, price: dish.price + bonus, seasonBonus: (dish.seasonBonus || 0) + bonus };
+  return { cust: best, gain: paymentFor(after, best).total - paymentFor(dish, best).total };
+}
+// Picking a dish that seasoning would make sell for more (to a customer at the counter): its Season button glows once
+// and "试试调味，让这道菜卖得更贵！" shows for a moment; once per dish, never blinking on (the user, 12/12). If one more
+// success would earn nothing more from that customer (their budget is reached), "已达这位顾客的预算，继续调味不会增加菜钱"
+// shows for a moment instead (again at each new price), and nothing glows.
+const seasonNudged = new Set();
+function nudgeSeason(dish) {
+  if (!dish || dish.seasonUsed >= SEASON_MAX || seasoning || state.over) return;
+  const out = seasonOutlook(dish);
+  if (!out || out.gain <= 0) return; // (nobody at the counter would pay more for it: nothing to say; a price over a
+  // budget is said by the customer in the serve picker, the user, 12/12 night)
+  const key = "try:" + dish.id;
+  if (seasonNudged.has(key)) return;
+  const col = document.querySelector("#tray-detail .season-col"), btn = col && col.querySelector(".season-btn");
+  if (!btn) return;
+  seasonNudged.add(key);
+  btn.classList.add("glow-once");
+  const tip = el("p", "season-tip once", t("seasonTry"));
+  col.appendChild(tip);
+  setTimeout(() => tip.remove(), 2800);
+}
+// A successful seasoning, made plain on the tray (the user, 12/12: "成功后让加价明显发生"): the price in the dish's line
+// runs from the old number to the new, "调味成功 · 售价 +4" rises over the dish, and the dish shines, with a little steam.
+function showSeasoned(dish, from, bonus) {
+  const num = selectedDish === dish.id && document.querySelector("#tray-detail .price-line b");
+  if (num && fxOn()) {
+    const to = dish.price, t0 = performance.now();
+    const step = now => { const k = Math.min(1, (now - t0) / 600); num.textContent = Math.round(from + (to - from) * k); if (k < 1) requestAnimationFrame(step); };
+    num.textContent = from;
+    bumpEl(num);
+    requestAnimationFrame(step);
+  }
+  const node = document.querySelector(`#tray .tray-dish[data-id="${dish.id}"]`);
+  if (!node) return;
+  node.classList.remove("seasoned"); void node.offsetWidth; node.classList.add("seasoned");
+  setTimeout(() => node.classList.remove("seasoned"), 1700);
+  const p = stageXY(node);
+  const pop = el("div", "season-pop", t("seasonDone", { n: bonus }));
+  pop.style.left = p.x + "px"; pop.style.top = (p.y - 58) + "px";
+  $("fx").appendChild(pop);
+  setTimeout(() => pop.remove(), 1900);
+  if (!fxOn()) return;
+  sparkle(p.x, p.y - 10, 10, 60);
+  for (let i = 0; i < 2; i++) {
+    const w = uiImg(D.ui.steam || "ui_steam.png", "season-steam s" + i);
+    w.style.left = (p.x - 26 + i * 22) + "px"; w.style.top = (p.y - 46) + "px";
+    $("fx").appendChild(w);
+    setTimeout(() => w.remove(), 1500);
+  }
 }
 function showDishTip(dish, node) {
   if (dragging) return;
@@ -2438,21 +3572,38 @@ function showDishTip(dish, node) {
   tip.classList.remove("hidden");
   const c = stageXY(node), half = node.offsetHeight / 2;
   const w = tip.offsetWidth, h = tip.offsetHeight;
-  tip.style.left = Math.round(Math.max(8, Math.min(1920 - w - 8, c.x - w / 2))) + "px";
+  tip.style.left = Math.round(Math.max(8, Math.min(STAGE_W - w - 8, c.x - w / 2))) + "px";
   tip.style.top = Math.round(c.y - half - h - 12) + "px";
 }
 function hideDishTip() { $("dish-tip").classList.add("hidden"); }
-// Customers who would take this dish glow (dragged or selected): green = a full match, yellow = half price.
+// Customers who would take this dish glow (dragged or selected): green = full price, yellow = less (80% / 70% / half).
+// The user, 12/12 (no more green halo): the order slips a ready dish would serve get a line round them, a warm gold one
+// at full price, a thin dark-ochre one at less (80% / 70% / half), none otherwise, like their Serve stamps; the
+// customers themselves never glow. With a dish picked or dragged: for that dish only; else for the best ready dish.
 function glowAcceptors(dish) {
   state.counter.forEach(c => {
     if (!c) return;
-    const p = dish && dish.q >= c.minQ ? paymentFor(dish, c) : null;
-    for (const node of [guestNodes.get(c.id), slipNodes.get(c.id)]) {
-      if (!node) continue;
-      node.classList.toggle("glow-good", !!p && p.match);
-      node.classList.toggle("glow-half", !!p && !p.match);
+    let best = null;
+    for (const d of dish ? [dish] : state.dishes) {
+      if (!takesDish(d, c)) continue;
+      const p = paymentFor(d, c);
+      if (!best || p.mult > best.mult) best = p;
     }
+    const slip = slipNodes.get(c.id), guest = guestNodes.get(c.id);
+    if (slip) { slip.classList.toggle("glow-good", !!best && best.match); slip.classList.toggle("glow-half", !!best && !best.match); }
+    if (guest) guest.classList.remove("glow-good", "glow-half");
   });
+}
+// A dish just cooked that an order takes at full price: that slip's gold line breathes twice, then stays still (the user,
+// 12/12: "动态提示只在状态变化时出现"; never a steady blink, never the whole customer)
+function flashOrdersFor(dish) {
+  for (const c of state.counter) {
+    if (!c || !takesDish(dish, c) || !paymentFor(dish, c).match) continue;
+    const slip = slipNodes.get(c.id);
+    if (!slip) continue;
+    slip.classList.remove("flash-twice"); void slip.offsetWidth; slip.classList.add("flash-twice");
+    setTimeout(() => slip.classList.remove("flash-twice"), 1600);
+  }
 }
 // "+N" at the end of the tray: how many dishes are (partly) out of view. A click scrolls on to them (or back to
 // the start once the end is reached); the mouse wheel scrolls the strip too.
@@ -2477,103 +3628,209 @@ function scrollTray() {
 // ---------- serving from the order card (UI brief v2: merge-game style orders) ----------
 // The Serve button at the bottom of each order card only shows what the payment rules (paymentFor) already
 // say; it is redrawn after every move (a dish cooked, merged, seasoned or served, a customer in or out):
-//   no ready dish has the stars they need: no button;
-//   some do, but none matches (wrong taste or a food they won't eat, so paid at the mismatch rate): yellow;
-//   one matches: green, with the bonus shown if a matching dish also has the food they'd like.
+//   no ready dish they'd take (too few stars, or a Critic's refusal): no stamp;
+//   the best one pays full price: red "Serve ✓", with "+N" when a dish also earns the full-match reward;
+//   the best one has their taste but not the food they'd like (12/11 sheet: 80% / 70%): yellow "Serve 80%";
+//   else (wrong taste, or a food they won't eat): yellow "Serve ½".
 // Pressing it never picks a dish for you: one dish they'd take -> a confirmation with what they'd pay;
-// several -> a picker, best paying first. Identical dishes (same dish, stars, price and seasoning) are one
-// choice, listed once with "×n" (two of the same are no real decision). Dragging a dish onto the customer
-// still works the same.
+// several -> a picker: full price first, then 80% / 70%, then half price (the user, 12/12 night: a first-sale reward
+// must not lift a dish that doesn't match above one that does), and within each, what it earns in all, best first.
+// Identical dishes (same dish, stars, price and seasoning) are one choice, listed once with "×n" (two of the same are
+// no real decision). Dragging a dish onto the customer still works the same.
+const PAY_RANK = { full: 0, part: 1, half: 2 };
 function serveOptions(c) {
-  return state.dishes.filter(d => d.q >= c.minQ).map(d => ({ dish: d, p: paymentFor(d, c) }))
-    .sort((a, b) => b.p.total - a.p.total || b.p.match - a.p.match || a.dish.id - b.dish.id);
+  return state.dishes.filter(d => takesDish(d, c)).map(d => ({ dish: d, p: paymentFor(d, c) }))
+    .sort((a, b) => PAY_RANK[a.p.level] - PAY_RANK[b.p.level] || b.p.total - a.p.total || b.p.mult - a.p.mult || a.dish.id - b.dish.id);
+}
+// A customer's reaction to the dish the player picked (the user, 12/12 night), in warm brown on their slip: in the
+// blank under their order when there is room, else on a little tag just under the slip, never over what they asked
+// for or the buttons. Over their budget: "老板，便宜2金币呗！"; just at it (full price): one of the happy lines ("刚好花光，
+// 吃顿好的！"); too few stars: the stars they need instead ("这道才1★，我要2★！"), no haggling. Picking another dish changes it, un-picking hides it; the serve picker then spells the deal out
+// ("菜价 9 → 按预算收 7 金币").
+function pairHash(a, b) { return [...(a + "|" + b)].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) | 0, 7); }
+function updateSlipReactions() {
+  const dish = glowDish();
+  for (const c of state.counter) {
+    const slip = c && slipNodes.get(c.id);
+    if (!slip) continue;
+    let line = slip.querySelector(".slip-react"), text = "";
+    if (dish) {
+      const why = refusalOf(dish, c), budget = c.budget ?? budgetOf(c.type, c.minQ + 1);
+      if (why === "stars") text = t("reactStars", { have: qName(dish.q), need: qName(c.minQ) });
+      else if (!why) { // (the price with the markup for the food they'd like, as in the serve picker)
+        const p = paymentFor(dish, c), quote = dish.price + (p.markup || 0);
+        if (quote > budget) text = t("reactHaggle", { gap: quote - budget });
+        else if (quote === budget && p.level === "full") text = tPick("evenLines", pairHash(c.id, dish.id)); // (the same line for this pair)
+      }
+    }
+    if (!text) { if (line) line.remove(); continue; }
+    if (!line) { line = el("div", "slip-react"); slip.querySelector(".slip-paper").appendChild(line); }
+    if (line.dataset.text !== text) { // (its "★" drawn as the game's star)
+      line.dataset.text = text; line.textContent = ""; starred(line, text);
+      line.classList.remove("in"); void line.offsetWidth; line.classList.add("in");
+    }
+    const rows = slip.querySelector(".slip-rows"), slot = slip.querySelector(".serve-slot");
+    line.classList.toggle("below", slot.offsetTop - (rows.offsetTop + rows.offsetHeight) < 24);
+  }
+}
+// The user, 12/12 night ("对方想要高星级的菜但是我合成了一个一星的 他没有提醒我 只要在合成一个一星的就可以上菜了"): when no
+// ready dish has the stars a customer needs, but one they would otherwise take is on the tray, their slip's Serve spot
+// says how many more of it to make and merge ("再做1份合成"), or that merging the ones on the tray is enough ("合成后
+// 上菜"); pressing it explains and picks that dish. Counted in 1★ dishes: a 2★ is two of them, a 3★ four.
+function mergeHint(c) {
+  if (!c || serveOptions(c).length) return null;
+  let best = null;
+  for (const d of state.dishes) {
+    if (refusalOf(d, c) !== "stars" || refusalOf({ ...d, q: c.minQ }, c)) continue; // (they'd take it with the stars)
+    const have = state.dishes.filter(x => x.recipeId === d.recipeId && x.q < c.minQ).reduce((s, x) => s + 2 ** x.q, 0);
+    const n = Math.max(0, 2 ** c.minQ - have), p = paymentFor({ ...d, q: c.minQ }, c); // (what it would pay with the stars)
+    const cand = { dish: d, recipe: recipeById(d.recipeId), n, rank: PAY_RANK[p.level], total: p.total };
+    // the one that would pay best (full price first), then the fewest to make, then the most coins
+    if (!best || cand.rank < best.rank || (cand.rank === best.rank && (n < best.n || (n === best.n && cand.total > best.total)))) best = cand;
+  }
+  return best;
+}
+function mergeHintText(c, h) {
+  const v = { name: guestName(c), q: qName(c.minQ), n: h.n, dish: dishName(h.recipe),
+    a: ingName(h.recipe.ingredients[0]), b: ingName(h.recipe.ingredients[1]) };
+  return h.n ? t("mergeMoreTip", v) : t("mergeNowTip", v);
 }
 function updateServeButtons() {
   for (const c of state.counter) {
     const slip = c && slipNodes.get(c.id);
     const b = slip && slip.querySelector(".serve-stamp");
     if (!b) continue;
-    const opts = serveOptions(c), good = opts.filter(o => o.p.match);
-    const kind = !opts.length ? "none" : good.length ? "good" : "half";
+    const opts = serveOptions(c);
+    const best = opts.reduce((a, o) => !a || o.p.mult > a.p.mult ? o : a, null);
+    const hint = best ? null : mergeHint(c);
+    const kind = !best ? (hint ? "merge" : "none") : best.p.level === "full" ? "good" : best.p.level;
     b.className = "serve-stamp " + kind;
     const text = b.querySelector(".stamp-text");
     text.innerHTML = "";
-    if (kind === "good") {
-      text.append(el("span", "", t("serveGood")));
-      const bonus = Math.max(0, ...good.map(o => o.p.wantBonus));
-      if (bonus) text.append(el("span", "serve-bonus", "+" + bonus));
-    } else if (kind === "half") text.append(el("span", "", t("serveHalf")));
+    const name = guestName(c);
+    if (kind === "merge") {
+      text.append(el("span", "", hint.n ? t("mergeMore", { n: hint.n }) : t("mergeNow")));
+      b.title = mergeHintText(c, hint);
+    } else if (kind === "good") {
+      text.append(el("span", "", t("serveGood"))); // (just "上菜 ✓": the serve picker lists the rewards)
+      const reward = Math.max(0, ...opts.map(o => o.p.reward));
+      b.title = reward ? t("serveRewardTitle", { name, n: reward }) : t("serveGoodTitle", { name });
+    } else if (kind === "part") {
+      text.append(el("span", "", t("servePart", partVars(best.p))));
+      b.title = t("servePartTitle", { name, ...partVars(best.p) });
+    } else if (kind === "half") {
+      text.append(el("span", "", t("serveHalf")));
+      b.title = t("serveHalfTitle", { name });
+    } else b.title = "";
     b.disabled = kind === "none" || state.over;
-    b.title = kind === "none" ? "" : t(kind === "good" ? "serveGoodTitle" : "serveHalfTitle", { name: guestName(c) });
   }
 }
-// UI brief v6 (14.13), v7 (14.16) and the user's reference picture (12/11, "上菜界面参考这个图"): the question as the
-// title, the customer's request (taste, foods, budget), then one paper ticket per dish they would take, best paying
-// first, then Cancel. Each ticket: the dish, its name and stars, ✓ / ✗ for each thing they asked for, then ink tags:
-// full or half price, the taste tip, the liked-food bonus, a new discovery (the first-sale reward); on the right the
-// price this customer pays for the dish and a Serve stamp, green when every demand is met, else yellow. The ticket's
-// outline: green (all met), yellow (some), brown (none). Every tag comes from paymentFor, which also pays the coins:
-// the tip is the taste tip, so a dish of their taste without the food they'd like still gets it.
+// UI brief v6 (14.13), v7 (14.16), the user's reference picture (12/11) and her table of 12/12 night: the question as
+// the title, the customer's request (taste, foods, budget), then one card per dish they would take (full price first),
+// then Cancel. Each card, three lines: the name in bold with its stars beside it; ✓ / ✗ for each thing they asked for
+// and what they pay ("✓ 辣 · 全价"); then, small and quiet, the extras (full-match reward, what the liked food adds, the
+// first sale's reward "首次出售 +5"). On the right the price this customer pays and the Serve button: green and solid
+// at full price; otherwise a quiet cream button that says what happens ("半价上菜"), so five buttons don't all shout.
+// The card's outline: green at full price, yellow at 80% / 70%, light brown at half. Every figure comes from
+// paymentFor (12/11 sheet), which also pays the coins. Dishes they'd refuse are not listed.
 function pickRow(g, c, onServe) {
-  const { dish, p } = g, r = recipeById(dish.recipeId);
-  const reqs = [p.tasteOk];
-  if (c.want) reqs.push(p.wantOk);
-  if (c.dislike) reqs.push(!p.disliked);
-  const met = reqs.filter(Boolean).length, level = met === reqs.length ? "good" : met ? "part" : "none";
-  const row = el("div", "pick-row " + level + (g.ids.includes(selectedDish) ? " selected" : ""));
+  const { dish, p } = g, r = recipeById(dish.recipeId), level = p.level;
+  const row = el("div", "pick-row haggle " + level + (dishPicked && g.ids.includes(selectedDish) ? " selected" : ""));
   const info = el("div", "pick-info");
-  info.appendChild(el("div", "pick-name", `${dishName(r)} · ${qName(dish.q)}${g.ids.length > 1 ? " ×" + g.ids.length : ""}`));
+  const head = el("div", "pick-head");
+  head.appendChild(el("span", "pick-name", dishName(r))); // (no ★ after the name since the user's notes, 12/12 night)
+  if (g.ids.length > 1) head.appendChild(el("span", "pick-count", "×" + g.ids.length)); // (identical dishes, served one at a time)
   const checks = el("div", "pick-checks");
+  const add = node => { if (checks.childNodes.length) checks.appendChild(el("span", "pick-dot", "·")); checks.appendChild(node); };
   const check = (ok, text) => {
     const n = el("span", "pick-check " + (ok ? "ok" : "no"));
     n.append(el("b", "", ok ? "✓" : "✗"), el("span", "", text));
-    checks.appendChild(n);
+    add(n);
   };
   check(p.tasteOk, tasteName(c.taste));
   if (c.want) check(p.wantOk, ingName(c.want));
   if (c.dislike) check(!p.disliked, t(p.disliked ? "pickWith" : "pickWithout", { name: ingName(c.dislike) }));
-  info.appendChild(checks);
-  const tags = el("div", "pick-tags");
-  tags.appendChild(el("span", "pick-tag " + (p.match ? "tag-full" : "tag-half"), t(p.match ? "pickFull" : "pickHalf")));
-  if (p.tip) tags.appendChild(el("span", "pick-tag tag-tip", t("pickTip", { n: p.tip })));
-  if (p.wantBonus) tags.appendChild(el("span", "pick-tag tag-want", t("pickWant", { n: p.wantBonus })));
-  if (p.discovery) tags.appendChild(el("span", "pick-tag tag-first", t("pickFirst", { n: p.discovery })));
-  info.appendChild(tags);
+  info.append(head, checks); // (no 全价 / 八折 / 半价 after the checks since the user's reference picture, 12/12 night: the
+  // button and the card's colour say it)
+  // outside, only what the order brings in ("本单到账 🪙22") and the button (the user's notes, 12/12 night: "金额拆分全部收进
+  // '价格明细'"); the button says what happens, never a sum: 上菜, 八折卖出 or 半价上菜
   const price = el("div", "pick-price");
-  const num = el("div", "pick-num");
-  num.append(uiImg(D.ui.coin), el("b", "", p.pay));
-  price.append(num, el("small", "", t("pickPrice")));
-  const btn = el("button", "pick-btn " + (level === "good" ? "good" : "part"), t("pickServe"));
+  const num = el("span", "pick-num");
+  num.append(uiImg(D.ui.coin), el("b", "", p.total));
+  price.append(el("small", "pick-total", t("pickTotal")), num);
+  const btn = el("button", "pick-btn " + (level === "full" ? "good" : "soft"),
+    level === "full" ? t("pickServe") : level === "part" ? t("servePart", partVars(p)) : t("serveHalf"));
   btn.type = "button";
   btn.onclick = onServe;
   row.append(dishArt(r, dish.q), info, price, btn);
+  // under it, past a dashed line: over the customer's budget their haggling words ("老板，便宜点呗！我只有7金币。"), at it
+  // (full price) a happy line; and on the right "价格明细 ▼" (▲ when open), folded. Open, a column on the right, one figure a
+  // line, label left, value right (the user's second reference picture, 12/12 night): 菜品原价, 指定食材加价 (the rule's
+  // standard amount), 预算封顶 19 → 16, 八折 / 半价 X → Y, 全对奖励, 首卖奖励 (only when there is one), and under a dashed
+  // line 本单到账 in green; no note under it ("按图就好"). The dish keeps its price on the tray; only this sale is capped.
+  const budget = c.budget ?? budgetOf(c.type, c.minQ + 1), quote = dish.price + (p.markup || 0);
+  const over = quote > budget, even = !over && quote === budget && level === "full";
+  const bar = el("div", "pick-bargain");
+  if (over || even) {
+    const v = { price: dish.price, budget, gap: quote - budget, pay: p.pay, ...partVars(p) };
+    bar.appendChild(el("span", "pick-say", t("quote", { text: over
+      ? tPick("haggleLines", Math.random() < 0.35 ? 0 : 1 + Math.floor(Math.random() * 99), v)
+      : tPick("evenLines", pairHash(c.id, dish.id), v) }))); // (the same happy line as on this customer's slip)
+  }
+  const toggle = el("button", "pick-detail-btn", t("priceDetail")), list = el("div", "pick-detail");
+  const line = (label, value, cls = "") => {
+    const d = el("div", "pick-detail-row" + cls);
+    d.append(el("span", "", label), el("b", "", value));
+    list.appendChild(d);
+  };
+  let now = quote;
+  const plus = isZh() ? "＋" : "+";
+  line(t("detailBase"), dish.price);
+  if (p.markup) line(t("detailMarkup"), plus + p.markup);
+  if (over) { line(t("detailCap"), quote + " → " + budget); now = budget; }
+  if (level === "part") line(t("detailPart", partVars(p)), now + " → " + p.pay);
+  if (level === "half") line(t("detailHalf"), now + " → " + p.pay);
+  if (p.reward) line(t("detailReward"), plus + p.reward);
+  if (p.discovery) line(t("detailFirst"), plus + p.discovery);
+  line(t("detailTotal"), p.total, " total");
+  toggle.type = "button";
+  toggle.setAttribute("aria-expanded", "false");
+  list.hidden = true;
+  toggle.onclick = e => {
+    e.stopPropagation();
+    list.hidden = !list.hidden;
+    toggle.setAttribute("aria-expanded", list.hidden ? "false" : "true");
+    toggle.classList.toggle("open", !list.hidden);
+  };
+  bar.append(toggle, list);
+  row.appendChild(bar);
   return row;
 }
-// the customer's request at the top of the picker: their taste, the food they'd like, the food they won't eat, the
-// budget (the most they pay for a dish)
+// the customer's request at the top of the picker, one row (the user's spec, 12/12 night: "左边看需求，右边看预算，下方选
+// 菜"): on the left "顾客需求" (small, brown), the taste (big, in its colour) and, when there are any, "想吃：榴莲" and
+// "不要：草莓" after thin bars; on the right the dish budget alone ("预算 7": "菜钱" dropped, the user, 12/12 night), level with them. When the row has no
+// room for the foods, they go to a second line (a food starting a line loses its bar).
 function pickRequest(c) {
-  const box = el("div", "pick-request");
-  const head = el("div", "pick-req-head");
-  const budget = el("span", "pick-budget");
-  budget.append(uiImg(D.ui.coin), el("span", "", t("pickBudget", { n: c.budget })));
-  head.append(el("span", "pick-req-title", t("pickRequest")), budget);
-  const wants = el("div", "pick-req-wants");
+  const box = el("div", "pick-request"), wants = el("div", "pick-req-wants");
   const taste = el("span", "pick-req-taste", tasteName(c.taste));
   taste.style.color = (D.tasteColors && D.tasteColors[c.taste]) || "";
-  wants.appendChild(taste);
-  if (c.want) {
-    const like = el("span", "pick-req-food");
-    like.append(fitArt(ingredientArt(c.want)), el("span", "", ingName(c.want)));
-    wants.appendChild(like);
+  wants.append(el("span", "pick-req-title", t("pickRequest")), taste);
+  if (c.want || c.dislike) {
+    const foods = el("span", "pick-req-foods");
+    if (c.want) foods.appendChild(el("span", "pick-req-food", t("slipLikes") + ingName(c.want)));
+    if (c.dislike) foods.appendChild(el("span", "pick-req-food no", t("slipNo") + ingName(c.dislike)));
+    wants.appendChild(foods);
+    // a food that starts a line has no bar before it (it starts a line when it begins below the one before it: sizes differ,
+    // so a mere baseline shift is not a new line)
+    requestAnimationFrame(() => {
+      const parts = [taste, ...foods.children];
+      for (let i = 1; i < parts.length; i++) parts[i].classList.toggle("line-start",
+        parts[i].getBoundingClientRect().top >= parts[i - 1].getBoundingClientRect().bottom - 2);
+    });
   }
-  if (c.dislike) {
-    const no = el("span", "pick-req-food no");
-    const food = el("span", "no-food");
-    food.appendChild(fitArt(ingredientArt(c.dislike)));
-    no.append(food, el("span", "", t("pickWithout", { name: ingName(c.dislike) })));
-    wants.appendChild(no);
-  }
-  box.append(head, wants);
+  const budget = el("span", "pick-budget");
+  budget.append(uiImg(D.ui.coin), el("span", "", t("pickBudget", { n: c.budget })));
+  box.append(wants, budget);
   return box;
 }
 function closeModal() { modalQueue.shift(); openNextModal(); }
@@ -2581,7 +3838,11 @@ function serveClicked(custId) {
   const c = state.counter.find(x => x && x.id === custId);
   if (!c || state.over || seasoning) return;
   const opts = serveOptions(c);
-  if (!opts.length) return;
+  if (!opts.length) { // (the slip's merge hint: say it in full and pick that dish on the tray)
+    const h = mergeHint(c);
+    if (h) { toast(mergeHintText(c, h)); selectDish(h.dish.id); }
+    return;
+  }
   hideDishTip();
   const groups = [];
   for (const o of opts) {
@@ -2598,14 +3859,25 @@ function serveClicked(custId) {
   const list = el("div", "pick-list");
   for (const g of groups) list.appendChild(pickRow(g, c, () => { closeModal(); go(g); }));
   body.append(pickRequest(c), list);
-  showModal({ title: t("pickTitle", { name: guestName(c) }), body, compact: true, picker: true,
+  // the customer's type beside their name, the same ink stamp as on their slip (the user, 12/12 night: "上菜的界面需要显示
+  // 这个顾客的类型")
+  const titleNode = () => {
+    const f = document.createDocumentFragment(), [pre, post] = t("pickTitle", { name: "\u0000" }).split("\u0000");
+    const stampEl = el("span", "type-stamp pick-type", typeStampName(c.type));
+    stampEl.style.color = typeStampColor(c.type);
+    stampEl.title = typeName(c.type);
+    f.append(pre, guestName(c), stampEl, post);
+    return f;
+  };
+  showModal({ title: t("pickTitle", { name: guestName(c) }), titleNode, body, compact: true, picker: true,
     button: t("cancel"), buttonClass: "gold" });
 }
 // After every move: the order cards' buttons, the glow for the selected dish, and the cards' fit in the scene.
 function refreshOrders() {
   sizeSlips();
   updateServeButtons();
-  glowAcceptors(selectedDishObj());
+  glowAcceptors(glowDish());
+  updateSlipReactions();
   for (const [id, node] of guestNodes) {
     const c = state.counter.find(x => x && x.id === id);
     if (c) { fitGuest(node, c); fitSlip(slipNodes.get(id)); }
@@ -2641,7 +3913,8 @@ const DOOR_AREA = 16;      // % on the left kept clear for the door; spots share
 // nobody's legs show past its end.
 function slotX(slot) {
   const end = behindCounter() ? Math.min(100, (D.ui.counterRightX ?? 100) - 4) : 100;
-  return DOOR_AREA + (slot + 0.5) / COUNTER_SLOTS * (end - DOOR_AREA);
+  const door = portrait ? sceneUi("doorArea") ?? DOOR_AREA : DOOR_AREA;
+  return door + (slot + 0.5) / COUNTER_SLOTS * (end - door);
 }
 function doorX() {
   const door = $("door"), w = $("scene").clientWidth;
@@ -2736,21 +4009,21 @@ function fillSlip(slip, c) {
   rows.append(head, wants);
   if (c.want || c.dislike) {
     const foods = el("div", "slip-line slip-foods");
-    // the food they'd like and what it adds (+1: a bonus; "Must have" if the Economy sheet makes it needed for full
-    // price)
+    // the food they'd like, with the full-match reward it brings with their taste on a little gold coin ("+6"; 12/11
+    // sheet: FULL_MATCH_REWARD_<tier>); the tooltip also gives the price markup and what missing it costs
     if (c.want) {
-      const must = econ("INGREDIENT_REQUIRED_FOR_FULL_PRICE", 0) === 1;
-      const bonus = econ("INGREDIENT_MATCH_BONUS", econ("TASTE_TIP", 1));
+      const reward = econFor("FULL_MATCH_REWARD", c, 0), miss = Math.round(econFor("MISSING_INGREDIENT_MULTIPLIER", c, 1) * 100);
       const like = el("span", "slip-like match m-want");
-      like.title = must ? t("wantNeedTitle", { name: ingName(c.want) }) : t("wantBonusTitle", { name: ingName(c.want), n: bonus });
-      like.append(el("span", "slip-label", t(must ? "slipMust" : "slipLikes")), fitArt(ingredientArt(c.want)));
-      if (bonus > 0) like.appendChild(el("span", "slip-bonus", "+" + bonus)); // a little gold coin with what it adds
+      like.title = t("wantRewardTitle", { name: ingName(c.want), taste: tasteName(c.taste), r: reward,
+        m: econFor("INGREDIENT_MATCH_MARKUP", c, 0), miss: miss >= 100 ? t("wantMissFull") : t("wantMissPct", partVars(miss)) });
+      like.append(el("span", "slip-label", t("slipLikes")), fitArt(ingredientArt(c.want))); // (just what they'd like: no coin)
       foods.appendChild(like);
     }
-    // the food they won't eat, faded, one red pen line through it
+    // the food they won't eat, faded, one red pen line through it (a Food Critic refuses a dish with it)
     if (c.dislike) {
       const no = el("span", "slip-no food-no match m-dislike");
-      no.title = t("dislikeTitle", { name: ingName(c.dislike) });
+      no.title = t(econ(typeKey(c.type) + "_REJECT_DISLIKED_INGREDIENT", 0) === 1 ? "dislikeRefuseTitle" : "dislikeTitle",
+        { name: ingName(c.dislike) });
       const food = el("span", "no-food");
       food.appendChild(fitArt(ingredientArt(c.dislike)));
       no.append(el("span", "slip-label", t("slipNo")), food);
@@ -2759,15 +4032,19 @@ function fillSlip(slip, c) {
     rows.appendChild(foods);
   }
   const needs = el("div", "slip-needs");
-  // the minimum stars as the number + a hand-drawn star + "+" ("2★+": at least 2 stars), then the budget
+  // the minimum stars, then the budget
   const stars = el("span", `slip-stars q${c.minQ + 1} match m-stars`);
   stars.title = t("minQuality", { q: qName(c.minQ) });
-  stars.append(el("span", "stars-n", c.minQ + 1), sprite("penStar", "pen-star"), el("span", "stars-plus", "+"));
+  // the minimum stars as that many hand-drawn stars, no number and no "+" (the user, 12/12 night: "订单上只用星星的数量来表明
+  // 几星级")
+  for (let i = 0; i <= c.minQ; i++) stars.appendChild(sprite("penStar", "pen-star"));
   const budget = el("span", "slip-budget");
   budget.title = t("budgetTitle", { n: c.budget });
   budget.append(uiImg(D.ui.coin), el("span", "", c.budget));
   needs.append(stars, el("span", "needs-dot", "·"), budget);
   rows.appendChild(needs);
+  // (no full-match reward on the slip, the user, 12/12 night: "订单上不要显示全对奖励了"; the serve picker says what it is
+  // and what sets it off, and the liked food's tooltip too)
   // the Serve slot at the bottom: a flat ink stamp when a ready dish fits (updateServeButtons), else empty
   const slot = el("div", "serve-slot");
   const serveBtn = el("button", "serve-stamp none");
@@ -2803,7 +4080,7 @@ function sizeSlips() {
   if (!behindCounter() || !h) return;
   const cs = getComputedStyle(rail), num = (v, d) => parseFloat(cs.getPropertyValue(v)) || d;
   const railY = num("--rail-y", 20), H = num("--h", 240), k = num("--k", .13);
-  const line = h * (D.ui.counterTopY ?? 66) / 100;
+  const line = h * (sceneUi("counterTopY") ?? 66) / 100;
   const looks = (D.customerLooks || []).length ? D.customerLooks : Object.values(D.customerTypes).map(x => x.art);
   const head = Math.min(...looks.map(look => { const c = { look }, f = figureOf(c); return line - (f.waist - f.top) * 340 * guestSize(c); }));
   const top = railY - k * SLIP_TOP, paper = H - k * SLIP_BOTTOM + 4; // +4: the tilt
@@ -2823,14 +4100,14 @@ function fitSlip(slip) {
     const size = parseFloat(getComputedStyle(name).fontSize);
     name.style.fontSize = Math.max(22, Math.floor(size * name.clientWidth / name.scrollWidth * 10) / 10) + "px";
   }
-  // the writing sits in the middle of the slip (the user, 12/11 night: "不要太靠左 居中一点"), its lines starting at one
-  // left edge; the Serve stamp starts there too when it has room before the swap price
-  const rows = slip.querySelector(".slip-rows"), slot = slip.querySelector(".serve-slot");
-  if (!rows || !slot) return;
-  const stampW = slot.offsetWidth, pad = 27;
+  // the lines are centred (style.css); the Serve stamp sits in the middle of the room left of the swap price (of the
+  // whole slip when swapping is off)
+  const slot = slip.querySelector(".serve-slot");
+  if (!slot) return;
+  const stampW = slot.offsetWidth, pad = portrait ? 16 : 27; // (style.css .slip-paper's side padding)
   const swap = slip.querySelector(".swap-corner"), cost = swap && swap.querySelector(".swap-cost");
   const limit = cost ? swap.offsetLeft + cost.offsetLeft - 10 : slip.offsetWidth - pad;
-  slot.style.left = Math.round(Math.max(pad, Math.min(rows.offsetLeft, limit - stampW))) + "px";
+  slot.style.left = Math.round(Math.max(pad, pad + (limit - pad - stampW) / 2)) + "px";
 }
 // The string across the top, with a knot at each end (drawn once).
 function drawRail() {
@@ -2854,6 +4131,7 @@ function markMatch(node, c, drag) {
   set(".m-taste", recipeTastes(r).includes(c.taste));
   set(".m-want", !!c.want && r.ingredients.includes(c.want));
   set(".m-dislike", !(c.dislike && r.ingredients.includes(c.dislike)));
+  haggleBubble(c, dish);
   node.classList.add("drop-ok");
   clearTimeout(markMatch.timer); // the slip's highlight goes when the dish leaves it (no dragleave on a moved node)
   markMatch.timer = setTimeout(() => { if (!dragging) node.classList.remove("drop-ok"); }, 400);
@@ -2881,8 +4159,8 @@ function walkIn(node, slot, slip) {
 }
 
 function walkOut(node, leave) {
-  // UI brief v7 (15.3): no lines or speech bubbles; a served customer reacts with their face (15.2: happy when the
-  // dish met every demand, disgusted when not) for about 1.2 s, with the coins above them, then walks off
+  // UI brief v7 (15.3): no lines or speech bubbles; a served customer reacts with their face (happy after any
+  // successful serve, since 12/12 night) for about 1.2 s, with the coins above them, then walks off
   if (leave && leave.face) setFace(node, leave.cust, leave.face);
   if (leave && leave.mood) node.classList.add(leave.mood);
   node.classList.remove("arrived", "drop-ok", "glow-good", "glow-half");
@@ -2927,7 +4205,7 @@ function figureOf(c) {
   const key = c.look.split("/").pop().replace(/\.[a-z]+$/i, "").replace(/^customer_/i, "").toLowerCase();
   return Object.assign({ top: 0.02, waist: 0.76 }, D.classmateFigureDefault, (D.classmateFigures || {})[key]);
 }
-function guestSize(c) { return lookSize(c.look) * (behindCounter() ? (D.ui.customerScale || 1) : 1); }
+function guestSize(c) { return lookSize(c.look) * (behindCounter() ? (sceneUi("customerScale") || 1) : 1); }
 function placeGuest(node, c) {
   if (!behindCounter()) { // on the floor in front of the counter, as before
     node.style.setProperty("--size", lookSize(c.look));
@@ -2935,7 +4213,7 @@ function placeGuest(node, c) {
     delete node.dataset.head;
     return;
   }
-  const h = $("scene").clientHeight || 676, line = h * (D.ui.counterTopY ?? 66) / 100, f = figureOf(c);
+  const h = $("scene").clientHeight || 676, line = h * (sceneUi("counterTopY") ?? 66) / 100, f = figureOf(c);
   const tall = 340 * guestSize(c);
   node.style.setProperty("--size", tall / 340);
   node.style.setProperty("--cut", Math.round(f.waist * tall) + "px"); // the counter's edge, from the picture's top
@@ -2953,10 +4231,10 @@ function loadSceneArt() {
     const scene = $("scene"), front = $("counter-front");
     for (const n of [$("scene-bg"), front]) {
       n.style.backgroundImage = `url("${artPath(D.ui.sceneBg)}")`;
-      n.style.backgroundSize = D.ui.sceneBgSize || "cover";
-      n.style.backgroundPosition = `center ${D.ui.sceneBgY}`;
+      n.style.backgroundSize = sceneUi("sceneBgSize") || "cover";
+      n.style.backgroundPosition = `center ${sceneUi("sceneBgY")}`;
     }
-    const top = D.ui.counterTopY ?? 66, left = D.ui.counterLeftX ?? 2, right = D.ui.counterRightX ?? 98;
+    const top = sceneUi("counterTopY") ?? 66, left = D.ui.counterLeftX ?? 2, right = D.ui.counterRightX ?? 98;
     front.style.clipPath = `inset(${top}% ${100 - right}% 0 ${left}%)`;
     scene.style.setProperty("--counter-top", top + "%");
     scene.style.setProperty("--counter-left", left + "%");
@@ -3044,6 +4322,10 @@ function renderShop() {
   const pairOffers = anchor ? state.market.filter(m => m.anchor) : [];
   let pair = null, pairTitle = "";
   const items = []; // what stands on the shelf, in order: { node, span } (the known-recipe pair takes 2 places)
+  // the foods you have none of (the user, 12/12 night: "每日市场会高亮你食材柜里没有的食材"): a warm halo behind the food
+  // and its name marked as with a highlighter, while there is any left to buy. Food on its way (Jay) and the wok's two
+  // count as had.
+  const had = new Set([...state.inventory, ...state.pot.filter(Boolean)].map(i => i.type));
   if (pairOffers.length === 2) {
     pairTitle = t("pairTitle", { a: ingName(pairOffers[0].type), b: ingName(pairOffers[1].type), dish: dishName(anchor) });
     pair = el("div", "crate-pair");
@@ -3056,9 +4338,10 @@ function renderShop() {
     const info = D.ingredients[offer.type];
     const soldOut = offer.stock <= 0;
     const now = marketPrice(offer.type), up = now > info.price;
-    const crate = el("button", "crate" + (soldOut ? " sold-out" : ""));
+    const missing = !soldOut && !had.has(offer.type);
+    const crate = el("button", "crate" + (soldOut ? " sold-out" : "") + (missing ? " missing" : ""));
     crate.dataset.type = offer.type;
-    crate.title = `${ingName(offer.type)} · ${tasteName(info.taste)}`;
+    crate.title = `${ingName(offer.type)} · ${tasteName(info.taste)}` + (missing ? " · " + t("notInPantry") : "");
     // the food on the board, with how many are left
     const pic = el("div", "crate-pic");
     pic.appendChild(fitArt(ingredientArt(offer.type)));
@@ -3067,7 +4350,9 @@ function renderShop() {
     }
     // its price tag: the name, then the coin and the price (the morning price crossed out once the shop is open)
     const tag = el("div", "price-tag");
-    tag.appendChild(el("div", "tag-name", ingName(offer.type)));
+    const name = el("div", "tag-name");
+    name.appendChild(el("span", "", ingName(offer.type))); // (a span: the highlighter follows each line of a long name)
+    tag.appendChild(name);
     const price = el("div", "tag-price" + (up ? " up" : ""));
     price.appendChild(uiImg(D.ui.coin));
     if (up) price.appendChild(el("s", "", info.price));
@@ -3090,6 +4375,7 @@ function renderShop() {
   // smaller ones on a board, so it stays 2 boards high
   const places = items.reduce((n, it) => n + it.span, 0), perRow = places > 2 * SHELF_ROW ? SHELF_ROW + 1 : SHELF_ROW;
   shop.classList.toggle("tight", perRow > SHELF_ROW);
+  shop.style.setProperty("--per-row", perRow); // (the rows start where a full board's foods would: style.css .shelf-row)
   const rows = [];
   let row = null, used = 0;
   for (const it of items) {
@@ -3111,7 +4397,7 @@ function renderShop() {
 }
 
 function toast(msg, bad = false) {
-  const n = el("div", "toast" + (bad ? " bad" : ""), msg);
+  const n = starred(el("div", "toast" + (bad ? " bad" : "")), msg); // (a "★" is the game's star: the user, 12/12 night)
   $("toasts").appendChild(n);
   setTimeout(() => n.remove(), 2600);
 }
@@ -3119,12 +4405,39 @@ function toast(msg, bad = false) {
 // ---------- setup ----------
 
 // Scale the 1920x1080 stage to fit the window, centered.
+// The window's size from the visual viewport: on a phone, window.innerWidth can report a page zoomed out to fit the
+// stage's 1920px (before it is scaled), which left the game a thin strip or off the screen.
 function fitStage() {
-  const stage = $("stage");
-  stageScale = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
+  const stage = $("stage"), vv = window.visualViewport;
+  const vw = vv ? vv.width * vv.scale : window.innerWidth, vh = vv ? vv.height * vv.scale : window.innerHeight;
+  const was = portrait;
+  portrait = vw < vh * 0.82; // taller than wide: a phone held upright, a tablet standing
+  STAGE_W = portrait ? PORTRAIT_W : 1920;
+  STAGE_H = portrait ? Math.max(PORTRAIT_MIN_H, Math.round(PORTRAIT_W * vh / vw)) : 1080;
+  stage.classList.toggle("portrait", portrait);
+  // the bell: in the scene's corner on the desktop stage; on a phone, in the bar under the kitchen beside the two tabs,
+  // where it covers no customer and a thumb reaches it
+  const bell = $("bell-area"), home = portrait ? $("bottom-tabs") : $("scene");
+  if (bell && home && bell.parentElement !== home) home.appendChild(bell);
+  stage.style.width = STAGE_W + "px";
+  stage.style.height = STAGE_H + "px";
+  stage.style.setProperty("--stage-h", STAGE_H + "px"); // (style.css: the recipe book's height on a phone)
+  stageScale = Math.min(vw / STAGE_W, vh / STAGE_H);
+  stage.style.setProperty("--px", (1 / stageScale).toFixed(4) + "px"); // one screen pixel (the day's summary is sized in them)
+  viewW = vw;
   stage.style.transform = `scale(${stageScale})`;
-  stage.style.left = (window.innerWidth - 1920 * stageScale) / 2 + "px";
-  stage.style.top = (window.innerHeight - 1080 * stageScale) / 2 + "px";
+  stage.style.left = (vw - STAGE_W * stageScale) / 2 + "px";
+  stage.style.top = (vh - STAGE_H * stageScale) / 2 + "px";
+  if (portrait !== was && state) relayout();
+  if (!$("modal").classList.contains("hidden") && modalQueue[0] && modalQueue[0].fit) modalQueue[0].fit();
+}
+// The layout changed (a phone turned, a window resized across the line): the scene's picture, where the customers stand
+// and how big the slips are follow, then everything is drawn again.
+function relayout() {
+  loadSceneArt();
+  render();
+  fitPantry();
+  if (tipActive) drawTip();
 }
 
 // UI brief v6: the panels are things in the restaurant. Their pictures go into CSS variables (style.css uses
@@ -3155,8 +4468,7 @@ function initStaticText() {
   $("coin-stat").title = t("statCoins");
   $("help-btn").setAttribute("aria-label", t("helpLabel"));
   $("help-btn").title = t("helpLabel");
-  $("sound-btn").setAttribute("aria-label", t("soundLabel"));
-  $("sound-btn").title = t("soundLabel");
+  for (const b of [$("sound-btn"), $("title-sound-btn")]) { b.setAttribute("aria-label", t("soundLabel")); b.title = t("soundLabel"); }
   for (const b of [$("lang-btn"), $("title-lang-btn")]) {
     b.textContent = t("langButton");
     b.setAttribute("aria-label", t("langLabel"));
@@ -3181,25 +4493,32 @@ function init() {
   });
   $("cook-btn").addEventListener("click", cook);
   $("wok").addEventListener("click", e => { if (cookAnim && !e.target.closest(".pot-slot")) cookAnim.finish(); });
-  $("recipe-btn").addEventListener("click", showRecipeBook);
+  $("recipe-btn").addEventListener("click", () => showRecipeBook());
   $("tray-more").addEventListener("click", scrollTray);
   $("tray").addEventListener("scroll", () => { hideDishTip(); requestAnimationFrame(updateTrayMore); }, { passive: true });
   $("tray").addEventListener("wheel", e => { // a mouse wheel scrolls the strip sideways
     if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { $("tray").scrollLeft += e.deltaY; e.preventDefault(); }
   }, { passive: false });
-  $("help-btn").addEventListener("click", showHelp);
+  $("help-btn").addEventListener("click", showHowTo); // (the same 怎么玩 as the cover's, since 12/12 night: "改，也打开它")
   $("roll-btn").addEventListener("click", () => rollForCustomer());
   for (const b of [$("lang-btn"), $("title-lang-btn")]) b.addEventListener("click", () => setLang(isZh() ? "en" : "zh"));
-  const soundBtn = $("sound-btn");
-  soundBtn.classList.toggle("muted", sfx.muted);
-  soundBtn.addEventListener("click", () => soundBtn.classList.toggle("muted", sfx.toggle()));
+  const soundBtns = [$("sound-btn"), $("title-sound-btn")]; // (the game's and the cover's, always alike)
+  for (const b of soundBtns) {
+    b.classList.toggle("muted", sfx.muted);
+    b.addEventListener("click", () => { const m = sfx.toggle(); for (const x of soundBtns) x.classList.toggle("muted", m); });
+  }
   $("start-btn").addEventListener("click", startClicked);
-  $("continue-btn").addEventListener("click", () => {
-    const save = bestSave();
-    leaveTitle();
-    if (save) loadGame(save); else newGame();
-  });
+  $("new-btn").addEventListener("click", askNewGame);
+  $("howto-btn").addEventListener("click", showHowTo);
+  $("clears-btn").addEventListener("click", showClears);
   window.addEventListener("resize", () => { fitStage(); if (tipActive) nextTipReposition(); });
+  if (window.visualViewport) visualViewport.addEventListener("resize", () => { fitStage(); if (tipActive) nextTipReposition(); });
+  document.addEventListener("click", e => { // the tap a browser may send at the end of a finger drag
+    if (Date.now() < swallowClickUntil) { e.stopPropagation(); e.preventDefault(); }
+  }, true);
+  // a finger held on a picture would open the phone's own menu (save the picture...): not in the game
+  $("stage").addEventListener("contextmenu", e => { if (NO_HOVER || touchDrag) e.preventDefault(); });
+  for (const b of document.querySelectorAll("#bottom-tabs .bottom-tab")) b.addEventListener("click", () => setBottomTab(b.dataset.tab));
   // closing or hiding the page: save now (the account save may not finish if the page is closing)
   const saveNow = () => { saveGame(); if (cloud.dirty) flushCloud(); };
   window.addEventListener("pagehide", saveNow);
@@ -3236,8 +4555,6 @@ function drawCover() {
     const h = base * (row.scale ?? 1) * (D.ui.coverArt ? 1 : lookSize(look));
     const fig = el("div", "cover-person");
     Object.assign(fig.style, { height: h + "%", left: row.x + "%", top: (row.y - h) + "%", zIndex: row.z ?? 1 });
-    fig.style.setProperty("--bob", (2 + Math.random() * 2).toFixed(2) + "s"); // 2-4 s, each out of step
-    fig.style.setProperty("--bob-at", (-Math.random() * 4).toFixed(2) + "s");
     const img = uiImg(pose, row.flip ? "flip" : "");
     img.alt = lookName(look) || "";
     img.onerror = () => { // no pose: their customer picture; neither: they are left out
@@ -3255,6 +4572,9 @@ function drawCover() {
     Object.assign(steam.style, { left: dish.x + "%", top: dish.y + "%" });
     for (let i = 0; i < 3; i++) steam.appendChild(uiImg(D.ui.steam || "ui_steam.png", "s" + i));
     fx.appendChild(steam);
+    const glow = el("div", "cover-glow"); // (a soft light breathing behind the "?" dish)
+    Object.assign(glow.style, { left: dish.x + "%", top: dish.y + "%" });
+    fx.appendChild(glow);
     for (const [x, y] of dish.sparkles || []) {
       const spark = el("span", "cover-spark");
       Object.assign(spark.style, { left: x + "%", top: y + "%" });
@@ -3276,6 +4596,7 @@ function drawCover() {
     });
     $("title-screen").addEventListener("animationend", e => e.target.classList.remove("hop"));
   }
+  coverHops();
   const title = $("cover-title");
   title.textContent = "Weirdo Kitchen";
   if (D.ui.titleLogo) {
@@ -3295,6 +4616,25 @@ function drawCover() {
 }
 
 const coverHover = { on: false, fig: null };
+// The classmates stand still and one of them hops now and then, never everyone moving at once (the user, 12/12 night);
+// none with reduced motion, none once the cover is gone.
+let coverHopTimer = 0, coverHopLast = null;
+function coverHops() {
+  clearTimeout(coverHopTimer);
+  const tick = () => {
+    if (!$("title-screen").classList.contains("gone") && !$("cover").classList.contains("still")) {
+      const figs = [...$("cover-people").querySelectorAll(".cover-person")].filter(f => f !== coverHover.fig && f !== coverHopLast);
+      const fig = figs[Math.floor(Math.random() * figs.length)];
+      if (fig) {
+        coverHopLast = fig;
+        const img = fig.querySelector("img");
+        img.classList.remove("hop"); void img.offsetWidth; img.classList.add("hop");
+      }
+    }
+    coverHopTimer = setTimeout(tick, 2200 + Math.random() * 1800);
+  };
+  coverHopTimer = setTimeout(tick, 1800);
+}
 const coverMasks = new WeakMap(); // cover picture -> where it is drawn (a small alpha map)
 function coverMask(img) {
   try {
@@ -3324,39 +4664,161 @@ function coverPersonAt(x, y) { // the front-most classmate drawn at this point o
   return null;
 }
 
-// ---------- title screen: Start, or Continue a saved game + New game ----------
-let confirmNew = 0; // set while "New game" waits for its second click (it would replace the saved game)
+// ---------- title screen (the user, 12/12 night) ----------
+// 开始营业 with no game saved, else 继续营业 with the real progress under it ("第25天 · 菜谱70/88"); under them 怎么玩 |
+// 通关记录, and 新游戏 while a game is saved (it asks before replacing that game; the clear records stay). Language and
+// sound at the top right; at the foot, what is kept where.
+function saveProgress(st) {
+  return { n: st.day, found: st.knownRecipes.filter(id => st.poolRecipes.includes(id)).length, total: st.poolRecipes.length };
+}
 function drawTitle() {
-  const save = bestSave();
-  const cont = $("continue-btn"), start = $("start-btn"), note = $("save-note");
-  const account = cloud.status === "ready" && cloud.confirmed;
-  cont.classList.toggle("hidden", !save);
-  start.className = "btn big " + (save ? "gold" : "red");
-  note.classList.toggle("warn", !!(save && confirmNew));
-  let text;
-  if (save) {
-    const st = save.state;
-    const found = st.knownRecipes.filter(id => st.poolRecipes.includes(id)).length;
-    cont.textContent = t("continueGame", { n: st.day });
-    start.textContent = t(confirmNew ? "newGameConfirm" : "newGame");
-    text = confirmNew ? t("newGameWarn", { n: st.day })
-      : t("savedGame", { n: st.day, coins: st.coins, found, total: st.poolRecipes.length, where: t(account ? "whereAccount" : "whereBrowser") });
-  } else {
-    start.textContent = t("start");
-    text = storageWorks() ? t("autoSaveNote") : "";
-  }
-  if (cloud.status === "loading" && !confirmNew) text = (text ? text + " · " : "") + t("cloudLoading");
-  note.textContent = text;
+  const save = bestSave(), account = cloud.status === "ready" && cloud.confirmed;
+  $("start-btn").textContent = t(save ? "continueShop" : "startShop");
+  $("title-progress").textContent = save ? t("titleProgress", saveProgress(save.state)) : "";
+  $("new-btn").classList.toggle("hidden", !save);
+  $("new-btn").textContent = t("newGame");
+  $("howto-btn").textContent = t("howToPlay");
+  $("clears-btn").textContent = t("clearsBtn");
+  let text = storageWorks() ? t("titleSaveNote") + (save && account ? t("titleAccountNote") : "") : "";
+  if (cloud.status === "loading") text = (text ? text + " · " : "") + t("cloudLoading");
+  $("save-note").textContent = text;
 }
 function startClicked() {
-  if (bestSave() && !confirmNew) { // over a saved game, "New game" asks for a second click
-    confirmNew = setTimeout(() => { confirmNew = 0; drawTitle(); }, 4000);
-    return drawTitle();
-  }
-  clearTimeout(confirmNew);
-  confirmNew = 0;
+  const save = bestSave();
   leaveTitle();
-  newGame();
+  if (save) loadGame(save); else newGame();
+}
+// 新游戏 over a saved game: say what it replaces, start only on yes
+function askNewGame() {
+  const save = bestSave();
+  if (!save) return startClicked();
+  goModal({ cardClass: "ask-card", custom: () => {
+    const f = document.createDocumentFragment(), row = el("div", "ask-row");
+    const no = el("button", "btn cream", t("cancel")), yes = el("button", "btn red", t("newYes"));
+    no.type = yes.type = "button";
+    no.onclick = () => closeModal();
+    yes.onclick = () => { closeModal(); leaveTitle(); newGame(); };
+    row.append(no, yes);
+    f.append(el("h1", "", t("newTitle")), el("p", "ask-line", t("newLine", saveProgress(save.state))), row);
+    return f;
+  } });
+}
+// 怎么玩 (from the cover): the goal and the moves of this version in a few lines; OK goes back to the cover
+// 怎么玩 (the user's four reference pictures, 12/12 night): the title; four tabs down the left (开始营业 | 做菜探索 |
+// 接待顾客 | 调味与打烊), the chosen one on a beige pill with a red bar; on the right that page's heading and three or four
+// rows, each a picture from the game's own art (the user: "根据已有的素材来制作就好"), a bold title and two lines; then
+// 返回游戏. The page area keeps one size, so changing tabs never moves the card; only the page scrolls. A short screen
+// draws the card smaller (fitCardU); on a phone the tabs sit in two rows over the page.
+let howPage = 0;
+function showHowTo() {
+  howPage = 0;
+  showModal({ cardClass: "how-card", custom: () => buildHowTo(), fit: fitHowTo }); // (from the cover and from the game's "?")
+}
+function fitHowTo() {
+  const card = $("modal-card");
+  if (!card.classList.contains("how-card")) return;
+  if ($("stage").classList.contains("portrait")) return card.style.removeProperty("--u"); // (the page scrolls there)
+  card.style.maxHeight = "none"; // (measured at its full size)
+  fitCardU("how-card", 48);
+  card.style.maxHeight = "";
+}
+function buildHowTo() {
+  const pages = S.howPages || LANGS.en.howPages;
+  const all = document.createDocumentFragment(), wrap = el("div", "how-wrap"), tabs = el("div", "how-tabs"), page = el("div", "how-page");
+  tabs.setAttribute("role", "tablist");
+  const draw = () => {
+    tabs.innerHTML = "";
+    pages.forEach((pg, i) => {
+      const b = el("button", "how-tab" + (i === howPage ? " on" : ""), pg.tab);
+      b.type = "button";
+      b.setAttribute("role", "tab");
+      b.setAttribute("aria-selected", i === howPage ? "true" : "false");
+      b.onclick = () => { if (howPage !== i) { howPage = i; draw(); } };
+      tabs.appendChild(b);
+    });
+    const pg = pages[howPage];
+    page.innerHTML = "";
+    page.scrollTop = 0;
+    page.appendChild(el("h2", "how-head", pg.tab));
+    for (const it of pg.items) {
+      const row = el("div", "how-row"), words = el("div", "how-words");
+      words.appendChild(el("h3", "how-title", it.title));
+      for (const line of it.lines) {
+        const p = el("p", "how-text" + (line.c ? " " + line.c : ""));
+        boldParts(p, line.t ?? line);
+        words.appendChild(p);
+      }
+      row.append(howIcon(it.icon), words);
+      page.appendChild(row);
+    }
+  };
+  draw();
+  wrap.append(tabs, page);
+  const back = el("button", "btn red how-back", t("howBack"));
+  back.type = "button";
+  back.onclick = () => closeModal();
+  all.append(el("h1", "how-main", t("howToPlay")), wrap, back);
+  return all;
+}
+function boldParts(node, text) { // "**88**" in the words: a bold 88; a "★" is drawn as the slips' star (the user, 12/12 night)
+  String(text).split(/\*\*(.+?)\*\*/).forEach((part, i) => {
+    if (i % 2) node.appendChild(starred(el("b"), part, "how-pen-star")); else starred(node, part, "how-pen-star");
+  });
+}
+// Words with every "★" drawn as the slips' pen star, the game's own star (the user, 12/12 night: "星星的那个黑字用我们游戏里
+// 的星星标记", then the unlock pop-up's "送你 1 份 1★ 海苔"): pop-ups and tips write stars the way the game draws them.
+function starred(node, text, cls = "pen-star") {
+  String(text).split("★").forEach((w, i) => {
+    if (i) node.appendChild(sprite("penStar", cls));
+    if (w) node.appendChild(document.createTextNode(w));
+  });
+  return node;
+}
+// A row's picture, made of the game's own art: its icons, the wok and flame, the order slip and coin, a food and a dish
+// (with the game's 2★ stars), its die, its bell, its type stamp and a little sign like the day summary's.
+function howIcon(kind) {
+  const box = el("div", "how-icon " + kind);
+  const pic = (file, cls = "") => { const i = uiImg(file, cls); i.alt = ""; i.onerror = () => i.remove(); return i; };
+  const icon = key => pic((D.ui.sumIcons || {})[key] || "");
+  const twoToOne = (a, b) => { // two of a thing -> one with a star more
+    const pair = el("span", "how-pair");
+    pair.append(a(0), a(0));
+    const arrow = el("span", "how-arrow");
+    arrow.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 9.2h10V4.5L21.5 12l-9 7.5v-4.7h-10z"/></svg>'; // (gold, outlined like the bell)
+    const one = b(1);
+    one.classList.add("how-one");
+    box.append(pair, arrow, one);
+  };
+  if (kind === "goal" || kind === "book") box.appendChild(icon("newDish"));
+  else if (kind === "market" || kind === "keep") box.appendChild(icon("restock"));
+  else if (kind === "serve") box.appendChild(icon("served"));
+  else if (kind === "swap") box.appendChild(icon("swap"));
+  else if (kind === "season") box.appendChild(icon("seasonOk"));
+  else if (kind === "wok") box.append(pic(D.ui.flame, "how-flame"), pic(D.ui.wok, "how-wok"));
+  else if (kind === "slip") box.append(pic(D.ui.orderSlip, "how-slip"), pic(D.ui.coin, "how-coin"));
+  else if (kind === "critic") { // the Food Critic's own picture and three of the slips' stars, no frame (the user, 12/12 night)
+    const stars = el("span", "how-stars");
+    for (let i = 0; i < 3; i++) stars.appendChild(sprite("penStar", "how-pen-star"));
+    box.append(pic((D.customerTypes.critic || {}).art || "customer_critic.png", "how-critic"), stars);
+  } else if (kind === "bell") { // the bell of the game's "按铃迎客" button, in gold
+    box.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="ring" d="M17.5 3.6l1.4-1.4M19.3 6.3l1.9-.4M15.2 2.5l.4-1.9"/>'
+      + '<path class="bell" d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path class="bell" d="M10 20a2 2 0 0 0 4 0"/></svg>';
+  } else if (kind === "dice") {
+    const a = el("div", "die how-die a"), b = el("div", "die how-die b");
+    drawDie(a, 5); drawDie(b, 2);
+    box.append(a, b);
+  } else if (kind === "closing") { // a small version of the day summary's hanging sign
+    const sign = el("span", "how-sign");
+    sign.append(el("i", "how-nail"), el("b", "", t("howSign")));
+    box.appendChild(sign);
+  } else if (kind === "mergeFood") {
+    const food = D.ingredients.strawberry ? "strawberry" : Object.keys(D.ingredients)[0];
+    twoToOne(q => ingredientArt(food, q), q => ingredientArt(food, q));
+  } else if (kind === "mergeDish") {
+    const r = recipeById("garlic_strawberry_jam") || D.recipes[0];
+    twoToOne(q => dishArt(r, q), q => dishArt(r, q));
+  }
+  return box;
 }
 function leaveTitle() {
   saveOn = true;
