@@ -209,7 +209,8 @@ window.GAME_DATA = {
     { min: 6, max: 6, type: "critic" }
   ],
 
-  // Which customer type opens at FOOD_CRITIC_UNLOCK_STAGE (number of new ingredients unlocked).
+  // Which customer type opens once Total Sales reach CUSTOMER_GROWTH_TRANSITION_SALES (53; until the 12/13 sheet: at the
+  // FOOD_CRITIC_UNLOCK_STAGE-th new ingredient).
   stageCustomer: "critic",
 
   // Size of each classmate's picture at the counter (1 = full size). Measured from the cover so

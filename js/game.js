@@ -25,8 +25,14 @@ const COUNTER_SLOTS = econ("COUNTER_CAPACITY", D.counterSlotsFallback);
 // = 5; the version before said 7).
 const MAX_ARRIVALS = CUSTOMERS_PER_DAY;
 const POOL_SIZE = econ("INGREDIENT_POOL_SIZE", Object.keys(D.ingredients).length);
-const THRESHOLDS = [];
-for (let i = 1; i <= POOL_SIZE - START.length; i++) THRESHOLDS.push(econ("UNLOCK_THRESHOLD_" + String(i).padStart(2, "0"), Infinity));
+// Unlock stage k needs Total Sales of UNLOCK_THRESHOLD_k and, since the Economy sheet's unlock candidate of 12/13
+// ("解锁方式有修改"), UNLOCK_NEW_RECIPES_k recipes discovered since the last unlock (see stageNeeds).
+const THRESHOLDS = [], RECIPE_TARGETS = [];
+for (let i = 1; i <= POOL_SIZE - START.length; i++) {
+  const nn = String(i).padStart(2, "0");
+  THRESHOLDS.push(econ("UNLOCK_THRESHOLD_" + nn, Infinity));
+  RECIPE_TARGETS.push(econ("UNLOCK_REQUIRES_BOTH", 0) === 1 ? econ("UNLOCK_NEW_RECIPES_" + nn, 0) : 0);
+}
 const SEASON_MAX = econ("SEASONING_MAX_ATTEMPTS", 2);
 // Success chance as a d6 roll: 2/3 -> 3 or higher.
 const SEASON_MIN_ROLL = 7 - Math.round(6 * econ("SEASONING_SUCCESS_PROBABILITY", 2 / 3));
@@ -480,7 +486,6 @@ function newGame() {
   const pool = [...START, ...extra];
   resetTable();
   state = freshState(pool);
-  loadedSavedAt = 0;
   upcomingUnlocks();
   for (const type of START) {
     for (let i = 0; i < econ("INITIAL_INGREDIENT_UNITS", 2); i++) addIngredient(type, 0);
@@ -494,7 +499,7 @@ function newGame() {
 // A new game's state for an ingredient pool (also the defaults under a loaded save).
 function freshState(pool) {
   return {
-    gameId: newGameId(),        // tells this game from another one saved in the player's account
+    gameId: newGameId(),        // tells this game from another one (one clear record per game)
     day: 1,
     coins: econ("STARTING_COINS", 4),
     earnedTotal: 0,             // Total Sales Earned: drives unlocks, never reduced by purchases
@@ -512,6 +517,8 @@ function freshState(pool) {
     poolRecipes: D.recipes.filter(r => r.ingredients.every(i => pool.includes(i))).map(r => r.id),
     unlocked: [...START],
     unlockOrder: [],            // new ingredients in the order they unlocked
+    // recipes known at the last unlock (at first: the ones known at the start); the next unlock counts new ones from it
+    unlockBaseline: D.recipes.filter(r => r.knownAtStart && r.ingredients.every(i => pool.includes(i))).length,
     nextUnlock: null,           // drawn ahead of time so the road can show it (= upcoming[0])
     upcoming: [],               // the next few unlocks in order, drawn ahead for the road's silhouettes
     market: [],                 // today's offer: { type, stock, anchor, fresh }
@@ -559,14 +566,13 @@ function resetTable() {
 
 // ---------- saving (playtest 12/9: "can progress be saved?") ----------
 // The game saves itself after every move, and the title screen offers to continue. One saved game; a
-// game that has ended is not kept. It is saved in this browser (localStorage) and, on the claude.ai
-// link, also in the player's own Claude account (see "account save" below), so it can be continued on
-// another computer. Where the browser keeps no storage and there is no account, nothing is saved (the
-// title screen then says nothing about saving).
+// game that has ended is not kept. It is kept in this browser only (localStorage), on every copy of the
+// game, the claude.ai link included: nothing goes to a Claude account (the user, 12/13: "存档改成
+// localStorage 不要claude"; the account save of 12/9 is gone). Where the browser keeps no storage, nothing
+// is saved (the title screen then says nothing about saving).
 const SAVE_KEY = "wk_save", SAVE_VERSION = 1;
 let saveOn = false;      // off until the player leaves the title screen, so the game behind it never overwrites a save
-let lastSave = null;     // the newest save: { savedAt, json, stateJson } or "over" once the game has ended
-let loadedSavedAt = 0;   // savedAt of the save this game was continued from (0 = a new game)
+let lastSave = null;     // the state last saved (its JSON), or "over" once the game has ended
 const saveReplacer = (k, v) => v === Infinity ? "Infinity" : v; // market stock can be Infinity (no market limit)
 const saveReviver = (k, v) => v === "Infinity" ? Infinity : v;
 function storageWorks() {
@@ -579,15 +585,13 @@ function saveGame() {
     if (lastSave === "over") return;
     lastSave = "over";
     try { localStorage.removeItem(SAVE_KEY); } catch (e) {}
-    return queueCloudSave(true); // the account save goes too
+    return;
   }
   const stateJson = JSON.stringify(state, saveReplacer);
-  if (lastSave && lastSave !== "over" && lastSave.stateJson === stateJson) return; // nothing changed
-  const savedAt = Date.now();
-  const json = `{"v":${SAVE_VERSION},"savedAt":${savedAt},"nextId":${nextId},"state":${stateJson}}`;
-  lastSave = { savedAt, json, stateJson };
+  if (lastSave === stateJson) return; // nothing changed
+  lastSave = stateJson;
+  const json = `{"v":${SAVE_VERSION},"savedAt":${Date.now()},"nextId":${nextId},"state":${stateJson}}`;
   try { localStorage.setItem(SAVE_KEY, json); } catch (e) {}
-  queueCloudSave();
 }
 function parseSave(raw) {
   try {
@@ -597,12 +601,6 @@ function parseSave(raw) {
 }
 function readSave() {
   try { return parseSave(localStorage.getItem(SAVE_KEY)); } catch (e) { return null; }
-}
-// The save the title screen offers: the newer of the browser's and the account's.
-function bestSave() {
-  const local = readSave(), remote = cloud.save;
-  if (!remote || !local) return remote || local;
-  return remote.savedAt > local.savedAt ? remote : local;
 }
 // A save from an older menu or game version may name foods, dishes or customer types that are gone:
 // such a save is not offered.
@@ -628,9 +626,14 @@ function loadGame(save) {
   resetTable();
   state = Object.assign(freshState(save.state.pool), save.state);
   if (!state.gameId) state.gameId = newGameId();
-  // Food Critics open at an earlier unlock since the 12/10 evening sheet (4th -> 2nd): saves past it get them now
-  if (state.unlockOrder.length >= econ("FOOD_CRITIC_UNLOCK_STAGE", 1) && !state.openCustomers.includes(D.stageCustomer)) {
-    state.openCustomers.push(D.stageCustomer);
+  // Food Critics come from CUSTOMER_GROWTH_TRANSITION_SALES (53) on, whatever the unlocks (12/13 sheet): a save past it
+  // gets them now, quietly (the popup is for the moment it happens)
+  checkCritics(false);
+  // A save from before the 12/13 unlock rule keeps no baseline: the recipes found since its last unlock come from its log
+  if (!Number.isFinite(save.state.unlockBaseline)) {
+    const last = state.log.map(l => l.action).lastIndexOf("unlock");
+    const since = state.log.slice(last + 1).filter(l => l.action === "cook" && l.newRecipe).length;
+    state.unlockBaseline = Math.max(0, knownInPool() - since);
   }
   const waiting = state.counter.filter(Boolean).slice(0, COUNTER_SLOTS); // fit the counter to this version's spots
   state.counter = Array.from({ length: COUNTER_SLOTS }, (_, i) => waiting[i] || null);
@@ -638,7 +641,6 @@ function loadGame(save) {
   state.spawnedToday = Math.min(MAX_ARRIVALS, state.servedToday + waiting.length);
   const ids = [...state.inventory, ...state.pot.filter(Boolean), ...state.dishes, ...waiting].map(x => x.id || 0);
   nextId = Math.max(save.nextId || 1, ...ids.map(id => id + 1));
-  loadedSavedAt = save.savedAt || 0;
   logAction("game_resume", { savedAt: new Date(save.savedAt || Date.now()).toISOString() });
   setSwapNudge(false);
   setBottomTab(!state.shopOpen || closingTime() ? "market" : "pantry");
@@ -648,144 +650,6 @@ function loadGame(save) {
   // else it was left at closing time (render shows the closing slip); saves from before 12/12 that were left on the
   // summary come back there too, so their player can still shop before closing up
 
-}
-
-// ---------- account save (the claude.ai link only) ----------
-// On the claude.ai link the page's db capability keeps one document per player at
-// data/users/<their id>/save, which only that player can read or write (not even the artifact's owner;
-// rules in the artifact's declaration). It holds the same save as the browser, gzip-compressed (a
-// document can be at most 256 KiB). The game reads it once when the page opens, never writes before
-// that read has answered, then writes after a pause in play (at most every few seconds) and when the
-// page closes. People the share menu gives view-only access cannot write there (nor read it): for them
-// the first write is refused and the game quietly keeps the browser save only. So the game only says
-// "saved in your account" once it is known to work: a save was found there, or a write went through
-// (then a toast says so once). Outside claude.ai (the single file, index.html) there is no account save.
-const CLOUD_PAUSE_MS = 3000, CLOUD_MAX_WAIT_MS = 15000, CLOUD_READ_MS = 10000, CLOUD_MAX_CHARS = 240000;
-const cloud = {
-  status: "off",   // "off" (not on claude.ai) | "loading" | "ready" | "failed"
-  doc: null,       // this player's save document
-  save: null,      // the save found in the account when the page opened (checked like a browser save)
-  answered: false, // the first definitive read came back: only then may the game write
-  confirmed: false, // the account save is known to work for this player (a save was there, or a write went through)
-  hold: false,     // waiting for the player to choose between the account's game and this one
-  writing: false, dirty: false, timer: 0, firstDirtyAt: 0
-};
-function startCloud() {
-  if (!window.claude || typeof window.claude.use !== "function") return;
-  cloud.status = "loading";
-  drawTitle();
-  const slow = setTimeout(() => { if (cloud.status === "loading") { cloud.status = "failed"; drawTitle(); } }, CLOUD_READ_MS);
-  (async () => {
-    try {
-      const [db, user] = await Promise.all([window.claude.use("db"), window.claude.use("user")]);
-      const id = db && user ? await user.id() : null;
-      if (!id) throw new Error("no account here");
-      cloud.doc = db.collection("data/users/" + id).doc("save");
-      const snap = await firstAnswer(cloud.doc);
-      cloud.save = snap.exists ? await unpackCloud(snap.data()) : null;
-      cloud.confirmed = snap.exists;
-      cloud.answered = true;
-      cloud.status = "ready";
-      if (saveOn) reconcileCloud(); // the player left the title screen before the account answered
-      queueCloudSave();
-    } catch (e) {
-      cloud.status = "failed";
-    }
-    clearTimeout(slow);
-    drawTitle();
-  })();
-}
-// The first snapshot the store has confirmed (a copy cached on an earlier visit may come first).
-function firstAnswer(doc) {
-  return new Promise((resolve, reject) => {
-    let stop = null, done = false;
-    const finish = () => { done = true; if (stop) stop(); };
-    stop = doc.onSnapshot(snap => {
-      if (done || (snap.metadata && snap.metadata.fromCache)) return;
-      finish();
-      resolve(snap);
-    }, err => { if (!done) { finish(); reject(err); } });
-    if (done) stop();
-  });
-}
-// The account held a different game, or a newer save of this one (played on another computer), and
-// the player had already started: ask which to keep. Nothing is written to the account until they choose.
-function reconcileCloud() {
-  const remote = cloud.save;
-  if (!remote || !state || state.over) return;
-  if (remote.state.gameId === state.gameId && remote.savedAt <= loadedSavedAt) return;
-  const st = remote.state;
-  cloud.hold = true;
-  showModal({
-    title: t("cloudFoundTitle"),
-    lines: [t("cloudFoundLine", { n: st.day, coins: st.coins, found: st.knownRecipes.filter(id => st.poolRecipes.includes(id)).length,
-      total: st.poolRecipes.length }), t("cloudKeepNote")],
-    button: t("cloudUseIt"),
-    onClick: () => { cloud.hold = false; loadGame(remote); queueCloudSave(); },
-    cancel: t("cloudKeepThis"),
-    onCancel: () => { cloud.hold = false; lastSave = null; saveGame(); }
-  });
-}
-function queueCloudSave(now = false) {
-  if (cloud.status !== "ready" || !cloud.answered || cloud.hold || !saveOn || !lastSave) return;
-  cloud.dirty = true;
-  if (!cloud.firstDirtyAt) cloud.firstDirtyAt = Date.now();
-  clearTimeout(cloud.timer);
-  const wait = now ? 0 : Math.max(0, Math.min(CLOUD_PAUSE_MS, cloud.firstDirtyAt + CLOUD_MAX_WAIT_MS - Date.now()));
-  cloud.timer = setTimeout(flushCloud, wait);
-}
-// One write at a time: a change made during a write is written right after it.
-async function flushCloud() {
-  if (cloud.writing || !cloud.dirty || cloud.status !== "ready" || cloud.hold) return;
-  cloud.dirty = false;
-  cloud.firstDirtyAt = 0;
-  cloud.writing = true;
-  try {
-    if (lastSave === "over") {
-      await cloud.doc.delete();
-    } else if (lastSave) {
-      const body = await packCloud(lastSave);
-      if (body) {
-        await cloud.doc.set(body);
-        if (!cloud.confirmed) { cloud.confirmed = true; toast(t("cloudOn")); }
-      }
-    }
-  } catch (e) {
-    const code = e && e.code;
-    if (code === "unavailable" || code === "resource_exhausted") { // try again a little later
-      cloud.dirty = true;
-      setTimeout(() => queueCloudSave(), code === "unavailable" ? 3000 + Math.random() * 3000 : 30000);
-    } else { // no write access here (view-only), the account is full, or the store went away
-      if (cloud.confirmed) toast(t("cloudOff"), true); // it had worked: say it stopped (otherwise it was never promised)
-      cloud.status = "failed";
-    }
-  }
-  cloud.writing = false;
-  if (cloud.dirty) queueCloudSave();
-}
-async function packCloud(save) {
-  let data = save.json, z = "";
-  if (window.CompressionStream) { data = await gzip64(save.json); z = "gzip"; }
-  if (data.length > CLOUD_MAX_CHARS) return null; // too big for one document: the browser save only
-  return { v: SAVE_VERSION, savedAt: save.savedAt, z, data };
-}
-async function unpackCloud(body) {
-  try {
-    if (!body || body.v !== SAVE_VERSION || typeof body.data !== "string") return null;
-    return parseSave(body.z === "gzip" ? await gunzip64(body.data) : body.data);
-  } catch (e) { return null; }
-}
-async function gzip64(text) {
-  const stream = new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"));
-  const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
-  let bin = "";
-  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
-  return btoa(bin);
-}
-async function gunzip64(b64) {
-  const bin = atob(b64), bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-  return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
 }
 
 function logAction(action, details = {}) {
@@ -1154,8 +1018,13 @@ function finishCook(a, b, recipe, animated) {
   if (isNew) {
     setTimeout(() => sfx.fanfare(), 300);
     // the new recipe pops up once the dish has popped out of the wok
-    setTimeout(() => showModal({ titleNode: () => hangTitle(t("newRecipeTitle")), body: newDishBody(recipe, q), cardClass: "newdish-card",
-      button: t("takeRecipe") }), animated ? 650 : 0); // ("收下菜谱" only closes it: nothing more to do to keep it)
+    const st = state;
+    setTimeout(() => {
+      showModal({ titleNode: () => hangTitle(t("newRecipeTitle")), body: newDishBody(recipe, q), cardClass: "newdish-card",
+        button: t("takeRecipe") }); // ("收下菜谱" only closes it: nothing more to do to keep it)
+      // a discovery can complete an unlock (12/13 sheet): its celebration comes after the new recipe
+      if (state === st && !state.over && checkUnlocks()) render();
+    }, animated ? 650 : 0);
     // the Recipes button next to the wok glows for a moment: that's where the new dish went
     const book = $("recipe-btn");
     book.classList.remove("fresh"); void book.offsetWidth; book.classList.add("fresh");
@@ -1664,6 +1533,7 @@ function serve(dishId, slot) {
   const first = state.log.filter(l => l.action === "serve").length === 1, dayDone = state.servedToday >= CUSTOMERS_PER_DAY;
   const after = () => { // what used to follow at once: an unlock, the first-sale tip, the end of the day
     checkUnlocks();
+    checkCritics();
     render();
     if (first) showTip("sales", "#road", "below");
     if (dayDone) startClosing();
@@ -1774,9 +1644,34 @@ function upcomingUnlocks() {
   return q;
 }
 
-// Called whenever Total Sales Earned goes up. Each threshold unlocks the next ingredient.
+// Unlocks (the Economy sheet's unlock candidate of 12/13, "解锁方式有修改"): stage k needs both Total Sales of
+// UNLOCK_THRESHOLD_k and UNLOCK_NEW_RECIPES_k recipes discovered since the last unlock (state.unlockBaseline: the
+// recipes known then, or at the start). With UNLOCK_ALLOW_FEWER_RECIPES the recipe target is never more than the
+// recipes still to find with the foods unlocked so far, and none left asks for none: so stage 1 needs sales only (the
+// four starters make just the two recipes known at the start). Recipes found beyond a target don't carry over.
+function knownInPool() { return state.knownRecipes.filter(id => state.poolRecipes.includes(id)).length; }
+function possibleNow() { return state.poolRecipes.filter(id => recipeById(id).ingredients.every(i => state.unlocked.includes(i))).length; }
+function stageNeeds() {
+  const stage = state.unlockOrder.length;
+  if (stage >= THRESHOLDS.length) return null;
+  const base = Number.isFinite(state.unlockBaseline) ? state.unlockBaseline : knownInPool();
+  let recipes = RECIPE_TARGETS[stage] || 0;
+  if (econ("UNLOCK_ALLOW_FEWER_RECIPES", 1) === 1) recipes = Math.min(recipes, Math.max(0, possibleNow() - base));
+  return { stage, from: stage > 0 ? THRESHOLDS[stage - 1] : 0, sales: THRESHOLDS[stage], recipes,
+    found: Math.max(0, knownInPool() - base) };
+}
+function stageReady(n) { return !!n && state.earnedTotal >= n.sales && n.found >= n.recipes; }
+// The final clue (12/13 sheet, SECOND_INGREDIENT_TASTE_HINT): once every food of the game is unlocked, the recipe book's
+// To explore view gives the taste of the unknown food of each recipe still to find (never its name).
+function tasteClueOn(data = state) {
+  return econ("SECOND_INGREDIENT_TASTE_HINT", 0) === 1 && !!data.pool && data.pool.every(k => data.unlocked.includes(k));
+}
+
+// Called after every sale and every discovery; after an unlock the loop checks the next stage at once. Returns how many
+// ingredients it unlocked.
 function checkUnlocks() {
-  while (state.unlockOrder.length < THRESHOLDS.length && state.earnedTotal >= THRESHOLDS[state.unlockOrder.length]) {
+  let n, count = 0;
+  while (stageReady(n = stageNeeds())) {
     const type = state.nextUnlock && !state.unlocked.includes(state.nextUnlock) ? state.nextUnlock : drawNextUnlock();
     if (!type) break;
     const taste = D.ingredients[type].taste;
@@ -1786,6 +1681,7 @@ function checkUnlocks() {
     roadHold++;
     state.unlocked.push(type);
     state.unlockOrder.push(type);
+    state.unlockBaseline = knownInPool(); // the next stage counts the recipes found from here on
     state.upcoming = (state.upcoming || []).filter(k => k !== type);
     state.nextUnlock = null;
     upcomingUnlocks();
@@ -1798,19 +1694,30 @@ function checkUnlocks() {
     const lines = [t("unlockBody", { name: ingName(type), n: econ("UNLOCK_GIFT_UNITS", 1), taste: tasteName(taste) }),
       t(filled ? "unlockInMarket" : fillOn ? "unlockMarketFull" : "unlockMarketTomorrow")];
     if (newTaste) lines.push(t("unlockTaste", { taste: tasteName(taste) }));
-    let opened = "";
-    if (state.unlockOrder.length >= econ("FOOD_CRITIC_UNLOCK_STAGE", 1) && !state.openCustomers.includes(D.stageCustomer)) {
-      state.openCustomers.push(D.stageCustomer);
-      opened = D.stageCustomer;
-      lines.push(t("unlockCustomer", { name: typeName(D.stageCustomer) }));
-    }
+    if (tasteClueOn()) lines.push(t("unlockAllClue")); // the last food: the recipe book's final clue turns on
     logAction("unlock", { ingredient: type, stage: state.unlockOrder.length, earnedTotal: state.earnedTotal,
-      inMarket: filled, opensCustomer: opened, opensTaste: newTaste ? taste : "" });
+      newRecipes: n.found, recipesNeeded: n.recipes, inMarket: filled, opensTaste: newTaste ? taste : "" });
     setTimeout(() => sfx.fanfare(), 200);
     showModal({ title: t("unlockTitle"), art: ingredientArt(type), sub: ingName(type), lines, celebrate: true,
       onClick: releaseRoad });
     if (state.unlockOrder.length === 1) showTip("season", "#tray-area", "above");
+    count++;
   }
+  return count;
+}
+// Food Critics (D.stageCustomer) come once Total Sales reach CUSTOMER_GROWTH_TRANSITION_SALES (53). Since the 12/13 sheet
+// that no longer waits for an unlock (they came with the 2nd one, at 53 too, before). A popup says so when it happens.
+function checkCritics(announce = true) {
+  const type = D.stageCustomer;
+  if (!type || state.openCustomers.includes(type) || state.earnedTotal < econ("CUSTOMER_GROWTH_TRANSITION_SALES", Infinity)) return;
+  state.openCustomers.push(type);
+  logAction("customers_open", { customer: type, earnedTotal: state.earnedTotal });
+  if (!announce) return;
+  const info = D.customerTypes[type];
+  setTimeout(() => sfx.fanfare(), 200);
+  // (the type pictures are old art on white: "white-bg" blends the white into the card)
+  showModal({ title: t("criticOpenTitle"), art: artEl(info.art, typeName(type), info.color, 0, true), sub: typeName(type),
+    lines: [t("unlockCustomer", { name: typeName(type) })], celebrate: true });
 }
 
 // Totals from the log for a filter (today, or the whole game).
@@ -2705,13 +2612,16 @@ function drawKnownView(page, pool) {
 // instead of one "??? + food" line each: "果冻 · 还有 4 道". A food opened says its clue once ("果冻 + 未知食材 · 还有 4 道")
 // and which unlocked foods were never tried with it. Without a filter each dish counts under its newer food (the other
 // one is older, so always unlocked); with a food picked, its dishes. One sentence explains; the rules are behind "?".
+// With every food unlocked (12/13 sheet), an opened food also shows the taste of the unknown food of each of its
+// recipes still to find, one taste tag per recipe, never the food's name (tasteClueOn).
 function drawExploreView(page, pool, redraw) {
   const left = pool.filter(r => !bookData().knownRecipes.includes(r.id) && ofBookTaste(r));
   const open = left.filter(r => r.ingredients.every(i => bookData().unlocked.includes(i)));
   const locked = left.length - open.length;
   const head = el("div", "explore-head");
   head.appendChild(el("h3", "", t("exploreTitle")));
-  const note = el("p", "explore-note", t("exploreNote"));
+  const clueOn = tasteClueOn(bookData());
+  const note = el("p", "explore-note", t(clueOn ? "exploreNoteAll" : "exploreNote"));
   const more = el("button", "explore-help", "?");
   more.type = "button";
   more.title = t("exploreRules");
@@ -2721,10 +2631,11 @@ function drawExploreView(page, pool, redraw) {
   note.appendChild(more);
   head.append(note, rules);
   page.appendChild(head);
+  const keyOf = r => bookFood ? (r.ingredients.includes(bookFood) ? bookFood : null)
+    : [...r.ingredients].sort((x, y) => unlockRank(y) - unlockRank(x))[0];
   const counts = new Map();
   for (const r of open) {
-    const key = bookFood ? (r.ingredients.includes(bookFood) ? bookFood : null)
-      : [...r.ingredients].sort((x, y) => unlockRank(y) - unlockRank(x))[0];
+    const key = keyOf(r);
     if (key) counts.set(key, (counts.get(key) || 0) + 1);
   }
   if (!counts.size) page.appendChild(el("p", "book-empty", t("exploreNone")));
@@ -2744,6 +2655,15 @@ function drawExploreView(page, pool, redraw) {
       if (bookClue === food) {
         const clue = el("div", "explore-clue");
         clue.appendChild(el("p", "explore-clue-line", t("exploreClue", { name: ingName(food), n })));
+        if (clueOn) { // the final clue: the unknown food's taste, one tag per recipe still to find
+          const order = id => D.tastes.findIndex(x => x.id === id);
+          const tastes = open.filter(r => keyOf(r) === food).map(r => D.ingredients[r.ingredients.find(i => i !== food)].taste)
+            .sort((a, b) => order(a) - order(b));
+          const row = el("div", "explore-tastes");
+          row.appendChild(el("span", "explore-partners-label", t("exploreTasteClue")));
+          for (const id of tastes) row.appendChild(tasteChip(id));
+          clue.appendChild(row);
+        }
         const untried = bookData().unlocked.filter(p => p !== food && !bookData().failedPairs.includes(pairKey(food, p))
           && !pool.some(r => r.ingredients.includes(food) && r.ingredients.includes(p) && bookData().knownRecipes.includes(r.id)));
         if (untried.length) {
@@ -3146,7 +3066,9 @@ function drawBookProgress(found, all) {
 
 // The first block: the foods (once the unlock road of UI brief 12/10). The foods unlocked / all the foods in this game,
 // the bar filling as far as your Total Sales go towards the next unlock, then the next food in colour, the 3 after it
-// as dark silhouettes and "+N" for the rest. After an unlock's celebration the foods move on one stop (releaseRoad).
+// as dark silhouettes and "+N" for the rest. Since the 12/13 sheet the note also counts the new recipes the unlock needs
+// ("新菜 1/2", left out when it needs none); with the sales reached and recipes still missing, the block waits ("wait":
+// the recipe count is marked; on phones the note then shows that count instead of the sales). After an unlock's celebration the foods move on one stop (releaseRoad).
 // Every food unlocked (the user, 12/12): "✓ All ingredients unlocked" in 16px bold with a small gold stamp, the bar
 // full, and no food picture any more (the road used to keep the last one unlocked there, e.g. a lone garlic).
 let roadHold = 0, roadSnap = null, roadKey = "";
@@ -3154,21 +3076,26 @@ function roadView() {
   const stage = state.unlockOrder.length;
   const left = Math.max(0, Math.min(THRESHOLDS.length - stage, state.pool.length - state.unlocked.length));
   const queue = left ? upcomingUnlocks().slice(0, Math.min(portrait ? ROAD_SHOW - 1 : ROAD_SHOW, left)) : [];
-  const from = stage > 0 ? THRESHOLDS[stage - 1] : 0, goal = THRESHOLDS[stage];
-  const progress = left ? Math.max(0, Math.min(1, (state.earnedTotal - from) / (goal - from))) : 1;
+  const n = left ? stageNeeds() : null;
+  const from = n ? n.from : 0, goal = n ? n.sales : 0;
+  const progress = n ? Math.max(0, Math.min(1, (state.earnedTotal - from) / (goal - from))) : 1;
   return { stage, have: state.unlocked.length, total: state.unlocked.length + left, queue,
-    more: Math.max(0, left - queue.length), goal, progress };
+    more: Math.max(0, left - queue.length), goal, progress, need: n ? n.recipes : 0, found: n ? Math.min(n.found, n.recipes) : 0,
+    wait: !!n && state.earnedTotal >= goal && n.found < n.recipes };
 }
 function drawRoad(v, moveOn = false) {
   const block = $("road"), done = !v.queue.length, num = $("road-num"), fill = $("road-fill");
   block.classList.toggle("done", done);
+  block.classList.toggle("wait", !done && !!v.wait);
+  const rec = v.need ? t("roadRecipes", { f: v.found, need: v.need }) : "";
   block.title = done ? t("progIngDoneTitle", { n: state.earnedTotal }) : t("progIngTitle", { n: v.have, total: v.total })
-    + (portrait ? " · " + t("road", { n: state.earnedTotal, goal: v.goal, name: ingName(v.queue[0]) }).replace(/<\/?b>/g, "") : "");
-  $("road-name").textContent = t("progIng");
+    + (portrait ? " · " + t("road", { n: state.earnedTotal, goal: v.goal, name: ingName(v.queue[0]), recipes: rec }).replace(/<[^>]+>/g, "") : "");
+  $("road-name").textContent = t(portrait ? "progIngShort" : "progIng"); // (a shorter English word on phones: the note fits)
   num.textContent = `${v.have}/${v.total}`;
   $("road-done-text").textContent = t("progIngDone");
-  $("road-label").innerHTML = done ? "" : portrait ? t("roadShort", { n: state.earnedTotal, goal: v.goal })
-    : t("road", { n: state.earnedTotal, goal: v.goal, name: esc(ingName(v.queue[0])) });
+  // (the phone's note has room for one count: the sales, or once they are reached the new recipes still missing)
+  $("road-label").innerHTML = done ? "" : portrait ? (v.wait ? t("roadWaitShort", { f: v.found, need: v.need })
+    : t("roadShort", { n: state.earnedTotal, goal: v.goal })) : t("road", { n: state.earnedTotal, goal: v.goal, name: esc(ingName(v.queue[0])), recipes: rec });
   if (moveOn) { // a new stretch: the bar starts again from empty, the number hops
     fill.style.transition = "none"; fill.style.width = "0"; void fill.offsetWidth; fill.style.transition = "";
     bumpEl(num);
@@ -3182,7 +3109,9 @@ function drawRoad(v, moveOn = false) {
   v.queue.forEach((k, i) => {
     const node = el("div", "road-node " + (i === 0 ? "next" : "soon"));
     node.appendChild(ingredientArt(k));
-    node.title = i === 0 ? `${ingName(k)} · ${v.goal}` : t("roadSoon", { n: THRESHOLDS[v.stage + i] });
+    const m = RECIPE_TARGETS[v.stage + i] || 0;
+    node.title = i === 0 ? t(v.need ? "roadNextTitle" : "roadNextTitleSales", { name: ingName(k), goal: v.goal, need: v.need })
+      : t(m ? "roadSoon" : "roadSoonSales", { n: THRESHOLDS[v.stage + i], m });
     row.appendChild(node);
   });
   if (v.more) {
@@ -4519,8 +4448,8 @@ function init() {
   // a finger held on a picture would open the phone's own menu (save the picture...): not in the game
   $("stage").addEventListener("contextmenu", e => { if (NO_HOVER || touchDrag) e.preventDefault(); });
   for (const b of document.querySelectorAll("#bottom-tabs .bottom-tab")) b.addEventListener("click", () => setBottomTab(b.dataset.tab));
-  // closing or hiding the page: save now (the account save may not finish if the page is closing)
-  const saveNow = () => { saveGame(); if (cloud.dirty) flushCloud(); };
+  // closing or hiding the page: save now
+  const saveNow = () => saveGame();
   window.addEventListener("pagehide", saveNow);
   document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") saveNow(); });
   fitStage();
@@ -4530,7 +4459,6 @@ function init() {
   drawCover();
   if (document.fonts) document.fonts.ready.then(() => { if (state) { renderCounter(); refreshOrders(); } }); // (names fitted in the real font)
   newGame(); // a fresh game waits behind the title screen (not saved until the player leaves it)
-  startCloud(); // on the claude.ai link: look for a save in the player's account
 }
 
 // ---------- the cover, in layers (UI brief 12/10), so the team can arrange it in data/game_data.js ----------
@@ -4672,25 +4600,23 @@ function saveProgress(st) {
   return { n: st.day, found: st.knownRecipes.filter(id => st.poolRecipes.includes(id)).length, total: st.poolRecipes.length };
 }
 function drawTitle() {
-  const save = bestSave(), account = cloud.status === "ready" && cloud.confirmed;
+  const save = readSave();
   $("start-btn").textContent = t(save ? "continueShop" : "startShop");
   $("title-progress").textContent = save ? t("titleProgress", saveProgress(save.state)) : "";
   $("new-btn").classList.toggle("hidden", !save);
   $("new-btn").textContent = t("newGame");
   $("howto-btn").textContent = t("howToPlay");
   $("clears-btn").textContent = t("clearsBtn");
-  let text = storageWorks() ? t("titleSaveNote") + (save && account ? t("titleAccountNote") : "") : "";
-  if (cloud.status === "loading") text = (text ? text + " · " : "") + t("cloudLoading");
-  $("save-note").textContent = text;
+  $("save-note").textContent = storageWorks() ? t("titleSaveNote") : "";
 }
 function startClicked() {
-  const save = bestSave();
+  const save = readSave();
   leaveTitle();
   if (save) loadGame(save); else newGame();
 }
 // 新游戏 over a saved game: say what it replaces, start only on yes
 function askNewGame() {
-  const save = bestSave();
+  const save = readSave();
   if (!save) return startClicked();
   goModal({ cardClass: "ask-card", custom: () => {
     const f = document.createDocumentFragment(), row = el("div", "ask-row");

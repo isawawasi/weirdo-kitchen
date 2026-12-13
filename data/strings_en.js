@@ -12,22 +12,19 @@ window.STRINGS_EN = {
   // the short name in the small type stamp on an order slip (UI brief v6, 14.6)
   typeStamp: { student: "Student", regular: "Regular", critic: "Critic" },
   newGame: "New game",
-  cloudLoading: "checking your account…",
-  cloudOn: "Your progress is now also saved in your Claude account: you can go on from another computer.",
-  cloudOff: "Can't save to your Claude account right now: your progress is kept in this browser.",
-  cloudFoundTitle: "A save in your account",
-  cloudFoundLine: "Your Claude account has a saved game: day {n} · {coins} coins · recipes {found}/{total}.",
-  cloudKeepNote: "Play that one? Keeping this game replaces the one in your account.",
-  cloudUseIt: "Play that game",
-  cloudKeepThis: "Keep this game",
   dayOf: "{n} / {max}",
   statDay: "Day",
   statLeft: "Customers still to serve today",
   statCoins: "Coins",
-  road: "Total sales <b>{n}</b> / {goal} · next: {name}",
+  road: "Total sales <b>{n}</b> / {goal}{recipes} · next: {name}",
+  // the new recipes the next unlock needs (12/13 sheet), in the foods block's note; left out when it needs none
+  roadRecipes: " · <span class=\"rec\">new recipes <b>{f}</b>/{need}</span>",
+  // (the phone: a recipe-book mark instead of words, which would not fit next to "Ingredients")
+  roadWaitShort: "<span class=\"rec\"><svg class=\"rec-book\" viewBox=\"0 0 24 24\" aria-label=\"new recipes\"><path d=\"M12 6.5C9.6 4.9 6.4 4.4 3 5.2v13.3c3.4-.8 6.6-.3 9 1.3 2.4-1.6 5.6-2.1 9-1.3V5.2c-3.4-.8-6.6-.3-9 1.3z\"/><path d=\"M12 6.5v13.3\"/></svg><b>{f}</b>/{need}</span>",
   // the two progress blocks in the middle of the top bar (the user, 12/12); road* are the foods block's note and pictures
   progIng: "Ingredients",
-  progIngTitle: "{n} of the {total} ingredients in this game unlocked. Fill the bar with total sales to unlock the glowing one",
+  progIngShort: "Foods",
+  progIngTitle: "{n} of the {total} ingredients in this game unlocked. Fill the bar with total sales and discover enough new recipes to unlock the glowing one",
   progIngDone: "✓ All ingredients unlocked",
   progIngDoneTitle: "Every ingredient in this game is unlocked · total sales {n}",
   progBook: "Recipes",
@@ -38,7 +35,10 @@ window.STRINGS_EN = {
   tabPantry: "Pantry",
   tabMorning: "regular",
   tabDaytime: "+{pct}%",
-  roadSoon: "A food still to discover · unlocks at {n} total sales",
+  roadSoon: "A food still to discover · unlocks at {n} total sales and {m} new recipes",
+  roadSoonSales: "A food still to discover · unlocks at {n} total sales",
+  roadNextTitle: "{name} · unlocks at {goal} total sales and {need} new recipes",
+  roadNextTitleSales: "{name} · unlocks at {goal} total sales",
   roadMore: "{n} more foods to unlock after these",
 
   pantry: "Pantry",
@@ -255,6 +255,8 @@ window.STRINGS_EN = {
   bookNoneAtAll: "No dishes found yet.",
   exploreTitle: "Dishes to explore",
   exploreNote: "The other ingredient is unlocked: try pairing.",
+  exploreNoteAll: "Every ingredient is unlocked: open one to see the taste of the other.",
+  exploreTasteClue: "The other ingredient's taste:",
   exploreRules: "The unknown ingredient is always unlocked: one you started with, or one unlocked before the one shown. Unlocked isn't the same as in your pantry: buy it at the market.",
   exploreHeadFood: "Ingredient",
   exploreHeadClue: "Still to find",
@@ -284,6 +286,8 @@ window.STRINGS_EN = {
   unlockMarketFull: "Today's market is full; it can appear from tomorrow.",
   unlockMarketTomorrow: "It reaches the market from tomorrow.",
   unlockCustomer: "{name} customers will now visit your restaurant!",
+  criticOpenTitle: "New customers!",
+  unlockAllClue: "Every ingredient is unlocked! In the recipe book's To explore view, open an ingredient to see the taste of the unknown one.",
   unlockTaste: "New taste: customers can now ask for {taste} dishes!",
 
   summaryTitle: "Day {n} closed",
@@ -339,7 +343,6 @@ window.STRINGS_EN = {
   howToPlay: "How to play",
   clearsBtn: "Clear records",
   titleSaveNote: "Progress and clear records are kept in this browser",
-  titleAccountNote: " (progress also in your Claude account)",
   newTitle: "Start a new game?",
   newLine: "The game in progress (day {n} · recipes {found}/{total}) will be replaced; your clear records stay.",
   newYes: "Start a new game",
@@ -412,7 +415,7 @@ window.STRINGS_EN = {
   howSign: "Closed",
   howPages: [
     { tab: "Getting started", items: [
-      { icon: "goal", title: "Your goal", lines: ["Unlock every ingredient and discover all **88** recipes.", "Sell weird dishes to customers; your total sales unlock new ingredients."] },
+      { icon: "goal", title: "Your goal", lines: ["Unlock every ingredient and discover all **88** recipes.", "Sell dishes for total sales and discover new recipes to unlock new ingredients."] },
       { icon: "market", title: "Morning market", lines: ["Food is the regular price before you open, **50%** more after.", "Two foods in a gold frame make a recipe you already know."] },
       { icon: "bell", title: "Ring the bell", lines: ["Ring the bell to let a customer in: **5** a day.", "The first ring opens the shop for the day."] }] },
     { tab: "Cooking", items: [
@@ -434,12 +437,12 @@ window.STRINGS_EN = {
 
   // First-time tips, in the order of the onboarding script. Each shows once (the top bar's "?" opens How to play).
   tips: {
-    welcome: { title: "Welcome to Weirdo Kitchen!", text: "Sell weird dishes to your customers. Your total sales unlock new ingredients: watch the Ingredients bar at the top." },
+    welcome: { title: "Welcome to Weirdo Kitchen!", text: "Sell weird dishes to your customers and try new pairs: enough total sales plus enough new recipes unlock new ingredients. Watch the Ingredients bar at the top." },
     bell:    { title: "Open & let a customer in", text: "Ring the bell when you're ready and a customer walks in. {n} customers come each day; the first ring opens the shop." },
     cook:    { title: "Cook", text: "You already know 2 recipes: the Recipes book next to the wok shows what goes into them. Drag 2 different foods into the wok, then press Cook!" },
     discover:{ title: "Discover dishes", text: "Try any 2 different foods to find new dishes. Only weird combos work: normal ones fail and the food is used up. Failed pairs are marked “Tried ✗” so you don't waste food on them again." },
     serve:   { title: "Serve", text: "Press the Serve stamp on a slip (or drag a dish onto the customer); you choose the dish. Red ✓: full price; 80% / 70%: their taste, but not the food they'd like; yellow ½: wrong taste, or a food they won't eat. Their taste + the food they'd like also earns a full-match reward. Each customer has a budget and a minimum ★ (only 1★ at first). Critics refuse a dish with a food they won't eat, or one with neither their taste nor their food." },
-    sales:   { title: "Total sales", text: "Every coin you earn fills the Ingredients bar. Fill it to unlock the glowing ingredient." },
+    sales:   { title: "Total sales", text: "Every coin you earn fills the Ingredients bar. Fill it and discover the number of new recipes shown above it to unlock the glowing ingredient." },
     closing: { title: "Closing time", text: "After the last customer you don't go straight to the next day: buy food at the market to keep for tomorrow (still {pct}% dearer), and cook or merge if you like. Dishes don't keep overnight: Jay takes them away before you open. When you're ready, press “Close up · next day” on the closing slip." },
     buy:     { title: "Morning market", text: "Buy food here before you open: it's the regular price until the first bell of the day, then +{pct}%. The two crates in a gold frame are the two foods of a recipe you know. What you buy drops into the pantry below (and Jay rides by on his scooter). Each crate shows how many are left today; a food that glows, with its name marked in yellow, is one your pantry doesn't have yet." },
     merge:   { title: "Merge for stars", text: "Drag a food onto its own pile (or double-click it) to turn 2 into 1 with an extra ★. Starred dishes sell for more. No rush: customers only want 1★ at first; 2★ orders start once total sales reach {s2}, and Food Critics want 3★ from {s3}." },

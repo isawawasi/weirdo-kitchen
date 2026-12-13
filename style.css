@@ -146,6 +146,12 @@ button { font: inherit; }
 .prog-num.bump { display: inline-block; animation: bump .5s; }
 .prog-note { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 14px; font-weight: 800; color: var(--paper-3); }
 .prog-note b { color: var(--gold-light); }
+/* the new recipes the next unlock needs (12/13 sheet); with the sales reached and recipes still missing, the block
+   waits and the count is marked */
+.prog-note .rec { white-space: nowrap; }
+#road.wait .prog-note .rec { color: #FFE3A8; text-decoration: underline 2px #F0A63A; text-underline-offset: 4px; }
+.rec-book { width: 1.1em; height: 1.1em; margin-right: .2em; vertical-align: -.2em; fill: none; stroke: currentColor; stroke-width: 2.2;
+  stroke-linecap: round; stroke-linejoin: round; }
 .prog-bar { position: relative; height: 8px; border-radius: 4px; background: rgba(255, 235, 205, .22); overflow: hidden; }
 .prog-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; border-radius: 4px;
   background: linear-gradient(90deg, var(--gold), var(--gold-light)); box-shadow: 0 0 10px rgba(247, 207, 107, .55);
@@ -1994,6 +2000,9 @@ button { font: inherit; }
 .explore-partners-label { font-size: 14px; font-weight: 700; color: #8A6A4A; margin-right: 2px; }
 .explore-partners .pair-chip { font-size: 14px; padding: 2px 10px 2px 2px; }
 .explore-partners .pair-chip .art { width: 26px; height: 26px; }
+/* the final clue (12/13 sheet): the unknown food's taste, one tag per recipe still to find */
+.explore-tastes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0 0 8px; }
+.explore-tastes .taste-chip { font-size: 14px; }
 /* 失败记录 */
 .failed-prompt { margin: 6px 0 12px; font-family: var(--body); font-weight: 700; font-size: 18px; color: #6B4A2A; text-align: center; }
 .failed-foods { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-bottom: 14px; }

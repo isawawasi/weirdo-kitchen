@@ -418,18 +418,8 @@ the Food Critic's orders changed that evening (see "Economy sheet of 12/10 (even
   (the single-file version, `index.html` and the claude.ai link each keep their own unless the browser shares
   storage between them), and clearing the browser's data deletes it. Where the browser keeps no storage the
   start screen doesn't mention saving. A save that names foods or dishes the menu no longer has is not offered.
-- Account save (the claude.ai link only): the artifact declares the `db` and `user` capabilities, and the game
-  also keeps the save in each player's own Claude account, at `data/users/<their id>/save` (gzip-compressed;
-  a document holds at most 256 KiB). Only that player can read or write it, the artifact's owner included
-  (declared rules: shared paths admin-only, `data/users/{self}` read and write at Contributor). The game reads
-  it once when the page opens and never writes before that read answers; then it writes after a pause in play
-  (3 s, at most every 15 s) and when the page is hidden or closed, and deletes it when the game ends. The start
-  screen offers the newer of the browser's and the account's save. If the player started before the account
-  answered and the account holds another game (or a newer save of this one), a popup asks which to keep.
-  The start screen says "kept in your Claude account" only once it is known to work (a save was found there);
-  otherwise the first successful write shows a toast. People with view-only access on the link cannot write
-  there: for them the game quietly keeps the browser save. For classmates to get account saves, the owner gives
-  them Contributor access in the share menu, and they must be served the newest version.
+- (Removed on 12/13, see the last section: from 12/9 to 12/13 the claude.ai link also kept each player's save in
+  their own Claude account.)
 - Recipe book tabs per taste (see Recipes above).
 
 ## Economy sheet of 12/10
@@ -929,3 +919,33 @@ column sits 80px above the stage's foot on computers so it stays clear of the sa
 up from 29% to `min(25%, 88.5% - 732px)` and the column sits at 11.5% from the foot, buttons a little tighter, so the column
 fits between the picture and the save note on short phones too.
 
+## Saves in this browser only (12/13)
+"存档改成 localStorage 不要claude": the game keeps its save only in the browser's local storage (`wk_save`, with the clear
+records in `wk_clears`), on every copy: the claude.ai link, GitHub Pages, `index.html` and the single file. The account
+save of 12/9 is gone: no `window.claude` calls, no popup about a save in the account, no "also in your Claude account"
+on the start screen, and the claude.ai artifact no longer declares the `db` and `user` capabilities. Saves already in
+players' accounts stay stored on claude.ai but the game no longer reads them; each browser that played still has its
+own save. A game moves to another computer or browser only by playing it there from the start.
+
+## Unlocks need new recipes too (12/13)
+"解锁方式有修改 对应的游戏内的也要修改一下哈", with the team's `Weirdo_Kitchen_Economy_Unlock_Multistage_Candidate.xlsx`, which is
+now `../Weirdo_Kitchen_Economy.xlsx` (the sheet before it is kept as `../Weirdo_Kitchen_Economy_old_2026-12-12.xlsx`;
+`python3 tools/build_data.py` rebuilt `data/economy.js`; the menu did not change).
+- Stage k unlocks once Total Sales reach `UNLOCK_THRESHOLD_k` (23, 48, 78, 110, 155, 200, 250, 300, 355, 415, 480, 550, 630,
+  725, 835, 960, 1100) and `UNLOCK_NEW_RECIPES_k` recipes (1 for stages 1-4, 2 for 5-9, 3 for 10-13, 4 for 14-16, 5 for
+  17) have been discovered since the last unlock (`state.unlockBaseline`: the recipes known at that unlock). With
+  `UNLOCK_ALLOW_FEWER_RECIPES` the target is never more than the recipes still to find with the unlocked foods, so stage 1
+  needs sales only (the starters make just the two recipes known at the start). Checked after every sale and every
+  discovery (a discovery's unlock pops up after its 发现新菜 card); recipes found beyond a target don't carry over.
+- A save from before this version keeps its place: its baseline comes from its log (recipes found since its last unlock).
+- The foods block's note: "总销售额 50 / 48 · 新菜 0/1 · 下一个：…" (the recipe part only when the stage needs recipes).
+  Sales reached and recipes still missing: the block is `.wait` and the recipe count is underlined. On phones the note
+  has room for one count: the sales, or "新菜 0/1" once they are reached (English: a book mark + 0/1; the English phone
+  label is "Foods" so the note fits, which "Ingredients" did not even before).
+- Food Critics come at 53 Total Sales (`CUSTOMER_GROWTH_TRANSITION_SALES`) with a popup of their own ("新客人来了！"), no
+  longer with the 2nd unlock (`FOOD_CRITIC_UNLOCK_STAGE` is a legacy key now).
+- With all 21 foods unlocked (`SECOND_INGREDIENT_TASTE_HINT`) the recipe book's 待探索 view shows, for an opened food, the
+  taste of the unknown food of each recipe still to find (one taste tag per recipe, never its name); the last unlock's
+  popup says so.
+- Not in the game (the user chose "只改解锁"): the sheet's character budgets (`JUNYU_BUDGET_ADD`, `BOKE_*`,
+  `FEIER_BUDGET_SPREAD`) are in `data/economy.js` but nothing uses them yet.
