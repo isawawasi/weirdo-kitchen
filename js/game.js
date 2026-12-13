@@ -1051,7 +1051,7 @@ function finishCook(a, b, recipe, animated) {
   }, animated ? 1200 : 0);
   if (state.log.filter(l => l.action === "cook" && l.result === "hit").length === 1) {
     showTip("discover", "#wok-area", "right");
-    showTip("serve", "#tray-area", "above");
+    showTip("serve", [["#order-rail .slip.arrived .serve-stamp:not(.none)", "below"], ["#tray-area", "above"]]); // (an order's 上菜, else the tray)
   }
   if (isNew && hasWon()) return endGame("win");
   checkStuck();
@@ -1707,7 +1707,7 @@ function checkUnlocks() {
     setTimeout(() => sfx.fanfare(), 200);
     showModal({ title: t("unlockTitle"), art: ingredientArt(type), sub: ingName(type), lines, celebrate: true,
       onClick: releaseRoad });
-    if (state.unlockOrder.length === 1) showTip("season", "#tray-area", "above");
+    if (state.unlockOrder.length === 1) showTip("season", [["#tray-detail .season-btn", "above"], ["#tray-area", "above"]]);
     count++;
   }
   return count;
@@ -2745,14 +2745,18 @@ try { tipsSeen = new Set(JSON.parse(localStorage.getItem("wk_tips_seen") || "[]"
 const tipQueue = [];
 let tipActive = null;
 
-// A tip in the current language (English if the Chinese file has no such tip).
+// A tip in the current language (English where the Chinese file has none), as { title, icon, paras } with its numbers
+// filled in ({pct}: the daytime markup, {n}: customers a day, {s2} / {s3}: the total sales from which customers want 2★ /
+// 3★); a tip written as one text is one paragraph.
 function tipFor(key) {
   const tip = (S.tips && S.tips[key]) || LANGS.en.tips[key];
-  // {s2} / {s3}: the total sales from which customers want 2★ / 3★ (the user, 12/10: the tutorial should say
-  // they don't come early)
-  return { title: tip.title, text: tip.text.replaceAll("{pct}", MARKUP_PCT).replaceAll("{n}", CUSTOMERS_PER_DAY)
-    .replaceAll("{s2}", econ("CUSTOMER_GROWTH_TRANSITION_SALES", 53)).replaceAll("{s3}", econ("CUSTOMER_GROWTH_LATE_SALES", 120)) };
+  const fill = s => String(s).replaceAll("{pct}", MARKUP_PCT).replaceAll("{n}", CUSTOMERS_PER_DAY)
+    .replaceAll("{s2}", econ("CUSTOMER_GROWTH_TRANSITION_SALES", 53)).replaceAll("{s3}", econ("CUSTOMER_GROWTH_LATE_SALES", 120));
+  const para = p => typeof p === "string" ? fill(p)
+    : { ...p, text: p.text && fill(p.text), lines: p.lines && p.lines.map(l => ({ ...l, text: fill(l.text) })) };
+  return { title: fill(tip.title), icon: tip.icon || "", paras: (tip.paras || [tip.text]).map(para) };
 }
+// targetSel: a selector, or a list of [selector, side] tried in order (the first one on screen gets the tip's point)
 function showTip(key, targetSel, side) {
   if (tipsSeen.has(key) || tipQueue.some(q => q.key === key) || (tipActive && tipActive.key === key)) return;
   tipQueue.push({ key, targetSel, side });
@@ -2762,47 +2766,117 @@ function nextTip() {
   tipActive = tipQueue.shift() || null;
   drawTip();
 }
+function tipTarget(entry) {
+  const list = Array.isArray(entry.targetSel) ? entry.targetSel : [[entry.targetSel, entry.side]];
+  for (const [sel, side] of list) {
+    const n = sel && document.querySelector(sel);
+    if (n && n.getClientRects().length) return [n, side];
+  }
+  return [null, "center"];
+}
+// The tips' look (the user's picture and copy, 12/13): a cream bubble as wide as its lines need (up to a limit), the small
+// picture and the red title on top over a thin line, the lines in dark brown (a new line for each sentence; a long one
+// breaks only where the copy marks it, so "指定食材" or "5 位客人" stay whole), "知道了" in gold at the bottom right.
+const BELL_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="ring" d="M17.5 3.6l1.4-1.4M19.3 6.3l1.9-.4M15.2 2.5l.4-1.9"/>'
+  + '<path class="bell" d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path class="bell" d="M10 20a2 2 0 0 0 4 0"/></svg>';
+function tipIcon(kind) {
+  const box = el("span", "tip-icon icon-" + kind); // ("icon-": a bare "book" or "die" class has styles of its own)
+  const pic = file => { const i = uiImg(file); i.onerror = () => i.remove(); return i; };
+  const sum = k => (D.ui.sumIcons || {})[k] || "";
+  if (kind === "basket") box.appendChild(pic(sum("restock")));
+  else if (kind === "book") box.appendChild(pic(sum("newDish"))); // (the recipe book's own picture, as the user asked)
+  else if (kind === "served") box.appendChild(pic(sum("served")));
+  else if (kind === "swap") box.appendChild(pic(sum("swap")));
+  else if (kind === "coin") box.appendChild(pic(D.ui.coin));
+  else if (kind === "wok") box.appendChild(pic(D.ui.wok));
+  else if (kind === "star") box.appendChild(sprite("penStar", "tip-star"));
+  else if (kind === "bell") box.innerHTML = BELL_SVG;
+  else if (kind === "die") { const d = el("span", "die tip-die"); drawDie(d, 5); box.appendChild(d); }
+  return box;
+}
+// One line: its pieces between "|" never break inside (Chinese), "**…**" stressed, "↻" drawn like the slips' swap mark
+function tipLine(text, cls = "") {
+  const line = el("p", "tip-line" + (cls ? " " + cls : ""));
+  for (const piece of text.split("|")) {
+    const seg = el("span", "seg");
+    piece.split("**").forEach((part, i) => {
+      if (!part) return;
+      const holder = i % 2 ? seg.appendChild(el("b", "em")) : seg;
+      part.split("↻").forEach((w, k) => {
+        if (k) holder.appendChild(el("span", "tip-swap", "↻"));
+        if (w) starred(holder, w); // (a "★" is the game's star)
+      });
+    });
+    line.appendChild(seg);
+  }
+  return line;
+}
+// A paragraph: its lines ("\n"), with its own small picture in front when it has one (解锁食材, 调味)
+function tipPara(p) {
+  const spec = typeof p === "string" ? { text: p } : p;
+  const para = el("div", "tip-para" + (spec.icon ? " with-icon" : ""));
+  if (spec.icon) para.appendChild(tipIcon(spec.icon));
+  const lines = el("div", "tip-lines");
+  for (const l of spec.lines || spec.text.split("\n").map(text => ({ text }))) lines.appendChild(tipLine(l.text, l.cls));
+  para.appendChild(lines);
+  return para;
+}
 // Draws the current tip (again after a language switch).
 function drawTip() {
   $("tips").innerHTML = "";
   document.querySelectorAll(".tip-focus").forEach(n => n.classList.remove("tip-focus"));
   if (!tipActive) return;
-  const { key, targetSel, side } = tipActive;
-  const target = document.querySelector(targetSel);
-  const tip = el("div", "tip");
+  const { key } = tipActive;
+  const [target, side] = tipTarget(tipActive);
   const data = tipFor(key);
-  tip.append(starred(el("div", "tip-title"), data.title), starred(el("div"), data.text)); // (a "★" is the game's star)
-  const ok = el("button", "btn gold", t("gotIt"));
+  const tip = el("div", "tip tip-" + key);
+  const head = el("div", "tip-head");
+  if (data.icon) head.appendChild(tipIcon(data.icon));
+  head.appendChild(starred(el("div", "tip-title"), data.title));
+  const body = el("div", "tip-body");
+  for (const p of data.paras) body.appendChild(tipPara(p));
+  const ok = el("button", "btn gold tip-ok", t("gotIt"));
+  ok.type = "button";
   ok.onclick = () => {
     tipsSeen.add(key);
     try { localStorage.setItem("wk_tips_seen", JSON.stringify([...tipsSeen])); } catch (e) {}
     nextTip();
   };
-  tip.appendChild(ok);
+  const foot = el("div", "tip-foot");
+  foot.appendChild(ok);
+  tip.append(head, body, foot);
   $("tips").appendChild(tip);
   if (target) target.classList.add("tip-focus");
   placeTip(tip, target, side);
 }
+// Beside its target, its point aimed at it (the middle of a small target, the upper / left part of a big one); where the
+// asked side has no room it goes to the other side, then above or below, so it never covers what it points at.
 function placeTip(tip, target, side) {
-  const W = 340, H = tip.offsetHeight, pad = 16;
-  let x = STAGE_W / 2 - W / 2, y = portrait ? 520 : 400, arrow = "";
-  if (target && side !== "center" && portrait && (side === "right" || side === "left")) {
-    // one column: a tip goes above or under what it is about
-    const r = target.getBoundingClientRect(), s = $("stage").getBoundingClientRect();
-    side = (r.top - s.top) / stageScale > H + 2 * pad ? "above" : "below";
-  }
+  const W = tip.offsetWidth, H = tip.offsetHeight, pad = 16, gap = 18;
+  let x = STAGE_W / 2 - W / 2, y = portrait ? 520 : 400, arrow = "", ax = 0, ay = 0;
+  tip.classList.remove("arrow-up", "arrow-down", "arrow-left", "arrow-right");
   if (target && side !== "center") {
     const r = target.getBoundingClientRect(), s = $("stage").getBoundingClientRect();
     const tl = { x: (r.left - s.left) / stageScale, y: (r.top - s.top) / stageScale, w: r.width / stageScale, h: r.height / stageScale };
-    if (side === "right") { x = tl.x + tl.w + pad; y = tl.y + Math.min(tl.h / 2, 120) - 32; arrow = "arrow-left"; }
-    if (side === "left") { x = tl.x - W - pad; y = tl.y + Math.min(tl.h / 2, 120) - 32; arrow = "arrow-right"; }
-    if (side === "below") { x = tl.x + Math.min(tl.w / 2, 300) - 40; y = tl.y + tl.h + pad; arrow = "arrow-up"; }
-    if (side === "above") { x = tl.x + 40; y = tl.y - H - pad; arrow = "arrow-down"; }
+    ax = tl.x + Math.min(tl.w / 2, 300);
+    ay = tl.y + Math.min(tl.h / 2, 120);
+    const room = { right: STAGE_W - pad - (tl.x + tl.w + gap) >= W, left: tl.x - gap - pad >= W,
+      below: STAGE_H - pad - (tl.y + tl.h + gap) >= H, above: tl.y - gap - pad >= H };
+    const flip = { right: "left", left: "right", below: "above", above: "below" };
+    const sideways = side === "right" || side === "left";
+    const order = portrait && sideways ? ["above", "below"] : [side, flip[side], ...(sideways ? ["below", "above"] : ["right", "left"])];
+    side = order.find(sd => room[sd]) || order[0];
+    if (side === "right") { x = tl.x + tl.w + gap; y = ay - 34; arrow = "arrow-left"; }
+    else if (side === "left") { x = tl.x - W - gap; y = ay - 34; arrow = "arrow-right"; }
+    else if (side === "below") { x = ax - 44; y = tl.y + tl.h + gap; arrow = "arrow-up"; }
+    else { x = ax - 44; y = tl.y - H - gap; arrow = "arrow-down"; }
   }
   const cx = Math.max(pad, Math.min(STAGE_W - W - pad, x)), cy = Math.max(pad, Math.min(STAGE_H - H - pad, y));
   tip.style.left = cx + "px"; tip.style.top = cy + "px";
-  if (arrow) tip.classList.add(arrow);
-  tip.style.setProperty("--ax", Math.max(24, Math.min(W - 40, x + 40 - cx)) + "px");
+  if (!arrow) return;
+  tip.classList.add(arrow);
+  if (arrow === "arrow-up" || arrow === "arrow-down") tip.style.setProperty("--ax", Math.max(18, Math.min(W - 36, ax - cx - 9)) + "px");
+  else tip.style.setProperty("--ay", Math.max(18, Math.min(H - 36, ay - cy - 9)) + "px");
 }
 
 // ---------- drag and drop ----------
@@ -4751,8 +4825,7 @@ function howIcon(kind) {
     for (let i = 0; i < 3; i++) stars.appendChild(sprite("penStar", "how-pen-star"));
     box.append(pic((D.customerTypes.critic || {}).art || "customer_critic.png", "how-critic"), stars);
   } else if (kind === "bell") { // the bell of the game's "按铃迎客" button, in gold
-    box.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="ring" d="M17.5 3.6l1.4-1.4M19.3 6.3l1.9-.4M15.2 2.5l.4-1.9"/>'
-      + '<path class="bell" d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path class="bell" d="M10 20a2 2 0 0 0 4 0"/></svg>';
+    box.innerHTML = BELL_SVG;
   } else if (kind === "dice") {
     const a = el("div", "die how-die a"), b = el("div", "die how-die b");
     drawDie(a, 5); drawDie(b, 2);
@@ -4826,7 +4899,7 @@ function setLang(next) {
 }
 function nextTipReposition() {
   const tip = document.querySelector(".tip");
-  if (tip && tipActive) placeTip(tip, document.querySelector(tipActive.targetSel), tipActive.side);
+  if (tip && tipActive) { const [target, side] = tipTarget(tipActive); placeTip(tip, target, side); }
 }
 
 init();

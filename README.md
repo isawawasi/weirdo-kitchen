@@ -978,3 +978,22 @@ tell which one the Season button meant (the newest stood in when none was picked
   players forget seasoning).
 - A dish just cooked is picked for you (red ring), so cooking then seasoning stays one tap; a picked dish narrows the
   order slips' outline to the customers who'd take it, as before.
+
+## Tutorial tips after the user's picture and copy (12/13)
+The nine tips use the user's final copy word for word (data/strings_zh.js `tips`; English written to match): 早市, 开门迎客,
+做菜, 合成升星, 发现新菜, 上菜, 解锁食材, 调味, 美食家来了！. The four other tips (welcome, closing time, dish merging, swap)
+keep their words and take the same look.
+- A tip is `{ title, icon, paras }`: `icon` is the small picture before the title (existing art only: the food basket
+  `icon_restock`, the gold bell of 按铃迎客, the wok `ui_wok`, the game's pen star, the recipe book `icon_new_dish`, the
+  serving cloche `icon_served`, the coin, a drawn die, `icon_swap`); each paragraph is a string or `{ icon, text }` /
+  `{ icon, lines: [{ cls, text }] }`; in a line, `\n` starts a new line (each sentence on its own), `|` marks where a long
+  Chinese sentence may break (pieces never break inside, so 指定食材 / 5 位客人 stay whole), `**…**` is stressed (贵一半,
+  最高 3 星, the dice numbers: 3–6 green, 1–2 red), and ↻ is drawn in orange.
+- 解锁食材: a coin before the first sentence and the recipe book's picture before the second (the user: "解锁食材左边的小图标用
+  现成的菜谱的logo"); 调味: one small die beside the two result lines; 美食家来了！: no extra picture, the ↻ in its text.
+- The bubble: cream, rounded, the red title (20px) over a thin line, the text dark brown (16px, weight 600, line height
+  1.5), "知道了" in gold at the bottom right; as wide as its lines need (260–480px; phones up to 620px with larger type).
+- One tip at a time. Its point aims at what it is about (the market, the bell, the wok, an order's 上菜 stamp, the Season
+  button, the unlock panel, a slip's swap corner); `showTip` takes a selector or a list of `[selector, side]` tried in
+  order (上菜: an order's stamp, else the tray; 调味: the Season button, else the tray). Where the asked side has no room the
+  bubble goes to the other side, then above / below, so it never covers its target. Fonts re-fetched for 「」供厅噢拒越足错.

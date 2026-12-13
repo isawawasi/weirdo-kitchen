@@ -438,20 +438,23 @@ window.STRINGS_EN = {
       { icon: "keep", title: "Food stays, dishes don't", lines: ["Dishes not sold are thrown away; unused food stays.", "The market restocks the next day: before you open it's the regular price."] }] }
   ],
 
-  // First-time tips, in the order of the onboarding script. Each shows once (the top bar's "?" opens How to play).
+  // First-time tips (redone on 12/13 after the user's picture and copy): one at a time, each once; the top bar's "?" opens
+  // How to play. icon: the small picture before the title (basket, bell, wok, star, book, served, coin, die, swap). paras:
+  // one item a paragraph; "\n" starts a new line, "|" marks where a long Chinese sentence may break, "**…**" is stressed;
+  // a paragraph can also be { icon, text } or { icon, lines: [{ cls, text }] }, its picture in front of it.
   tips: {
-    welcome: { title: "Welcome to Weirdo Kitchen!", text: "Sell weird dishes to your customers and try new pairs: enough total sales plus enough new recipes unlock new ingredients. Watch the unlock panel at the top." },
-    bell:    { title: "Open & let a customer in", text: "Ring the bell when you're ready and a customer walks in. {n} customers come each day; the first ring opens the shop." },
-    cook:    { title: "Cook", text: "You already know 2 recipes: the Recipes book next to the wok shows what goes into them. Drag 2 different foods into the wok, then press Cook!" },
-    discover:{ title: "Discover dishes", text: "Try any 2 different foods to find new dishes. Only weird combos work: normal ones fail and the food is used up. Failed pairs are marked “Tried ✗” so you don't waste food on them again." },
-    serve:   { title: "Serve", text: "Press the Serve stamp on a slip (or drag a dish onto the customer); you choose the dish. Red ✓: full price; 80% / 70%: their taste, but not the food they'd like; yellow ½: wrong taste, or a food they won't eat. Their taste + the food they'd like also earns a full-match reward. Each customer has a budget and a minimum ★ (only 1★ at first). Critics refuse a dish with a food they won't eat, or one with neither their taste nor their food." },
-    sales:   { title: "Total sales", text: "Every coin you earn adds to Total sales and fills the gold bar at the top. Fill it and light up all the New recipes cells to unlock the next ingredient." },
-    closing: { title: "Closing time", text: "After the last customer you don't go straight to the next day: buy food at the market to keep for tomorrow (still {pct}% dearer), and cook or merge if you like. Dishes don't keep overnight: Jay takes them away before you open. When you're ready, press “Close up · next day” on the closing slip." },
-    buy:     { title: "Morning market", text: "Buy food here before you open: it's the regular price until the first bell of the day, then +{pct}%. The two crates in a gold frame are the two foods of a recipe you know. What you buy drops into the pantry below (and Jay rides by on his scooter). Each crate shows how many are left today; a food that glows, with its name marked in yellow, is one your pantry doesn't have yet." },
-    merge:   { title: "Merge for stars", text: "Drag a food onto its own pile (or double-click it) to turn 2 into 1 with an extra ★. Starred dishes sell for more. No rush: customers only want 1★ at first; 2★ orders start once total sales reach {s2}, and Food Critics want 3★ from {s3}." },
-    dishMerge: { title: "Merge dishes", text: "Two identical dishes (same dish, same ★) can merge: drag one onto the other in the tray to get one dish with an extra ★. Seasoning carries over." },
-    season:  { title: "New: Seasoning", text: "Tap a ready dish in the tray, then Season to roll the die: 3-6 raises its price, 1-2 ruins it. Up to 2 rolls per dish." },
-    critic:  { title: "A Food Critic!", text: "Critics want 2★ dishes at first and mostly 3★ later; their budgets and full-match rewards are high. But they're picky: they refuse a dish with a food they won't eat, or one with neither their taste nor their food. Can't make one yet? Swap them with ↻." },
-    swap:    { title: "Swap a customer", text: "Can't sell to anyone? Tap ↻ on a customer to swap them for someone new, who won't want the same taste or the same food. The first swap each day is free, then each one costs more." }
+    welcome: { title: "Welcome to Weirdo Kitchen!", icon: "coin", paras: ["Sell weird dishes to your customers and try new pairs: enough total sales plus enough new recipes unlock new ingredients.", "Watch the unlock panel at the top."] },
+    buy:     { title: "Morning market", icon: "basket", paras: ["The foods on offer change every day, so don't miss out!", "Stock up before you open: after that, buying costs **50% more**."] },
+    bell:    { title: "Open the shop", icon: "bell", paras: ["Ring the bell to welcome customers: 5 come each day.", "Students, regulars and food critics each order in their own way."] },
+    cook:    { title: "Cooking", icon: "wok", paras: ["Drag two different foods into the wok.", "Press “Cook!” and see what you can make."] },
+    merge:   { title: "Merge for stars", icon: "star", paras: ["Double-click a pile of the same food at the same stars: two become one.", "Each merge adds 1 star, **up to 3 stars**."] },
+    discover:{ title: "New recipes", icon: "book", paras: ["Try different pairs of foods.", "This is a weird kitchen: the weirder the pair, the better your chance of a new dish!", "A pair that fails still uses up its foods."] },
+    serve:   { title: "Serving", icon: "served", paras: ["Press “Serve” on an order to see how many coins each dish would earn.", "Pick the dish for the customer, then press “Serve”."] },
+    sales:   { title: "Unlocking foods", paras: [{ icon: "coin", text: "Reach the total sales target to unlock your first new food." }, { icon: "book", text: "After that, each unlock also needs enough new recipes found in that stage." }] },
+    season:  { title: "Seasoning", paras: ["Want this dish to sell for more?\nPick it and roll to season it!", { icon: "die", lines: [{ cls: "ok", text: "Roll **3–6**: the price goes up." }, { cls: "bad", text: "Roll **1–2**: the dish is ruined." }] }] },
+    critic:  { title: "Food critics are here!", paras: ["Their budgets and full-match rewards are higher.", "A dish with a food they won't eat, or with neither their taste nor the food they asked for, is refused.", "Can't make it?\nPress ↻ on the order to swap the customer."] },
+    closing: { title: "Closing time", icon: "basket", paras: ["After the last customer you don't go straight to the next day: buy food at the market to keep for tomorrow (still {pct}% dearer), and cook or merge if you like.", "Dishes don't keep overnight: Jay takes them away before you open.", "When you're ready, press “Close up · next day” on the closing slip."] },
+    dishMerge: { title: "Merge dishes", icon: "star", paras: ["Two identical dishes (same dish, same ★) can merge: drag one onto the other in the tray to get one dish with an extra ★.", "Seasoning carries over."] },
+    swap:    { title: "Swap a customer", icon: "swap", paras: ["Can't sell to anyone?\nTap ↻ on a customer to swap them for someone new, who won't want the same taste or the same food.", "The first swap each day is free, then each one costs more."] }
   }
 };
