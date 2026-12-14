@@ -459,6 +459,54 @@ window.STRINGS_EN = {
       { icon: "keep", title: "Food stays, dishes don't", lines: ["Dishes not sold are thrown away; unused food stays.", "The market restocks the next day: before you open it's the regular price."] }] }
   ],
 
+  // Tasting requests (the user's spec "Tasting Request V1", 12/13 evening): from the day after every food is unlocked, at
+  // most one Student a day; the theme food only, never the recipe. 〈〉 hold the food's name.
+  tastingAccept: "Accept",
+  // the request card and the pill under the slip (the user's pictures, 12/13 night)
+  tastingCardHead: "Tasting request",
+  tastingAsk: "I'd like a dish you've never made,|with {food} in it!",
+  tastingMinStars: "At least {n}★",
+  tastingRewardHead: "Reward",
+  tastingRewardText: "Pick a food for tomorrow's morning market.",
+  tastingStateOn: "Request on: bring it to me when it's ready!",
+  tastingStateReady: "The new dish is ready to serve!",
+  tastingPillNew: "New request!",
+  tastingPillOn: "Request on",
+  tastingPillReady: "Ready to complete!",
+  tastingPillView: "View ›",
+  tastingPillServe: "Serve ›",
+  tastingDecline: "Decline",
+  tastingBook: "Recipes",
+  tastingServe: "Complete request",
+  tastingCardTitle: "{name}'s tasting request: once accepted, a 〈{food}〉 dish you make for the first time completes it",
+  tastingDishTag: "Request dish", // (short: the tag is wider than a dish on a phone)
+  tastingDishTitle: "This dish can complete {name}'s tasting request",
+  tastingBarOn: "Tasting request: new 〈{name}〉 dish",
+  tastingBarReady: "Ready to serve",
+  tastingBarPick: "Tasting done! Pick tomorrow's ingredient",
+  tastingBarChosen: "Tomorrow's market: 〈{name}〉",
+  tastingEnded: "{name}'s tasting request is over: settled as the usual order.",
+  tastingSwapped: "Tasting request cancelled; no new one today.",
+  pickTastingHead: "Tasting request · new 〈{name}〉 dish",
+  pickOrderHead: "Usual order",
+  pickOrNote: "Pick one: you're paid for the one you choose, never both.",
+  pickTastingNew: "new since you accepted",
+  pickTastingHas: "has {name}",
+  pickTastingReward: "Reward: choose one ingredient for tomorrow's market",
+  detailTastingReward: "Tasting reward",
+  detailTastingRewardValue: "tomorrow's pick",
+  payTitleTasting: "Tasting done!",
+  payTastingReward: "Reward: tomorrow's market, your pick",
+  rewardTitle: "Pick an ingredient for tomorrow's market",
+  rewardStamp: "Tasting done",
+  rewardText: "Your pick will be in tomorrow's morning market: {n} units at the morning price.",
+  rewardMust: "Pick one before the next day starts.",
+  rewardConfirm: "Choose {name}",
+  rewardConfirmNone: "Pick a food first",
+  rewardLater: "Later",
+  requestedTag: "Requested",
+  requestedTitle: "Tasting reward: the food you asked for in today's morning market",
+
   // First-time tips (redone on 12/13 after the user's picture and copy): one at a time, each once; the top bar's "?" opens
   // How to play. icon: the small picture before the title (basket, bell, wok, star, book, served, coin, die, swap). paras:
   // one item a paragraph; "\n" starts a new line, "|" marks where a long Chinese sentence may break, "**…**" is stressed;

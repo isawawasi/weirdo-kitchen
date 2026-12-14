@@ -44,6 +44,10 @@ window.GAME_DATA = {
     // Order slips (UI brief v5, Feier's chosen style): each order is a slip clipped with a clothespin to one red
     // string over the counter. The art has no text: names and labels are written on it by the game.
     orderSlip: "ui_order_slip.png",
+    // Tasting requests (the user's spec "Tasting Request V1", 12/13 evening): the request's icon (the pill under the slip,
+    // the top bar, the tray's "Can complete tasting" tag, the serve picker, the reward picker). (ui_tasting_slip.png, the
+    // request card's paper in the spec, is no longer used: the request is a card of its own since the user's pictures.)
+    tastingIcon: "icon_tasting.png",
     // UI brief v7 (14.16): the serve picker's paper and the payment card after serving, a blank menu sheet drawn as a
     // 9-slice (missing: the wooden frame's own board colour instead)
     menuPaper: "ui_menu_paper.png",
@@ -240,5 +244,17 @@ window.GAME_DATA = {
     max: { top: 0.01, waist: 0.70 }, junyu: { top: 0.01, waist: 0.77 }, feier: { top: 0.01, waist: 0.77 },
     jessie: { top: 0.02, waist: 0.72 }
   },
-  classmateFigureDefault: { top: 0.02, waist: 0.76 }
+  classmateFigureDefault: { top: 0.02, waist: 0.76 },
+  // Each classmate's face in their face pictures (wait / happy / disgust share one frame, 1145x1374): x, y = the middle
+  // of the face (hair line to chin, ear to ear) as parts of the picture's width and height; d = how wide the round crop
+  // around it is, as a part of the picture's width. The round pictures (the tasting request's card, 厨房回忆) show the
+  // face alone (the user, 12/14: "只保留人脸": Ty's light bulb showed in the round picture). Measured from the pictures;
+  // anyone not listed keeps the usual crop.
+  classmateFaces: {
+    boke: { x: 0.385, y: 0.33, d: 0.58 }, feier: { x: 0.455, y: 0.36, d: 0.52 }, fonda: { x: 0.40, y: 0.385, d: 0.66 },
+    jessie: { x: 0.46, y: 0.335, d: 0.48 }, junyu: { x: 0.45, y: 0.38, d: 0.56 }, max: { x: 0.475, y: 0.32, d: 0.48 },
+    sicheng: { x: 0.44, y: 0.40, d: 0.52 }, ty: { x: 0.43, y: 0.44, d: 0.52 }, xiaolong: { x: 0.49, y: 0.40, d: 0.54 },
+    yuchen_wang: { x: 0.485, y: 0.31, d: 0.68 }
+  },
+  classmateFaceAspect: 1374 / 1145 // (the face pictures' height over their width)
 };

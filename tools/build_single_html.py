@@ -32,7 +32,8 @@ SIZE_FOOD = 320        # ingredients and dishes (shown up to 200, on the new-rec
 SIZE_UI = {"ui_wok.png": 560, "ui_awning.png": 800, "ui_cardback.png": 420, "ui_coin.png": 96, "ui_lock.png": 64,
            "delivery_jay.png": 440,  # Jay on his scooter, shown 290 wide
            # UI brief v5: order slips (shown 236 wide), their sheets (only pieces are shown), the stir-fry wok
-           "ui_order_slip.png": 480, "ui_clothespin.png": 160, "ui_order_string.png": 1100, "ui_stamps.png": 1100,
+           "ui_order_slip.png": 480, "ui_tasting_slip.png": 480, "icon_tasting.png": 128,  # (tasting requests, 12/13)
+           "ui_clothespin.png": 160, "ui_order_string.png": 1100, "ui_stamps.png": 1100,
            "ui_pen_marks.png": 700, "ui_wok_side.png": 520, "ui_flame.png": 420, "ui_steam.png": 260, "ui_smoke.png": 320,
            # UI brief v6: the panels as things (the wooden frame is stretched round whole panels; the shelf sheet's
            # board is shown 440 wide; the cubby 184; the stove 340; the tray about 600; the chalkboard 210x280)

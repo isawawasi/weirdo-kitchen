@@ -409,8 +409,10 @@ function showPayment(at, head, recipe, dish, p, cust, done) {
   const stage = $("stage"), scene = $("scene");
   const sr = scene.getBoundingClientRect(), st = stage.getBoundingClientRect();
   const sx = (sr.left - st.left) / stageScale, sy = (sr.top - st.top) / stageScale;
-  const card = el("div", "pay-card" + (p.discovery ? " first" : ""));
-  card.appendChild(el("div", "pay-title", t(p.discovery ? "payTitleFirst" : "payTitle")));
+  const card = el("div", "pay-card" + (p.discovery || p.tasting ? " first" : "") + (p.tasting ? " tasting" : ""));
+  const title = el("div", "pay-title", t(p.tasting ? "payTitleTasting" : p.discovery ? "payTitleFirst" : "payTitle"));
+  if (p.tasting) title.prepend(uiImg(D.ui.tastingIcon, "pay-tasting-icon")); // (a tasting request done: 12/13 evening)
+  card.appendChild(title);
   const pic = el("div", "pay-dish");
   pic.appendChild(dishArt(recipe, dish.q));
   card.append(pic, el("div", "pay-name", dishName(recipe)), el("div", "pay-rule"));
@@ -426,10 +428,11 @@ function showPayment(at, head, recipe, dish, p, cust, done) {
   // 12/13), so the card does not list it again (the user, 12/13: "这个新菜首卖的窗口会和价格明细太重复吗"): what the
   // customer paid as one line (the picker's 菜钱小计), the system rewards on their own lines (完美匹配, 首次出售), then
   // the total; with no reward, the total alone (the customer's line would only repeat it).
-  if (p.reward || p.discovery) {
+  if (p.reward || p.discovery || p.tasting) {
     row("p-price", t("payCustomer"), p.pay);
     if (p.reward) row("p-tip", t("payReward"), p.reward);
     if (p.discovery) row("p-first", t("payFirst"), p.discovery);
+    if (p.tasting) card.appendChild(later(el("div", "pay-line p-tasting", t("payTastingReward")))); // (no coins: a food)
     card.appendChild(later(el("div", "pay-rule")));
     delay -= 120;
   }
@@ -453,7 +456,7 @@ function showPayment(at, head, recipe, dish, p, cust, done) {
   // A new dish's first sale is a moment of its own: its card stands in the middle of the screen instead (the user, 12/13:
   // "挪到屏幕正中间会不会好一点"), like the 发现新菜 window; taps still go through it (pointer-events: none).
   const W = card.offsetWidth, H = card.offsetHeight;
-  if (p.discovery) {
+  if (p.discovery || p.tasting) {
     const s = Math.min(1, (stage.clientHeight - 32) / H, (stage.clientWidth - 24) / W);
     if (s < 1) { card.style.transformOrigin = "50% 50%"; card.style.scale = s.toFixed(3); }
     card.style.left = Math.round((stage.clientWidth - W) / 2) + "px";
@@ -562,6 +565,13 @@ function freshState(pool) {
     knownRecipes: D.recipes.filter(r => r.knownAtStart).map(r => r.id),
     soldRecipes: [],            // recipes whose first-sale (discovery) reward was paid
     failedPairs: [],            // pairs already cooked with no recipe, e.g. "coffee+garlic"
+    // tasting requests (the user's spec "Tasting Request V1", 12/13 evening; see the tasting section): the day the last
+    // food unlocked (requests start the day after), the last day one was offered (one a day), a reward still to be
+    // picked, and the food picked for tomorrow's morning market (until that market opens)
+    allUnlockedDay: null,
+    tastingDay: 0,
+    tastingPick: false,
+    marketPick: null,
     over: false,
     log: []                     // playtest log
   };
@@ -647,12 +657,13 @@ function saveFits(save) {
   return Number.isFinite(st.day) && Number.isFinite(st.coins) && Number.isFinite(st.earnedTotal) && Array.isArray(st.log)
     && list(st.inventory, i => obj(i) && ing(i.type)) && list(st.pot, i => i === null || (obj(i) && ing(i.type)))
     && list(st.dishes, d => obj(d) && rec(d.recipeId)) && list(st.market, m => obj(m) && ing(m.type))
-    && list(st.counter, c => c === null || (obj(c) && cust(c.type) && taste(c.taste) && (!c.want || ing(c.want)) && (!c.dislike || ing(c.dislike))))
+    && list(st.counter, c => c === null || (obj(c) && cust(c.type) && taste(c.taste) && (!c.want || ing(c.want)) && (!c.dislike || ing(c.dislike))
+      && (!c.tasting || (obj(c.tasting) && ing(c.tasting.theme) && list(c.tasting.qualifyingRecipeIds || [], rec)))))
     && [st.pool, st.unlocked, st.unlockOrder, st.everOffered].every(a => list(a, ing))
     && [st.poolRecipes, st.knownRecipes, st.soldRecipes].every(a => list(a, rec))
     && list(st.openCustomers, cust) && (st.nextUnlock === null || ing(st.nextUnlock))
     && (st.upcoming === undefined || list(st.upcoming, ing))
-    && (!st.marketAnchor || rec(st.marketAnchor));
+    && (!st.marketAnchor || rec(st.marketAnchor)) && (!st.marketPick || ing(st.marketPick));
 }
 // Continue a saved game where it was left. Food Jay was still bringing is in the pantry; a customer
 // roll or seasoning roll that was under way had not counted yet.
@@ -668,6 +679,11 @@ function loadGame(save) {
     const last = state.log.map(l => l.action).lastIndexOf("unlock");
     const since = state.log.slice(last + 1).filter(l => l.action === "cook" && l.newRecipe).length;
     state.unlockBaseline = Math.max(0, knownInPool() - since);
+  }
+  // a save from before tasting requests (12/13 evening) with every food unlocked: the day of its last unlock, from its log
+  if (!Number.isFinite(state.allUnlockedDay) && state.pool.every(k => state.unlocked.includes(k))) {
+    const last = state.log.filter(l => l.action === "unlock").pop();
+    state.allUnlockedDay = last ? last.day : state.day - 1;
   }
   const waiting = state.counter.filter(Boolean).slice(0, COUNTER_SLOTS); // fit the counter to this version's spots
   state.counter = Array.from({ length: COUNTER_SLOTS }, (_, i) => waiting[i] || null);
@@ -722,11 +738,22 @@ function makeMarket() {
   state.unlocked.filter(k => !state.everOffered.includes(k))
     .slice(0, econ("MARKET_NEW_INGREDIENT_PRIORITY_SLOTS", 0)).forEach(add);
   shuffle(state.unlocked).forEach(add);
+  // a tasting request's reward (the user's spec, 12/13 evening): the food picked yesterday is on sale this morning,
+  // TASTING_UNITS of it at the regular price, in one random slot that is not one of the known-recipe pair's (that rule
+  // comes first and is never overwritten); the market gets no bigger, and a food that was there anyway gets nothing more
+  const asked = state.marketPick && state.unlocked.includes(state.marketPick) ? state.marketPick : null;
+  let added = false;
+  if (asked && !picks.includes(asked)) {
+    const free = picks.map((k, i) => i).filter(i => !(anchor && anchor.ingredients.includes(picks[i])));
+    if (picks.length < slots) { picks.push(asked); added = true; }
+    else if (free.length) { picks[pick(free)] = asked; added = true; }
+  }
+  state.marketPick = null; // (the top bar's "明日指定进货" ends with this morning)
   state.marketAnchor = anchor ? anchor.id : null;
-  state.market = picks.map(type => ({ type, stock: stockPerType(),
-    anchor: !!anchor && anchor.ingredients.includes(type), fresh: !state.everOffered.includes(type) }));
+  state.market = picks.map(type => ({ type, stock: added && type === asked ? TASTING_UNITS : stockPerType(),
+    anchor: !!anchor && anchor.ingredients.includes(type), fresh: !state.everOffered.includes(type), requested: type === asked }));
   picks.forEach(k => { if (!state.everOffered.includes(k)) state.everOffered.push(k); });
-  logAction("market", { offer: picks.join("|"), anchor: state.marketAnchor || "" });
+  logAction("market", { offer: picks.join("|"), anchor: state.marketAnchor || "", requested: asked || "" });
 }
 
 // Playtest rule: buy in the morning at the regular price. Once the shop opens (the first bell of the
@@ -1107,7 +1134,7 @@ function finishCook(a, b, recipe, animated) {
     price: recipe.basePrice + bonus, seasonUsed: 0, seasonBonus: 0 };
   state.dishes.push(dish);
   const isNew = !state.knownRecipes.includes(recipe.id);
-  if (isNew) state.knownRecipes.push(recipe.id);
+  if (isNew) { state.knownRecipes.push(recipe.id); noteTastingFind(recipe); }
   logAction("cook", { a: a.type, b: b.type, aQuality: qName(a.q), bQuality: qName(b.q),
     result: "hit", dish: recipe.id, quality: qName(q), price: dish.price, newRecipe: isNew });
   if (isNew) {
@@ -1353,6 +1380,8 @@ function refreshCustomer(id) {
   const c = state.counter[slot], cost = refreshCost();
   state.coins -= cost;
   state.refreshesToday++;
+  // a tasting request goes with its customer, and no new one comes today (the user's spec, 12/13 evening)
+  if (liveTasting(c)) { endTasting(c, "cancelled", "swap"); toast(t("tastingSwapped")); }
   logAction("refresh_customer", { customer: c.type, minStars: qName(c.minQ), taste: c.taste, want: c.want || "",
     dislike: c.dislike || "", cost });
   leaveText.set(c.id, { mood: "", kind: "swap" });
@@ -1421,11 +1450,13 @@ function rollForCustomer(targetSlot = null, replaced = null) {
     rerolls.push(roll);
   }
   const c = makeCustomer(type, roll, swap ? replaced : null);
+  if (!swap) offerTasting(c); // (a swapped-in customer never brings a tasting request: the user's spec, 12/13 evening)
   const at = swap ? targetSlot : state.counter.indexOf(null);
   state.counter[at] = c;
   if (!swap) state.spawnedToday++; // a swapped-in customer takes the place of the one who left
   logAction("customer_arrives", { roll, customer: type, minStars: qName(c.minQ), budget: c.budget, demands: c.demands,
-    taste: c.taste, want: c.want || "", dislike: c.dislike || "", look: c.look, rerolled: rerolls.join("|"), swap });
+    taste: c.taste, want: c.want || "", dislike: c.dislike || "", look: c.look, rerolled: rerolls.join("|"), swap,
+    tasting: c.tasting ? c.tasting.theme : "" });
   render();
   if (type === D.stageCustomer && !state.log.some(l => l.action === "customer_arrives" && l.customer === type && l !== state.log[state.log.length - 1])) {
     showTip("critic", "#scene-panel", "center");
@@ -1594,13 +1625,17 @@ function pctOf(p) { return Math.round(p.mult * 100); }
 function zheOf(pct) { const d = "〇一二三四五六七八九"; return (pct % 10 ? d[Math.floor(pct / 10)] + d[pct % 10] : d[pct / 10]) + "折"; }
 function partVars(p) { const pct = typeof p === "number" ? p : pctOf(p); return { pct, zhe: zheOf(pct) }; }
 
-function serve(dishId, slot) {
+// mode "tasting": settled as the customer's tasting request (the user's spec, 12/13 evening), only with a dish that
+// completes it (tastingQualifies); else the usual order, which ends a tasting request the customer had
+function serve(dishId, slot, mode = "order") {
   const dish = state.dishes.find(d => d.id === dishId);
   const cust = state.counter[slot];
   if (state.over || !dish || !cust) return;
+  const tasting = mode === "tasting";
+  if (tasting && !tastingQualifies(dish, cust)) return;
   const recipe = recipeById(dish.recipeId);
   const node = guestNodes.get(cust.id);
-  const why = refusalOf(dish, cust);
+  const why = tasting ? "" : refusalOf(dish, cust); // (the order's taste and foods don't apply to the request)
   if (why) {
     logAction("refusal", { customer: cust.type, dish: recipe.id, quality: qName(dish.q), needs: qName(cust.minQ), reason: why });
     toast(why === "dislike" ? t("refusedDislike", { customer: guestName(cust), name: ingName(cust.dislike) })
@@ -1613,7 +1648,7 @@ function serve(dishId, slot) {
     faceFor(cust, "disgust", FACE_MS); // (my addition: the faces of v7 15.2 show a refusal too)
     return;
   }
-  const p = paymentFor(dish, cust);
+  const p = tasting ? tastingPaymentFor(dish, cust) : paymentFor(dish, cust);
   const show = !!node && fxOn() && !reducedMotion();
   if (show && coinShown === null) coinShown = state.coins; // the counter counts up when the coins arrive (14.14)
   state.coins += p.total;
@@ -1624,7 +1659,10 @@ function serve(dishId, slot) {
   state.servedToday++;
   state.dishes = state.dishes.filter(d => d !== dish);
   state.counter[slot] = null;
-  logAction("serve", { customer: cust.type, look: cust.look || "", minStars: qName(cust.minQ), budget: cust.budget, taste: cust.taste,
+  // a tasting request ends with the serve either way: done (its reward still to be picked), or over with the usual order
+  if (tasting) { endTasting(cust, "done", "served"); state.tastingPick = true; }
+  else if (liveTasting(cust) && endTasting(cust, "cancelled", "order") === "accepted") toast(t("tastingEnded", { name: guestName(cust) }));
+  logAction("serve", { settled: tasting ? "tasting" : "order", customer: cust.type, look: cust.look || "", minStars: qName(cust.minQ), budget: cust.budget, taste: cust.taste,
     want: cust.want || "", dislike: cust.dislike || "", dish: recipe.id, quality: qName(dish.q),
     price: dish.price, match: p.match, mult: p.mult, wantOk: p.wantOk, disliked: p.disliked, paid: p.pay,
     markup: p.markupGain, seasonGain: p.seasonGain, reward: p.reward, discovery: p.discovery, total: p.total });
@@ -1640,6 +1678,7 @@ function serve(dishId, slot) {
     checkCritics();
     render();
     if (first) showTip("sales", "#road", "below");
+    if (tasting) showTastingReward(); // (the reward: tomorrow's market, the player's pick)
     if (dayDone) startClosing();
     else checkStuck();
   };
@@ -1793,6 +1832,8 @@ function checkUnlocks() {
     roadHold++;
     state.unlocked.push(type);
     state.unlockOrder.push(type);
+    // the last of this game's foods: tasting requests start tomorrow (the user's spec, 12/13 evening)
+    if (state.pool.every(k => state.unlocked.includes(k))) state.allUnlockedDay = state.day;
     state.unlockBaseline = n.base + n.recipes; // (the recipes found beyond this stage's need count for the next one)
     state.upcoming = (state.upcoming || []).filter(k => k !== type);
     state.nextUnlock = null;
@@ -1923,8 +1964,9 @@ function showDaySummary() {
     swaps: today.filter(l => l.action === "refresh_customer"),
     last: TEST_DAYS > 0 && state.day >= TEST_DAYS
   };
+  // (a tasting request's reward not picked yet is picked before the next day starts: the user's spec, 12/13 evening)
   showModal({ cardClass: "day-sum", custom: done => buildDaySummary(d, done), fit: fitDaySummary,
-    onClick: d.last ? () => endGame("days") : startNextDay });
+    onClick: d.last ? () => endGame("days") : nextDayAfterPick });
 }
 // Like the reference picture, the whole card shows at once, with no scroll bar (the user, 12/12 night): on a short
 // screen it is drawn smaller (every size in it is a multiple of --u), down to 60%; only below that would its middle scroll.
@@ -2476,14 +2518,27 @@ function memoCard(label, cls) {
   c.appendChild(el("h3", "memo-label", label));
   return c;
 }
-// a classmate's happy face, cut to a round portrait (their plain picture if the face is missing)
+// a classmate's happy face, cut to a round portrait around the face alone (data/game_data.js classmateFaces; the user,
+// 12/14: "只保留人脸", Ty's light bulb showed in the tasting request's card, then "Yes, use it there" for 厨房回忆 too);
+// their plain picture if the face is missing, and anyone not listed there, keep the usual crop (style.css)
 function memoAvatar(look, cls = "memo-ava") {
-  const a = el("span", cls), face = artPath(faceFile(look, "happy"));
+  const a = el("span", cls), file = faceFile(look, "happy"), face = artPath(file);
   a.style.backgroundImage = `url("${face}")`;
+  const crop = file !== look && (D.classmateFaces || {})[classmateKey(look)];
+  if (crop) cropToFace(a, crop);
   const probe = new Image();
-  probe.onerror = () => { a.style.backgroundImage = `url("${artPath(look)}")`; };
+  probe.onerror = () => { a.style.backgroundImage = `url("${artPath(look)}")`; a.style.backgroundSize = a.style.backgroundPosition = ""; };
   probe.src = face;
   return a;
+}
+// The background of a round picture set so that the face's middle (crop.x, crop.y: parts of the picture's width and
+// height) sits in its middle, crop.d of the picture's width across it. A background's percent position p puts the
+// picture's p point on the box's p point, so p = (x - d/2) / (1 - d) across and (y·r - d/2) / (r - d) down, where r is
+// the picture's height over its width; the size, 100/d % of the box's width, keeps it right at any size of the box.
+function cropToFace(a, crop) {
+  const { x, y, d } = crop, r = D.classmateFaceAspect || 1.2;
+  a.style.backgroundSize = `${(100 / d).toFixed(2)}% auto`;
+  a.style.backgroundPosition = `${((x - d / 2) / (1 - d) * 100).toFixed(2)}% ${((y * r - d / 2) / (r - d) * 100).toFixed(2)}%`;
 }
 function memoWho(look, type) { return (look && lookName(look)) || (D.customerTypes[type] ? typeName(type) : t("noRecord")); }
 function drawMemoDishes(page, m) {
@@ -2752,6 +2807,7 @@ function drawExploreView(page, pool, redraw) {
   page.appendChild(head);
   const keyOf = r => bookFood ? (r.ingredients.includes(bookFood) ? bookFood : null)
     : [...r.ingredients].sort((x, y) => unlockRank(y) - unlockRank(x))[0];
+  const theme = !bookSrc && tastingTheme(); // (an accepted tasting request's food: its row and slots stand out, 12/13 evening)
   const counts = new Map();
   for (const r of open) {
     const key = keyOf(r);
@@ -2764,15 +2820,16 @@ function drawExploreView(page, pool, redraw) {
     th.append(el("span", "", t("exploreHeadFood")), el("span", "", t("exploreHeadClue")));
     table.appendChild(th);
     for (const [food, n] of [...counts].sort((a, b) => b[1] - a[1] || unlockRank(b[0]) - unlockRank(a[0]))) {
-      const row = el("button", "explore-row" + (bookClue === food ? " open" : ""));
+      const row = el("button", "explore-row" + (bookClue === food ? " open" : "") + (food === theme ? " tasting" : ""));
       row.type = "button";
       const name = el("span", "explore-food");
       name.append(ingredientArt(food), el("span", "", ingName(food)));
+      if (food === theme) name.appendChild(uiImg(D.ui.tastingIcon, "explore-tasting-icon"));
       row.append(name, el("span", "explore-left", t("exploreLeft", { n })), el("b", "book-caret", bookClue === food ? "▴" : "▾"));
       row.onclick = () => { bookClue = bookClue === food ? null : food; redraw(); };
       table.appendChild(row);
       if (bookClue === food) {
-        const clue = el("div", "explore-clue");
+        const clue = el("div", "explore-clue" + (food === theme ? " tasting" : ""));
         clue.appendChild(el("p", "explore-clue-line", t("exploreClue", { name: ingName(food), n })));
         if (clueOn) { // the final clue: the unknown food's taste, one tag per recipe still to find
           const order = id => D.tastes.findIndex(x => x.id === id);
@@ -3152,11 +3209,13 @@ function headSpan(img, f) {
 // mode, may send no touch events at all. style.css gives every draggable thing touch-action: none, so no browser takes a
 // lifted food away to scroll (that ends a pointer's gesture); a finger that moves before the lift is a swipe, and the
 // game scrolls the pantry or the tray it is in by hand. The tap the browser may send after a drag or a swipe is swallowed.
-const TOUCH_HOLD_MS = 170, TOUCH_SLOP = 10;
+// A pen (an Apple Pencil) is aimed like a mouse (the user, 12/13 evening: "移动端我用apple pencil就很不灵敏"): it lifts as
+// soon as it moves PEN_SLOP px, with no hold and no swipe, and the picture sits right under its tip, where it drops.
+const TOUCH_HOLD_MS = 170, TOUCH_SLOP = 10, PEN_SLOP = 4;
 let touchDrag = null, fingerWait = false, swallowClickUntil = 0;
 function fingerHold(e, node, payload, artNode) {
   if (!e.isPrimary || touchDrag || fingerWait || state.over) return;
-  const id = e.pointerId, x = e.clientX, y = e.clientY;
+  const id = e.pointerId, x = e.clientX, y = e.clientY, pen = e.pointerType === "pen";
   const box = node.closest("#tray, #pantry"), across = !!box && box.id === "tray"; // (the tray scrolls sideways)
   let timer = 0, swipe = null;
   fingerWait = true;
@@ -3170,6 +3229,12 @@ function fingerHold(e, node, payload, artNode) {
   };
   const move = ev => {
     if (ev.pointerId !== id) return;
+    if (pen) { // (a pen that moves lifts at once and the picture follows it from there)
+      if (Math.hypot(ev.clientX - x, ev.clientY - y) <= PEN_SLOP) return;
+      off();
+      startTouchDrag(node, payload, artNode, x, y, id, true);
+      return touchDragMove(ev);
+    }
     if (!swipe) {
       if (Math.hypot(ev.clientX - x, ev.clientY - y) <= TOUCH_SLOP) return;
       clearTimeout(timer); // moved before the lift: a swipe
@@ -3184,9 +3249,9 @@ function fingerHold(e, node, payload, artNode) {
   document.addEventListener("pointermove", move, true);
   document.addEventListener("pointerup", off, true);
   document.addEventListener("pointercancel", off, true);
-  timer = setTimeout(() => { off(); startTouchDrag(node, payload, artNode, x, y, id); }, TOUCH_HOLD_MS);
+  timer = setTimeout(() => { off(); startTouchDrag(node, payload, artNode, x, y, id, pen); }, TOUCH_HOLD_MS);
 }
-function startTouchDrag(node, payload, artNode, x, y, id) {
+function startTouchDrag(node, payload, artNode, x, y, id, pen = false) {
   if (!node.isConnected) return;
   const art = artNode || node;
   const size = Math.round((art.offsetWidth || 80) * 1.25 * stageScale);
@@ -3195,7 +3260,8 @@ function startTouchDrag(node, payload, artNode, x, y, id) {
   const img = art.querySelector("img");
   if (img) { const copy = img.cloneNode(); copy.removeAttribute("style"); ghost.appendChild(copy); }
   document.body.appendChild(ghost);
-  touchDrag = { node, payload, ghost, size, x, y, id, moved: false, target: null };
+  // (up: how far above the pointer the picture is drawn, in its own size: a finger hides what is under it, a pen does not)
+  touchDrag = { node, payload, ghost, size, x, y, id, moved: false, target: null, up: pen ? 0 : .35, slop: pen ? PEN_SLOP : TOUCH_SLOP };
   node.dispatchEvent(new Event("dragstart")); // the same side effects as a mouse drag (dragging, the glow, ...)
   dragging = payload;
   moveTouchGhost(x, y);
@@ -3209,15 +3275,15 @@ function startTouchDrag(node, payload, artNode, x, y, id) {
 function moveTouchGhost(x, y) {
   const g = touchDrag.ghost, half = touchDrag.size / 2;
   g.style.left = (x - half) + "px";
-  g.style.top = (y - half - touchDrag.size * .35) + "px"; // a little above the finger, so it can be seen
+  g.style.top = (y - half - touchDrag.size * touchDrag.up) + "px"; // a little above a finger, so it can be seen
 }
 function touchDragMove(e) {
   if (!touchDrag || e.pointerId !== touchDrag.id) return;
-  if (Math.hypot(e.clientX - touchDrag.x, e.clientY - touchDrag.y) > TOUCH_SLOP) touchDrag.moved = true;
+  if (Math.hypot(e.clientX - touchDrag.x, e.clientY - touchDrag.y) > touchDrag.slop) touchDrag.moved = true;
   moveTouchGhost(e.clientX, e.clientY);
   // what lies under the lifted picture (drawn a little above the finger) is where it goes: the player aims with the
   // picture, not with the finger under it (night of 12/13)
-  let n = document.elementFromPoint(e.clientX, Math.max(1, e.clientY - touchDrag.size * .35));
+  let n = document.elementFromPoint(e.clientX, Math.max(1, e.clientY - touchDrag.size * touchDrag.up));
   while (n && !(n._drop && dragging && n._drop.accepts(dragging))) n = n.parentElement;
   if (n !== touchDrag.target) {
     if (touchDrag.target) touchDrag.target.classList.remove("drop-ok");
@@ -3243,6 +3309,294 @@ function touchDragEnd(e) {
   // merge); a gesture the browser or the system took away (pointercancel) drops nothing
   if (e.type === "pointerup" && moved && target && d && target._drop.accepts(d)) target._drop.onDrop(d);
   node.dispatchEvent(new Event("dragend"));
+}
+
+// ---------- tasting requests (试吃委托: the user's spec "Tasting Request V1", 12/13 evening) ----------
+// The late game: from the day after the last of this game's foods unlocks (state.allUnlockedDay), at most one a day
+// (state.tastingDay), from a Student only: the first Student that day for whom one can be made. A swapped-in customer
+// never brings one (a swap must not roll a new request), and none comes while only one recipe is left. A request names
+// a theme food, never the recipe: a food in a recipe still to find that could be cooked now (each of its foods owned or
+// on today's market, the missing ones affordable at today's price); it need not match the customer's order.
+// The Student's order slip gets a pill under it and a lightbulb by their head; the pill opens the request card (the user's
+// pictures of 12/13 night: renderTastingMarks, showTastingCard). The usual order or the request, never both: the serve
+// picker says so (二选一). Accepted, the recipe book opens on the theme food's page; from then on a recipe found for the first time with the theme food counts (qualifyingRecipeIds: a
+// dish of it cooked again still counts, after a failed seasoning say; one found before never does), served to this
+// customer at their stars. It is paid the dish's price capped by their budget, with no liked-food markup and no
+// full-match reward, the first-sale reward kept (tastingPaymentFor); then the player picks one food for tomorrow's
+// morning market (state.tastingPick, then state.marketPick: makeMarket). Serving the usual order or a swap ends it.
+const TASTING_TYPE = "student", TASTING_UNITS = 3;
+function tastingOpen() { return Number.isFinite(state.allUnlockedDay) && state.day > state.allUnlockedDay; }
+function recipesLeft() { return state.poolRecipes.filter(id => !state.knownRecipes.includes(id)).length; }
+function liveTasting(c) { return !!c && !!c.tasting && (c.tasting.state === "offered" || c.tasting.state === "accepted"); }
+function tastingCust() { return state.counter.find(liveTasting) || null; }
+function tastingTheme() {
+  const c = state.counter.find(x => x && x.tasting && x.tasting.state === "accepted");
+  return c ? c.tasting.theme : null;
+}
+// What making a recipe at q stars costs now: the foods owned (pantry and wok, counted in 1★ portions) cost nothing, the
+// rest come from today's market at today's price (Infinity: not enough of it on sale).
+function costToMake(r, q = 0) {
+  const owned = [...state.inventory, ...state.pot.filter(Boolean)];
+  return r.ingredients.reduce((sum, type) => {
+    const missing = 2 ** q - owned.filter(i => i.type === type).reduce((n, i) => n + 2 ** i.q, 0);
+    if (missing <= 0) return sum;
+    const offer = state.market.find(m => m.type === type);
+    return sum + (offer && offer.stock >= missing ? missing * marketPrice(type) : Infinity);
+  }, 0);
+}
+function tastingThemes(q) {
+  const ok = state.poolRecipes.map(recipeById).filter(r => !state.knownRecipes.includes(r.id)
+    && r.ingredients.every(i => state.unlocked.includes(i)) && costToMake(r, q) <= state.coins);
+  return [...new Set(ok.flatMap(r => r.ingredients))];
+}
+// a customer just rung in (never a swapped-in one): a request, if one is due today and one can be made
+function offerTasting(c) {
+  if (!tastingOpen() || c.type !== TASTING_TYPE || state.tastingDay === state.day || recipesLeft() <= 1) return;
+  const themes = tastingThemes(c.minQ);
+  if (!themes.length) return; // (then the next Student today may bring one)
+  c.tasting = { theme: pick(themes), state: "offered", acceptedAt: null, qualifyingRecipeIds: [] };
+  state.tastingDay = state.day;
+  logAction("tasting_offer", { theme: c.tasting.theme, look: c.look || "" });
+}
+function acceptTasting(id) {
+  const c = state.counter.find(x => x && x.id === id);
+  if (!c || !c.tasting || c.tasting.state !== "offered" || state.over) return;
+  c.tasting.state = "accepted";
+  c.tasting.acceptedAt = { day: state.day, known: state.knownRecipes.length }; // (what counts as new: found after this)
+  logAction("tasting_accept", { theme: c.tasting.theme });
+  render();
+  openBookOn(c.tasting.theme);
+}
+function declineTasting(id) {
+  const c = state.counter.find(x => x && x.id === id);
+  if (!c || !c.tasting || c.tasting.state !== "offered") return;
+  c.tasting.state = "declined";
+  logAction("tasting_decline", { theme: c.tasting.theme });
+  render();
+}
+// The request ends: "done" (served as the request) or "cancelled" (the usual order served, or the customer swapped).
+// Returns the state it had.
+function endTasting(c, how, why = "") {
+  if (!liveTasting(c)) return null;
+  const tt = c.tasting, was = tt.state;
+  tt.state = how;
+  logAction("tasting_end", { theme: tt.theme, result: how, was, why });
+  return was;
+}
+// a recipe found for the first time: it counts for an accepted request whose theme food it has
+function noteTastingFind(recipe) {
+  for (const c of state.counter) {
+    const tt = c && c.tasting;
+    if (!tt || tt.state !== "accepted" || !recipe.ingredients.includes(tt.theme)) continue;
+    if (!tt.qualifyingRecipeIds.includes(recipe.id)) tt.qualifyingRecipeIds.push(recipe.id);
+    logAction("tasting_find", { theme: tt.theme, dish: recipe.id });
+  }
+}
+function tastingQualifies(dish, c) {
+  const tt = c && c.tasting;
+  return !!dish && !!tt && tt.state === "accepted" && (tt.qualifyingRecipeIds || []).includes(dish.recipeId) && dish.q >= c.minQ;
+}
+// The request's settlement (paymentFor's shape): the dish's price as it stands (seasoning in it) capped by the customer's
+// budget; no liked-food markup, no discount, no full-match reward; the first-sale reward outside the budget as ever.
+function tastingPaymentFor(dish, cust) {
+  const r = recipeById(dish.recipeId);
+  const budget = cust.budget ?? budgetOf(cust.type, cust.minQ + 1);
+  const pay = Math.min(dish.price, budget);
+  const seasonGain = pay - Math.min(dish.price - (dish.seasonBonus || 0), budget);
+  const firstSale = !state.soldRecipes.includes(r.id) && (econ("DISCOVERY_INCLUDE_STARTERS", 1) === 1 || !r.knownAtStart);
+  const discovery = firstSale ? econ("DISCOVERY_BONUS", 0) : 0;
+  const total = econ("REWARDS_OUTSIDE_BUDGET", 1) === 1 ? pay + discovery : Math.min(pay + discovery, budget);
+  return { refused: "", match: true, level: "full", mult: 1, tasteOk: true, wantOk: false, disliked: false, markup: 0,
+    markupGain: 0, seasonGain, pay, reward: 0, fullMatch: false, discovery, total, tasting: true };
+}
+// the dishes that complete this customer's request, identical ones as one: the serve picker's first section
+function tastingGroups(c) {
+  const groups = [];
+  for (const dish of state.dishes) {
+    if (!tastingQualifies(dish, c)) continue;
+    const g = groups.find(x => x.dish.recipeId === dish.recipeId && x.dish.q === dish.q && x.dish.price === dish.price
+      && x.dish.seasonUsed === dish.seasonUsed);
+    if (g) { g.ids.push(dish.id); continue; }
+    groups.push({ dish, p: tastingPaymentFor(dish, c), why: "", rank: 1, ids: [dish.id], tasting: true });
+  }
+  return groups.sort((a, b) => b.p.total - a.p.total || a.dish.id - b.dish.id);
+}
+function pickSection(title, note = "", tasting = false) {
+  const h = el("div", "pick-section" + (tasting ? " tasting" : ""));
+  if (tasting) h.appendChild(uiImg(D.ui.tastingIcon, "pick-section-icon"));
+  h.appendChild(el("span", "pick-section-title", title));
+  if (note) h.appendChild(el("span", "pick-section-note", note));
+  return h;
+}
+// A dish dropped on a customer or their order slip: one that would complete their request opens the serve picker, where
+// the player chooses how it is settled (二选一); any other is served as their order (which ends a request they had).
+function dropServe(custId, dishId) {
+  const slot = state.counter.findIndex(x => x && x.id === custId), dish = state.dishes.find(d => d.id === dishId);
+  if (slot < 0 || !dish) return;
+  if (tastingQualifies(dish, state.counter[slot])) { selectedDish = dish.id; dishPicked = true; return serveClicked(custId); }
+  serve(dishId, slot);
+}
+// the recipe book on the theme food's page of 待探索, its row open (the final clue, no new hint), the food standing out
+function openBookOn(theme) {
+  bookView = "explore"; bookTab = "all"; bookFood = theme; bookClue = theme;
+  showRecipeBook();
+}
+// the top bar's words for a request, and what a click on them does (null: nothing to say)
+function tastingStatus() {
+  if (state.tastingPick) return { text: t("tastingBarPick"), act: () => showTastingReward(), pick: true };
+  if (state.marketPick) return { text: t("tastingBarChosen", { name: ingName(state.marketPick) }) };
+  const c = state.counter.find(x => x && x.tasting && x.tasting.state === "accepted");
+  if (!c) return null;
+  return state.dishes.some(d => tastingQualifies(d, c)) ? { text: t("tastingBarReady"), act: () => serveClicked(c.id) }
+    : { text: t("tastingBarOn", { name: ingName(c.tasting.theme) }), act: () => openBookOn(c.tasting.theme) };
+}
+// The request's marks (the user's two pictures, 12/13 night: "改成这样的委托形式"; until then a gold card hung fanned with
+// the order slip): the order slip stays as it is and a pill hangs under it while the request is open: "你接到了新委托！ |
+// 查看委托 ›" (an envelope) on offer, "试吃委托进行中 | 查看委托 ›" once accepted, "可以完成委托了！ | 去上菜 ›" with a dish ready
+// (the request's icon); and a lightbulb shines by the Student's head. The pill opens the request card (showTastingCard), or,
+// a dish ready, the serve picker. (The envelope and the bulb are drawn here: there is no picture of either.)
+const ENVELOPE_SVG = '<svg viewBox="0 0 40 30" aria-hidden="true"><rect x="2" y="3" width="36" height="24" rx="3" fill="#F7C25E" stroke="#6E421D" stroke-width="2.5"/><path d="M3.5 5 20 18 36.5 5" fill="#FBD98A" stroke="#6E421D" stroke-width="2.5" stroke-linejoin="round"/><circle cx="20" cy="17.5" r="4.3" fill="#D6342B" stroke="#7A1610" stroke-width="1.5"/></svg>';
+const BULB_SVG = '<svg viewBox="0 0 48 58" aria-hidden="true"><g stroke="#F2A81E" stroke-width="3.6" stroke-linecap="round"><path d="M24 3v6"/><path d="M8.5 10.5l4 4"/><path d="M39.5 10.5l-4 4"/><path d="M3 26h6"/><path d="M39 26h6"/></g><path d="M24 14a12.5 12.5 0 0 0-7.2 22.7c1.5 1.1 2.1 2.7 2.1 4.3v2h10.2v-2c0-1.6.6-3.2 2.1-4.3A12.5 12.5 0 0 0 24 14z" fill="#FFD84A" stroke="#6E421D" stroke-width="2.6" stroke-linejoin="round"/><path d="M19 46.5h10M20.5 51h7" stroke="#6E421D" stroke-width="2.6" stroke-linecap="round"/><path d="M19 24.5a5.5 5.5 0 0 1 4.5-4.5" stroke="#FFF6C8" stroke-width="2.6" stroke-linecap="round" fill="none"/></svg>';
+function renderTastingMarks() {
+  for (const c of state.counter) {
+    if (!c) continue;
+    const slip = slipNodes.get(c.id), guest = guestNodes.get(c.id);
+    let pill = slip && slip.querySelector(".tasting-pill"), bulb = guest && guest.querySelector(".tasting-bulb");
+    if (!liveTasting(c)) { if (pill) pill.remove(); if (bulb) bulb.remove(); continue; }
+    if (slip && !pill) { pill = el("button", "tasting-pill"); pill.type = "button"; slip.appendChild(pill); }
+    if (pill) fillTastingPill(pill, c);
+    if (guest && !bulb) { bulb = el("span", "tasting-bulb"); bulb.innerHTML = BULB_SVG; guest.appendChild(bulb); }
+    if (bulb) placeTastingBulb(bulb, guest, c);
+  }
+}
+function fillTastingPill(pill, c) {
+  const tt = c.tasting, ready = tt.state === "accepted" && state.dishes.some(d => tastingQualifies(d, c));
+  const kind = tt.state === "offered" ? "new" : ready ? "ready" : "on", key = kind + "|" + lang;
+  if (pill.dataset.key === key) return; // (drawn again only when it changes)
+  pill.dataset.key = key;
+  pill.className = "tasting-pill " + kind;
+  pill.innerHTML = "";
+  const icon = kind === "new" ? el("span", "tp-mail") : uiImg(D.ui.tastingIcon, "tp-icon");
+  if (kind === "new") icon.innerHTML = ENVELOPE_SVG;
+  pill.append(icon, el("b", "tp-words", t(kind === "new" ? "tastingPillNew" : kind === "ready" ? "tastingPillReady" : "tastingPillOn")),
+    el("i", "tp-sep"), el("span", "tp-go", t(kind === "ready" ? "tastingPillServe" : "tastingPillView")));
+  pill.title = t("tastingCardTitle", { name: guestName(c), food: ingName(tt.theme) });
+  pill.onclick = e => { e.stopPropagation(); if (kind === "ready") serveClicked(c.id); else showTastingCard(c.id); };
+}
+// the bulb at the top right of the head (their picture's own figure data, as for the haggling bubble)
+function placeTastingBulb(bulb, node, c) {
+  const img = node.querySelector(".body .art img");
+  if (!img) return;
+  if (!img.naturalWidth) return img.addEventListener("load", () => placeTastingBulb(bulb, node, c), { once: true });
+  const k = stageScale || 1, nr = node.getBoundingClientRect(), ir = img.getBoundingClientRect();
+  if (!ir.width) return;
+  const x = (ir.left - nr.left) / k, y = (ir.top - nr.top) / k, w = ir.width / k, h = ir.height / k;
+  const f = figureOf(c), head = headSpan(img, f);
+  bulb.style.left = Math.round(x + head.right * w - 12) + "px";
+  bulb.style.top = Math.round(y + f.top * h - 4) + "px";
+}
+// The request card (the user's picture, 12/13 night): "试吃委托" in red; the Student's face in a ring, a thin line, then
+// their name, "我想吃一道你还没做过的含有薄荷的新菜！" (the food in a green pill, its picture after) and "至少 1 星"; under a
+// dashed line the reward, beside the market-basket icon of the day's restock line: "完成奖励 / 指定一种食材，明天早市上架。";
+// 拒绝委托 | 接受委托. Opened again once accepted, it says how the request stands and offers the recipe book (and 完成委托
+// with a dish ready).
+function showTastingCard(id) {
+  const c = state.counter.find(x => x && x.id === id);
+  if (!liveTasting(c) || state.over || modalQueue.some(m => m.cardClass === "tasting-offer")) return;
+  showModal({ cardClass: "tasting-offer", custom: done => buildTastingCard(c, done) });
+}
+function buildTastingCard(c, done) {
+  const tt = c.tasting, ready = tt.state === "accepted" && state.dishes.some(d => tastingQualifies(d, c));
+  const box = document.createDocumentFragment();
+  const top = el("div", "toffer-top"), words = el("div", "toffer-words"), ask = el("p", "toffer-ask");
+  for (const line of t("tastingAsk", { food: "\u0000" }).split("|")) { // (a line each, the food in its pill where it is)
+    const row = el("span", "toffer-line"), [pre, post] = line.split("\u0000");
+    row.append(pre);
+    if (post !== undefined) row.append(el("span", "toffer-food", ingName(tt.theme)), post);
+    ask.appendChild(row);
+  }
+  ask.lastChild.appendChild(fitArt(ingredientArt(tt.theme))); // (its picture after the words)
+  words.append(el("div", "toffer-name", guestName(c)), ask, starred(el("div", "toffer-stars"), t("tastingMinStars", { n: c.minQ + 1 })));
+  top.append(memoAvatar(c.look, "toffer-ava"), el("i", "toffer-sep"), words);
+  const reward = el("div", "toffer-reward"), rw = el("div", "toffer-rw");
+  rw.append(el("b", "", t("tastingRewardHead")), el("span", "", t("tastingRewardText")));
+  reward.append(uiImg((D.ui.sumIcons && D.ui.sumIcons.restock) || D.ui.tastingIcon, "toffer-basket"), el("i", "toffer-sep"), rw);
+  box.append(el("h1", "toffer-title", t("tastingCardHead")), top, el("div", "toffer-rule"), reward);
+  if (tt.state === "accepted") box.appendChild(el("p", "toffer-state" + (ready ? " ready" : ""), t(ready ? "tastingStateReady" : "tastingStateOn")));
+  const btns = el("div", "toffer-btns");
+  const btn = (cls, text, fn) => { const b = el("button", "btn big toffer-btn " + cls, text); b.type = "button"; b.onclick = fn; btns.appendChild(b); };
+  if (tt.state === "offered") {
+    btn("no", t("tastingDecline"), () => { done(); declineTasting(c.id); });
+    btn("go red", t("tastingAccept"), () => { done(); acceptTasting(c.id); });
+  } else {
+    btn("no", t("tastingBook"), () => { done(); openBookOn(tt.theme); });
+    btn("go red", t(ready ? "tastingServe" : "ok"), () => { done(); if (ready) serveClicked(c.id); });
+  }
+  box.appendChild(btns);
+  return box;
+}
+// The reward: one food for tomorrow's morning market, picked from every unlocked food (a grid of their pictures), under
+// the request's icon and a "试吃成功" stamp. It may wait ("稍后再选": the top bar keeps asking) but not past the day:
+// "下一天" on the day's summary asks first (opts.mandatory, then opts.then). One at a time, never kept for a later day.
+function showTastingReward(opts = {}) {
+  if (!state.tastingPick || state.over) { if (opts.then) opts.then(); return; }
+  if (!opts.mandatory && modalQueue.some(m => m.cardClass === "tasting-pick")) return;
+  showModal({ cardClass: "tasting-pick", custom: done => buildTastingPick(done, opts),
+    onClick: () => { if (!state.tastingPick && opts.then) opts.then(); } });
+}
+function nextDayAfterPick() {
+  if (state.tastingPick && !state.over) showTastingReward({ mandatory: true, then: startNextDay });
+  else startNextDay();
+}
+function buildTastingPick(done, opts) {
+  const box = document.createDocumentFragment();
+  const h1 = el("h1", "tpick-title");
+  h1.append(uiImg(D.ui.tastingIcon, "tpick-icon"), el("span", "", t("rewardTitle")));
+  const head = el("div", "tpick-head");
+  head.append(stamp("tpick-stamp", t("rewardStamp")), el("p", "tpick-text", t("rewardText", { n: TASTING_UNITS })));
+  if (opts.mandatory) head.appendChild(el("p", "tpick-must", t("rewardMust")));
+  const grid = el("div", "tpick-grid");
+  const ok = el("button", "btn big red tpick-ok", t("rewardConfirmNone"));
+  ok.type = "button";
+  ok.disabled = true;
+  let chosen = null;
+  const order = D.tastes.map(x => x.id);
+  const foods = state.unlocked.slice().sort((a, b) => order.indexOf(D.ingredients[a].taste) - order.indexOf(D.ingredients[b].taste)
+    || D.ingredients[a].price - D.ingredients[b].price || ingName(a).localeCompare(ingName(b)));
+  for (const k of foods) {
+    const b = el("button", "tpick-food");
+    b.type = "button";
+    b.append(fitArt(ingredientArt(k)), el("span", "", ingName(k)));
+    b.title = `${ingName(k)} · ${tasteName(D.ingredients[k].taste)}`;
+    b.setAttribute("aria-pressed", "false");
+    b.onclick = () => {
+      chosen = k;
+      grid.querySelectorAll(".tpick-food.on").forEach(n => { n.classList.remove("on"); n.setAttribute("aria-pressed", "false"); });
+      b.classList.add("on");
+      b.setAttribute("aria-pressed", "true");
+      ok.disabled = false;
+      ok.textContent = t("rewardConfirm", { name: ingName(k) });
+    };
+    grid.appendChild(b);
+  }
+  ok.onclick = () => {
+    if (!chosen || !state.tastingPick) return;
+    state.marketPick = chosen;
+    state.tastingPick = false;
+    logAction("tasting_reward", { food: chosen });
+    render();
+    done();
+  };
+  const foot = el("div", "tpick-foot");
+  if (!opts.mandatory) {
+    const later = el("button", "btn big gold tpick-later", t("rewardLater"));
+    later.type = "button";
+    later.onclick = () => done();
+    foot.appendChild(later);
+  }
+  foot.appendChild(ok);
+  box.append(h1, head, grid, foot);
+  return box;
 }
 
 // ---------- rendering ----------
@@ -3343,6 +3697,17 @@ function drawRoad(v, moveOn = false) {
   block.classList.toggle("wait", !done && !!v.wait);
   block.title = done ? t("progIngDoneTitle", { n: state.earnedTotal }) : t("progIngTitle", { n: v.have, total: v.total });
   $("road-done-text").textContent = t("progIngDone");
+  // a tasting request's state takes the place of "✓ 食材全部解锁" (the user's spec, 12/13 evening: next to the recipes)
+  const sb = $("tasting-status"), ts = done && sb ? tastingStatus() : null; // (an older cached page has no such button)
+  block.classList.toggle("tasting", !!ts);
+  if (sb) sb.hidden = !ts;
+  if (ts) {
+    $("tasting-status-text").textContent = ts.text;
+    sb.title = ts.text;
+    sb.classList.toggle("pick", !!ts.pick);
+    sb.disabled = !ts.act;
+    sb.onclick = ts.act ? e => { e.stopPropagation(); ts.act(); } : null;
+  }
   $("road-next-label").textContent = t("roadNextLabel");
   if (!done) {
     $("road-next-name").textContent = ingName(v.next);
@@ -3615,6 +3980,7 @@ function renderTray(popDish) {
   tray.innerHTML = "";
   if (selectedDish !== null && !selectedDishObj()) { selectedDish = null; dishPicked = false; }
   $("tray-empty").textContent = state.dishes.length ? "" : t("noDishes");
+  const tc = tastingCust(); // (a tasting request at the counter: the dishes that complete it say so)
   for (const dish of state.dishes) {
     const r = recipeById(dish.recipeId);
     const twin = state.dishes.some(d => isTwin(d, dish));
@@ -3630,6 +3996,13 @@ function renderTray(popDish) {
     const stars = el("span", `dish-stars q${dish.q + 1}`); // its stars, drawn as the game's star (the user, 12/12 night)
     for (let i = 0; i <= dish.q; i++) stars.appendChild(sprite("penStar", "pen-star"));
     node.append(el("span", "plate"), art, stars);
+    if (tc && tastingQualifies(dish, tc)) { // "可完成委托" (the spec's 可完成试吃, renamed 12/14) with the request's icon
+      const tag = el("span", "dish-tasting");
+      tag.append(uiImg(D.ui.tastingIcon), el("span", "", t("tastingDishTag")));
+      tag.title = t("tastingDishTitle", { name: guestName(tc) });
+      node.appendChild(tag);
+      node.classList.add("for-tasting");
+    }
     node.onclick = () => selectDish(picked ? null : dish.id);
     node.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); node.click(); } };
     node.addEventListener("mouseenter", () => showDishTip(dish, node));
@@ -3992,7 +4365,7 @@ function pickGroups(c) {
 }
 function pickRow(g, c, onServe) {
   const { dish, p } = g, r = recipeById(dish.recipeId), level = p.level, refused = g.rank === 4;
-  const row = el("div", "pick-row haggle g" + g.rank + (dishPicked && g.ids.includes(selectedDish) ? " selected" : ""));
+  const row = el("div", "pick-row haggle g" + g.rank + (g.tasting ? " tasting" : "") + (dishPicked && g.ids.includes(selectedDish) ? " selected" : ""));
   const info = el("div", "pick-info");
   const head = el("div", "pick-head");
   head.appendChild(el("span", "pick-name", dishName(r))); // (no ★ after the name since the user's notes, 12/12 night)
@@ -4004,10 +4377,20 @@ function pickRow(g, c, onServe) {
     n.append(el("b", "", ok ? "✓" : "✗"), el("span", "", text));
     add(n);
   };
-  check(p.tasteOk, tasteName(c.taste));
-  if (c.want) check(p.wantOk, ingName(c.want));
-  if (c.dislike) check(!p.disliked, t(p.disliked ? "pickWith" : "pickWithout", { name: ingName(c.dislike) }));
-  info.append(head, checks); // (no 全价 / 八折 / 半价 after the checks since the user's reference picture, 12/12 night: the
+  if (g.tasting) { // (the request's own two conditions; the order's taste and foods don't apply to it)
+    check(true, t("pickTastingNew"));
+    check(true, t("pickTastingHas", { name: ingName(c.tasting.theme) }));
+  } else {
+    check(p.tasteOk, tasteName(c.taste));
+    if (c.want) check(p.wantOk, ingName(c.want));
+    if (c.dislike) check(!p.disliked, t(p.disliked ? "pickWith" : "pickWithout", { name: ingName(c.dislike) }));
+  }
+  info.append(head, checks);
+  if (g.tasting) { // and what it brings besides coins
+    const rw = el("div", "pick-tasting-reward");
+    rw.append(uiImg(D.ui.tastingIcon), el("span", "", t("pickTastingReward")));
+    info.appendChild(rw);
+  } // (no 全价 / 八折 / 半价 after the checks since the user's reference picture, 12/12 night: the
   // button and the card's colour say it)
   if (refused) { // a dish they refuse: its checks, then why on a dead button; with the stars only short, how to sell it
     if (g.why === "stars" && !refusalOf({ ...dish, q: c.minQ }, c)) info.appendChild(el("div", "pick-upgrade", t("pickUpgrade", { n: c.minQ + 1 })));
@@ -4028,8 +4411,8 @@ function pickRow(g, c, onServe) {
   const got = el("div", "pick-got");
   got.append(el("span", "", t("pickTotal")), el("b", "", p.total));
   price.append(dishPrice, got);
-  const btn = el("button", "pick-btn " + (level === "full" ? "good" : "soft"),
-    level === "full" ? t("pickServe") : level === "part" ? t("servePart", partVars(p)) : t("serveHalf"));
+  const btn = el("button", "pick-btn " + (g.tasting ? "good tasting" : level === "full" ? "good" : "soft"),
+    g.tasting ? t("tastingServe") : level === "full" ? t("pickServe") : level === "part" ? t("servePart", partVars(p)) : t("serveHalf"));
   btn.type = "button";
   btn.onclick = onServe;
   row.append(dishArt(r, dish.q), info, price, btn);
@@ -4073,7 +4456,8 @@ function pickRow(g, c, onServe) {
   const bonus = column("bonus", t("detailGroupBonus"));
   if (p.reward) line(bonus, t("detailReward"), plus + p.reward, " bonus");
   if (p.discovery) line(bonus, t("detailFirst"), plus + p.discovery, " bonus");
-  if (!p.reward && !p.discovery) bonus.appendChild(el("div", "pick-detail-none", t("detailNoBonus")));
+  if (g.tasting) line(bonus, t("detailTastingReward"), t("detailTastingRewardValue"), " bonus tasting");
+  if (!p.reward && !p.discovery && !g.tasting) bonus.appendChild(el("div", "pick-detail-none", t("detailNoBonus")));
   line(list, t("detailTotal"), p.total, " total");
   toggle.type = "button";
   toggle.setAttribute("aria-expanded", "false");
@@ -4120,21 +4504,29 @@ function closeModal() { modalQueue.shift(); openNextModal(); }
 function serveClicked(custId) {
   const c = state.counter.find(x => x && x.id === custId);
   if (!c || state.over || seasoning || !state.dishes.length) return;
-  if (!serveOptions(c).length) { // (the slip's merge hint: say it in full and pick that dish on the tray)
+  const tGroups = tastingGroups(c); // (dishes that complete their tasting request: a section of their own, first)
+  if (!serveOptions(c).length && !tGroups.length) { // (the slip's merge hint: say it in full and pick that dish on the tray)
     const h = mergeHint(c);
     if (h) { toast(mergeHintText(c, h)); selectDish(h.dish.id); return; }
   } // (else, nothing they'd take: "查看菜品" opens the same list, every dish refused and why: the user, 12/13)
   hideDishTip();
   const groups = pickGroups(c);
   // the customer's spot is looked up again when the player answers; of identical dishes, the selected one goes
-  const go = g => {
+  const go = (g, mode) => {
     const slot = state.counter.findIndex(x => x && x.id === custId);
-    if (slot >= 0) serve(g.ids.includes(selectedDish) ? selectedDish : g.ids[0], slot);
+    if (slot >= 0) serve(g.ids.includes(selectedDish) ? selectedDish : g.ids[0], slot, mode);
   };
   // (the picker opens for one dish too: the user, 12/13 afternoon, "只剩一份菜可以上的时候也需要上菜按钮 点开的那个界面吧？";
   // a single dish at full price went straight to the customer for a few hours that day, from a playtest report)
   const body = el("div", "pick-body");
   const list = el("div", "pick-list");
+  // a tasting request (the user's spec, 12/13 evening): its dishes first, under their own heading, then the usual order's;
+  // a dish good for both is in both, and its button says which one it is settled as (二选一, never both)
+  if (tGroups.length) {
+    list.appendChild(pickSection(t("pickTastingHead", { name: ingName(c.tasting.theme) }), t("pickOrNote"), true));
+    for (const g of tGroups) list.appendChild(pickRow(g, c, () => { closeModal(); go(g, "tasting"); }));
+    list.appendChild(pickSection(t("pickOrderHead")));
+  }
   for (const g of groups) list.appendChild(pickRow(g, c, () => { closeModal(); go(g); }));
   body.append(pickRequest(c), list);
   // the customer's type beside their name, the same ink stamp as on their slip (the user, 12/12 night: "上菜的界面需要显示
@@ -4211,7 +4603,7 @@ function createGuest(c, slot) {
   node.append(body);
   setFace(node, c, "wait"); // UI brief v7 (15.2): the waiting face; the others are loaded now so they swap at once
   for (const mood of ["happy", "disgust"]) { const pre = new Image(); pre.src = artPath(faceFile(c.look, mood)); }
-  makeDropTarget(node, d => d.kind === "dish", d => serve(d.id, slot), d => markMatch(slipNodes.get(c.id), c, d));
+  makeDropTarget(node, d => d.kind === "dish", d => dropServe(c.id, d.id), d => markMatch(slipNodes.get(c.id), c, d));
   return node;
 }
 
@@ -4260,7 +4652,7 @@ function createSlip(c, slot) {
   const paper = el("div", "slip-paper");
   slip.append(paper, pin);
   fillSlip(slip, c);
-  makeDropTarget(slip, d => d.kind === "dish", d => serve(d.id, slot), d => markMatch(slip, c, d));
+  makeDropTarget(slip, d => d.kind === "dish", d => dropServe(c.id, d.id), d => markMatch(slip, c, d));
   return slip;
 }
 function fillSlip(slip, c) {
@@ -4590,6 +4982,7 @@ function renderCounter() {
       leaveText.delete(id);
     }
   }
+  renderTastingMarks(); // (a tasting request: the pill under the slip, the bulb by the head)
 }
 
 // The small bell + die in the corner. Hidden once today's customers are served.
@@ -4653,7 +5046,10 @@ function renderShop() {
     if (up) price.appendChild(el("s", "", info.price));
     price.appendChild(el("b", "", now));
     tag.appendChild(price);
-    if (!(pair && offer.anchor) && offer.fresh && !info.start) { // a newly unlocked food on its first market day
+    if (offer.requested) { // the food a tasting request's reward asked for (the user's spec, 12/13 evening), on its picture
+      pic.appendChild(el("div", "crate-tag requested", t("requestedTag")));
+      crate.title += " · " + t("requestedTitle");
+    } else if (!(pair && offer.anchor) && offer.fresh && !info.start) { // a newly unlocked food on its first market day
       tag.appendChild(el("div", "crate-tag new", t("newTag")));
     }
     if (soldOut) tag.appendChild(stamp("sold-stamp", t("soldOut")));
@@ -4778,6 +5174,7 @@ function applyPanelArt() {
     if (D.ui[key]) style.setProperty(name, `url("${artPath(D.ui[key])}")`);
   }
   if (D.ui.stove) $("stove-img").src = artPath(D.ui.stove);
+  if (D.ui.tastingIcon && $("tasting-status-icon")) $("tasting-status-icon").src = artPath(D.ui.tastingIcon);
   $("stage").classList.toggle("framed", !!D.ui.panelFrame);
   $("stage").classList.toggle("tag-art", !!D.ui.priceTag);
 }

@@ -1193,3 +1193,70 @@ name no longer starts a text selection. Checked with simulated finger presses in
 layout (what an iPad held sideways gets) and the phone layout (an iPad held upright): dish onto a slip and onto a
 customer, pile into the wok, two dishes merged, a quick tap, a cancelled drag, a swipe on a full tray; the mouse drag on
 a computer still serves. Not tried on a real iPad.
+
+## The Apple Pencil drags like a mouse (12/13 night)
+"移动端我用apple pencil就很不灵敏": with a pen the finger drag waited for the 170ms hold, so a quick pen stroke was taken as
+a swipe, and the lifted picture was drawn above the tip, so it dropped above where the pen pointed. A pen
+(`pointerType` "pen") now lifts as soon as it moves 4px (`PEN_SLOP`), with no hold and no swipe, and its picture sits
+right under the tip, where it drops (`touchDrag.up` 0, fingers keep .35). Fingers are unchanged. Published alone, from
+the GitHub copy's game.js, while the tasting request below was being built.
+
+## Tasting requests (试吃委托, 12/13 night)
+The user's spec "Tasting Request V1" (pasted in full), built as written; the late game only. js/game.js "tasting requests"
+section, hooks in rollForCustomer (`offerTasting`, never for a swapped-in customer), refreshCustomer (cancelled),
+finishCook (`noteTastingFind`), serve (mode "tasting": `tastingPaymentFor`; a usual-order serve ends it), makeMarket
+(the requested food), checkUnlocks (`state.allUnlockedDay`), showDaySummary (`nextDayAfterPick`), renderCounter
+(`renderTastingMarks`), renderTray (the "可完成委托" tag), drawRoad (the top bar's state), renderShop ("指定进货"),
+drawExploreView (the theme row highlighted), the serve picker (`tastingGroups`, a section of its own first).
+- State: `state.allUnlockedDay`, `tastingDay` (one a day), `tastingPick` (a reward to pick), `marketPick` (tomorrow's
+  food, used and cleared by makeMarket); on the customer `tasting = { theme, state: offered | accepted | declined | done |
+  cancelled, acceptedAt, qualifyingRecipeIds }`. Saved with the game; saveFits checks the foods; a save from before
+  with every food unlocked takes its last unlock's day from the log.
+- Art: `art/icon_tasting.png` (the user's, data/game_data.js `ui.tastingIcon`), published as a 128px copy;
+  tools/build_single_html.py sizes it. `art/ui_tasting_slip.png` (the spec's card paper) is no longer used since the
+  pill + card below: it stays in art/ but is neither published nor bundled.
+- The first card (my layout, replaced the same night by the pill + card below): the string has only ~60px between slips on a computer, so the order slip and
+  the gold card hang fanned on the spot, both at 88%, ±29% of a slip's width, tilted apart, with a red "二选一" pill on
+  the string; on phones (no room sideways) the card hangs over the order slip, full size, 30% lower. The paper touched
+  comes to the front (`frontPaper`). Offered: 接受委托 / 今天不了; accepted: 查看菜谱 (and 完成试吃 once a dish is ready).
+- A dish dropped on this customer that would complete the request opens the serve picker (the player chooses how it is
+  settled, 二选一).
+- The reward picker: 21 foods, "试吃成功" stamp, 稍后再选 (the top bar keeps asking, a click there reopens it) except when
+  "下一天" asks for it before the next day.
+- Checked with an automated page of the spec's section-11 checks (36 checks, 9 seeds, Chinese and English: all pass) and
+  screenshots at 1600x950, 1366x768, phone portrait and landscape (pitch/screenshots/tasting_request_2026-12-13/).
+  Strings: tasting*, pickTasting*, pickOrderHead, pickOrNote, detailTastingReward*, payTitleTasting, payTastingReward,
+  reward*, requested*. Fonts re-fetched for 〈〉委理稍普.
+
+## The tasting request as a pill and a card, after the user's two pictures (12/13 late night)
+The user: "改成这样的委托形式" with two pictures (a pill under the slip, a request card). The order slip stays as it is;
+js/game.js `renderTastingMarks` (called at the end of renderCounter) puts the request's marks on the Student's counter spot:
+- `button.tasting-pill` inside the slip, under its paper: "✉ 你接到了新委托！ | 查看委托 ›" (offered; `ENVELOPE_SVG`, drawn in
+  code), "试吃委托进行中 | 查看委托 ›" (accepted) and, in green, "可以完成委托了！ | 去上菜 ›" once a dish would complete it
+  (`fillTastingPill`; redrawn only when its kind or the language changes). A click opens the card, or the serve picker
+  when ready.
+- `span.tasting-bulb` by the head (`BULB_SVG`, drawn in code, a slow glow), placed from the picture's figure data like
+  the haggling bubble (`placeTastingBulb`); hidden while the customer walks in or leaves.
+- The card (`showTastingCard` / `buildTastingCard`, a modal `tasting-offer`): 试吃委托; the face in a ring (`memoAvatar`),
+  the name, "我想吃一道你还没做过的 / 含有[食材]的新菜！" (tastingAsk, split at "|", the food in a green tag, its picture
+  after), 至少 N 星; a dashed line; the basket (`ui.sumIcons.restock`, standing in for the picture's crate) with 完成奖励 /
+  指定一种食材，明天早市上架。; 拒绝委托 / 接受委托. Once accepted (my calls, told to the user): a line
+  委托进行中：做好了就端给我吧！ (or 新菜做好了，可以上菜！) and 查看菜谱 / 好的！ (完成试吃 once ready).
+- Gone with the old card: createTastingCard, fillTastingCard, frontPaper, renderTastingCards, takeTastingCard,
+  dropOnTasting, tastingNodes, the slips' fanned CSS and the 二选一 seal on the counter (二选一 stays in the serve picker).
+- Strings: tastingCardHead, tastingAsk, tastingMinStars, tastingRewardHead/Text, tastingStateOn/Ready, tastingPill*,
+  tastingDecline. Fonts re-fetched for 绝 (and 敏, only in comments).
+- Checked: the section-11 page (now 41 checks, the pill and card included) on 8 seeds, 4 Chinese and 4 English: all
+  pass; 6 bot games (one a full win on day 51): no errors. Screenshots: pitch/screenshots/tasting_request_2026-12-14/
+  (7 scenes x 4 sizes + 3 overview sheets; the phone portrait ones from the in-app browser at 375x812, since headless
+  Chrome will not make a window that narrow). The 12/13 folder shows the first card.
+- The card's round picture shows the face alone (the user, 12/14: "只保留人脸", with a picture of Ty's card, whose light
+  bulb is drawn in his face pictures): `memoAvatar` → `cropToFace`, from data/game_data.js `classmateFaces` (each
+  classmate's face middle and crop width, measured from the pictures; the background's percent position is worked out
+  from them, so it fits a ring of any size). Then "Yes, use it there": every round picture, 厨房回忆's (最值钱的一单, 头号熟客,
+  熟客榜) included; a plain type picture keeps the usual crop.
+- The button that serves the request's dish (the serve picker's tasting row, and the card's button once a dish is ready)
+  says 完成委托 / Complete request (tastingServe; the user, 12/14, with a picture of the picker: "按钮改成完成委托").
+  Then ("Yes, change both") the pill says 可以完成委托了！ and the tray's tag 可完成委托 (English "Request dish": the old
+  "Can complete tasting" was wider than a dish on an upright phone and the first dish's tag was cut at the tray's
+  edge, so it is shorter, at 11px there; style.css html[lang="en"] #stage.portrait .tray-dish .dish-tasting).

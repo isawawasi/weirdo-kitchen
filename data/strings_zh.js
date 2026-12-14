@@ -448,6 +448,54 @@ window.STRINGS_ZH = {
       { icon: "keep", title: "留食材，不留成品", lines: ["未售出的菜品会被丢弃，未使用的食材保留。", "次日市场重新进货，开门前购买是原价。"] }] }
   ],
 
+  // 试吃委托（用户 12/13 晚的规格 "Tasting Request V1"）：全部食材解锁后的第二天起，每天最多一位学生提出；
+  // 只说主题食材，不透露菜谱。〈〉里是食材名。
+  tastingAccept: "接受委托",
+  // the request card and the pill under the slip (the user's pictures, 12/13 night: "改成这样的委托形式")
+  tastingCardHead: "试吃委托",
+  tastingAsk: "我想吃一道你还没做过的|含有{food}的新菜！", // ("|": a new line there, as in the picture)
+  tastingMinStars: "至少 {n} 星",
+  tastingRewardHead: "完成奖励",
+  tastingRewardText: "指定一种食材，明天早市上架。",
+  tastingStateOn: "委托进行中：做好了就端给我吧！",
+  tastingStateReady: "新菜做好了，可以上菜！",
+  tastingPillNew: "你接到了新委托！",
+  tastingPillOn: "试吃委托进行中",
+  tastingPillReady: "可以完成委托了！", // (the user, 12/14: 委托, not 试吃, on the pill, the tag and the button)
+  tastingPillView: "查看委托 ›",
+  tastingPillServe: "去上菜 ›",
+  tastingDecline: "拒绝委托",
+  tastingBook: "查看菜谱",
+  tastingServe: "完成委托", // (the user, 12/14: "按钮改成完成委托")
+  tastingCardTitle: "{name}的试吃委托：接受后，新做出的〈{food}〉料理端给 TA 就算完成",
+  tastingDishTag: "可完成委托",
+  tastingDishTitle: "这道菜可以完成{name}的试吃委托",
+  tastingBarOn: "试吃委托：新〈{name}〉料理",
+  tastingBarReady: "等待上菜",
+  tastingBarPick: "试吃成功！请选择明日进货食材",
+  tastingBarChosen: "明日指定进货：〈{name}〉",
+  tastingEnded: "{name}的试吃委托结束了，按普通订单结算。",
+  tastingSwapped: "试吃委托取消了，今天不会再有新的委托。",
+  pickTastingHead: "试吃委托 · 新〈{name}〉料理",
+  pickOrderHead: "普通订单",
+  pickOrNote: "二选一：选哪种就按哪种结算，不会两边都付。",
+  pickTastingNew: "接受委托后的新菜",
+  pickTastingHas: "含{name}",
+  pickTastingReward: "试吃奖励：明天早市指定进货一种食材",
+  detailTastingReward: "试吃奖励",
+  detailTastingRewardValue: "明日指定进货",
+  payTitleTasting: "试吃成功！",
+  payTastingReward: "试吃奖励：明日指定进货",
+  rewardTitle: "选一种明天早市的食材",
+  rewardStamp: "试吃成功",
+  rewardText: "你选的食材明天早市一定上架：{n} 份，早市原价。",
+  rewardMust: "开始下一天之前，请先选好。",
+  rewardConfirm: "就选{name}",
+  rewardConfirmNone: "先点一种食材",
+  rewardLater: "稍后再选",
+  requestedTag: "指定进货",
+  requestedTitle: "试吃奖励：你指定今天早市上架的食材",
+
   // 第一次遇到时弹出的提示（12/13 按用户给的效果图和文案重做）：一次只显示一条，每条只出现一次；顶栏的“?”打开“怎么玩”。
   // icon 是标题前的小图标（basket 食材篮、bell 铃铛、wok 锅、star 星星、book 菜谱、served 上菜、coin 金币、die 骰子、
   // swap 换客）。paras 一项一段：段里的 \n 另起一行（每句一行），| 标出长句可以换行的地方（别处不拆开，免得拆开“指定食材”

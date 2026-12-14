@@ -50,6 +50,9 @@
             <div class="unlock-text"><span class="unlock-label" id="road-next-label"></span><b class="unlock-name" id="road-next-name"></b></div>
           </div>
           <span class="prog-done" id="road-done"><span id="road-done-text"></span><i class="prog-stamp" aria-hidden="true">★</i></span>
+          <!-- a tasting request's state, in the place of "✓ All ingredients unlocked" (every food is unlocked when there is
+               one: the user's spec, 12/13 evening); js/game.js tastingStatus -->
+          <button class="tasting-status" id="tasting-status" type="button" hidden><img id="tasting-status-icon" alt=""><span id="tasting-status-text"></span></button>
           <i class="unlock-sep rec-sep" aria-hidden="true"></i>
           <div class="unlock-group" id="road-recipes">
             <div class="unlock-head"><span id="road-rec-label"></span><b id="road-rec-num"></b></div>

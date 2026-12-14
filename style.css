@@ -902,6 +902,8 @@ p { text-wrap: pretty; } /* no lone last character on a line of its own, where t
 #market-sign .price-list-btn { position: absolute; left: calc(100% + 14px); top: 50%; height: 36px; margin-top: -18px; padding: 0 15px; font-size: 18px; }
 #market-panel > .price-list-btn { position: absolute; z-index: 5; top: 10px; right: 12px; padding: 7px 16px; font-size: 19px; }
 #stage.portrait #market-panel > .price-list-btn { top: 10px; right: 10px; padding: 8px 18px; font-size: 21px; }
+/* (a phone held sideways: the market is short, so a smaller button, clear of the top row's ×3 badges) */
+#stage.portrait.land #market-panel > .price-list-btn { top: 5px; right: 8px; padding: 4px 13px; font-size: 17px; }
 /* the dim covers all but the market's rectangle (--hl/--ht/--hr/--hb, stage px); the card is centred in #modal's padding */
 #stage #modal.beside { background: none; backdrop-filter: none; }
 #stage #modal.beside::before { content: ""; position: absolute; inset: 0; pointer-events: none;
@@ -2695,3 +2697,167 @@ html[lang="en"] .how-card .how-text { font-size: calc(18.5 * var(--u)); line-hei
 #stage.portrait .how-icon .how-nail { width: calc(6 * var(--u)); height: calc(6 * var(--u)); margin-left: calc(-3 * var(--u)); }
 #stage.portrait .how-icon .art .star { font-size: calc(10 * var(--u)); }
 #stage.portrait .how-icon.critic .how-stars .how-pen-star { width: calc(14 * var(--u)); height: calc(13 * var(--u)); }
+
+/* ---------- tasting requests (试吃委托: the user's spec "Tasting Request V1", 12/13 evening; js/game.js) ---------- */
+/* The request (the user's pictures, 12/13 night: "改成这样的委托形式"): a pill under the Student's order slip (a child of
+   the slip: it comes and goes with it) and a lightbulb by their head (a child of the customer); the pill opens the request
+   card (a pop-up, .modal-card.tasting-offer below). */
+.slip > .tasting-pill { position: absolute; z-index: 4; left: 50%; top: calc(100% - var(--k) * 124px + 6px); transform: translateX(-50%);
+  display: inline-flex; align-items: center; gap: 8px; padding: 5px 14px 5px 9px; border: 2px solid #E9B35A; border-radius: 999px;
+  background: linear-gradient(#FFF9EA, #FFF0D2); box-shadow: 0 4px 10px rgba(40, 14, 4, .32), inset 0 0 0 2px rgba(255, 255, 255, .6);
+  white-space: nowrap; cursor: pointer; pointer-events: auto; font-family: var(--display); font-weight: 800; color: #4A2A12;
+  transition: transform .12s, filter .12s; }
+.slip > .tasting-pill:hover { filter: brightness(1.04); transform: translateX(-50%) translateY(-1px); }
+.slip > .tasting-pill:active { transform: translateX(-50%) translateY(1px); }
+.tasting-pill .tp-mail svg { display: block; width: 34px; height: 26px; }
+.tasting-pill .tp-icon { width: 30px; height: 30px; }
+.tasting-pill .tp-words { font-size: 19px; }
+.tasting-pill .tp-sep { align-self: stretch; width: 1.5px; margin: 3px 2px; background: #E2C28A; }
+.tasting-pill .tp-go { font-size: 16px; color: #B5651D; }
+.tasting-pill.ready { border-color: #3E9E4A; animation: pill-ready 1.6s ease-in-out infinite; }
+.tasting-pill.ready .tp-go { color: #2B7A36; }
+@keyframes pill-ready { 50% { box-shadow: 0 4px 10px rgba(40, 14, 4, .32), 0 0 0 4px rgba(62, 158, 74, .3); } }
+.slip.waiting > .tasting-pill { visibility: hidden; }
+.tasting-bulb { position: absolute; z-index: 2; width: 46px; height: 56px; pointer-events: none; filter: drop-shadow(0 2px 3px rgba(40, 14, 4, .3));
+  animation: bulb-glow 1.8s ease-in-out infinite; }
+.tasting-bulb svg { display: block; width: 100%; height: 100%; }
+@keyframes bulb-glow { 50% { transform: translateY(-3px) scale(1.06); filter: drop-shadow(0 0 8px rgba(255, 216, 74, .9)); } }
+.guest.leaving .tasting-bulb, .guest.walking .tasting-bulb { visibility: hidden; }
+/* the request card: cream with a gold edge; the face in a ring, a thin line, the name and the ask; a dashed line; the
+   reward beside the market basket; 拒绝委托 | 接受委托 */
+#stage #modal .modal-card.tasting-offer { width: min(660px, calc(100% - 40px)); padding: 22px 30px 24px; text-align: left;
+  border: 3px solid #F0B04A; border-radius: 26px; background: var(--grain), #FFF6E6;
+  box-shadow: 0 24px 60px rgba(30, 14, 4, .45), inset 0 0 0 3px rgba(255, 255, 255, .5); }
+.toffer-title { margin: 0 0 14px; text-align: center; font-size: 42px; letter-spacing: 3px; }
+.toffer-top, .toffer-reward { display: flex; align-items: center; gap: 18px; }
+.toffer-ava { flex: none; width: 128px; height: 128px; border-radius: 50%; background: #F5EAD4 no-repeat 50% 4% / 160% auto;
+  box-shadow: 0 0 0 4px #FFF8EC, 0 0 0 6px #E9B35A, 0 4px 10px rgba(40, 14, 4, .25); }
+.toffer-sep { flex: none; align-self: stretch; width: 2px; margin: 6px 0; background: #E8CFA4; }
+.toffer-words { min-width: 0; }
+.toffer-name { font-family: var(--display); font-weight: 800; font-size: 26px; color: #3A2410; }
+.toffer-ask { margin: 4px 0 6px; font-family: var(--display); font-weight: 800; font-size: 23px; line-height: 1.55; color: #3A2410; text-wrap: pretty; }
+.toffer-line { display: block; }
+.toffer-food { display: inline-block; margin: 0 4px; padding: 0 10px; border-radius: 999px; background: #D7F2C4; color: #2B7A36; line-height: 1.45; }
+.toffer-ask .art { display: inline-block; width: 42px; height: 42px; margin-left: 6px; vertical-align: middle; }
+.toffer-stars { font-size: 17px; font-weight: 800; color: #A0703A; }
+.toffer-stars .pen-star { width: 1.05em; height: 1em; vertical-align: -.15em; }
+.toffer-rule { margin: 16px 0 14px; border-top: 2px dashed #E8CFA4; }
+.toffer-basket { flex: none; width: 96px; height: 96px; object-fit: contain; }
+.toffer-rw { display: flex; flex-direction: column; gap: 4px; }
+.toffer-rw b { font-family: var(--display); font-weight: 800; font-size: 25px; color: #3A2410; }
+.toffer-rw span { font-size: 19px; font-weight: 700; color: #5A3A1A; }
+.toffer-state { margin: 14px 0 0; padding: 8px 14px; border-radius: 12px; background: #FFF0D2; font-size: 18px; font-weight: 800; color: #955600; text-align: center; }
+.toffer-state.ready { background: #E4F5DC; color: #2B7A36; }
+.toffer-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 20px; }
+#stage #modal .toffer-btns .btn { margin: 0; padding: 14px 10px; font-size: 26px; border-radius: 16px; }
+#stage #modal .toffer-btns .toffer-btn.no { background: linear-gradient(#FFF9EC, #FBEACB); color: #5A3416; border: 2.5px solid #E9B35A;
+  box-shadow: 0 4px 0 #D9A24A; }
+/* the tray: "可完成委托" on a dish that completes the request */
+.tray-dish .dish-tasting { position: absolute; z-index: 2; left: 50%; bottom: 0; transform: translateX(-50%); display: inline-flex;
+  align-items: center; gap: 2px; padding: 1px 7px 1px 2px; border-radius: 999px; background: #FFF1C6;
+  box-shadow: 0 0 0 1.5px #D99A1E, 0 2px 4px rgba(40, 14, 4, .3); font-family: var(--display); font-weight: 800;
+  font-size: 12px; line-height: 18px; color: #7A4A08; white-space: nowrap; pointer-events: none; }
+.tray-dish .dish-tasting img { width: 18px; height: 18px; }
+html[lang="en"] .tray-dish .dish-tasting { font-size: 10.5px; }
+.tray-dish.for-tasting .plate { box-shadow: 0 0 0 3px rgba(241, 196, 89, .9), 0 0 12px rgba(241, 196, 89, .7); }
+/* the top bar: the request's state where "✓ 食材全部解锁" was */
+.tasting-status { display: none; flex: none; align-items: center; gap: 8px; margin-left: 10px; padding: 4px 14px 4px 6px;
+  border: 0; border-radius: 999px; background: rgba(255, 236, 190, .14); box-shadow: inset 0 0 0 1.5px rgba(247, 207, 107, .55);
+  color: var(--gold-light); font-family: var(--display); font-weight: 800; font-size: 16px; white-space: nowrap; cursor: pointer; }
+#road.done.tasting .prog-done { display: none; }
+#road.done.tasting .tasting-status:not([hidden]) { display: inline-flex; }
+.tasting-status img { width: 28px; height: 28px; }
+.tasting-status:disabled { cursor: default; }
+.tasting-status:not(:disabled):hover { background: rgba(255, 236, 190, .24); }
+.tasting-status.pick { background: linear-gradient(#FCE5A0, #F1C459); color: #4A2A12; box-shadow: 0 0 0 2px #6E421D;
+  animation: tasting-pick 1.6s ease-in-out infinite; }
+@keyframes tasting-pick { 50% { box-shadow: 0 0 0 2px #6E421D, 0 0 14px rgba(247, 207, 107, .9); } }
+/* the serve picker: the request's dishes first, under their own heading (二选一), then the usual order's */
+.modal-card.picker .pick-section { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin: 4px 0 -4px; padding: 0 4px;
+  text-align: left; }
+.pick-section-icon { width: 28px; height: 28px; }
+.pick-section-title { font-family: var(--display); font-weight: 800; font-size: 19px; color: #5A3A1A; }
+.pick-section.tasting .pick-section-title { color: #8A4B08; }
+.pick-section-note { flex-basis: 100%; font-size: 15px; font-weight: 700; color: #955600; }
+.modal-card.picker .pick-row.tasting { border-color: #D99A1E; background: #FFF6DA; }
+.pick-tasting-reward { display: flex; align-items: center; gap: 4px; margin-top: 4px; font-size: 15px; font-weight: 800; color: #955600; }
+.pick-tasting-reward img { width: 20px; height: 20px; }
+.modal-card.picker .pick-btn.tasting { width: auto; padding: 0 12px; border: 2px solid #6E421D; background: linear-gradient(#FCE5A0, #F1C459);
+  color: #4A2A12; }
+/* (its button says more than 上菜 — "Serve tasting" — so its column takes the button's own width) */
+.modal-card.picker .pick-row.tasting { grid-template-columns: 72px minmax(0, 1fr) auto auto; }
+#stage.portrait .modal-card.picker .pick-row.tasting { grid-template-columns: 64px minmax(0, 1fr) auto auto; }
+#stage.portrait .modal-card.picker .pick-row .pick-btn.tasting { width: auto; min-width: 100px; padding: 0 12px; }
+.modal-card.picker .pick-detail-row.tasting, .modal-card.picker .pick-detail-row.tasting b { color: #8A4B08; }
+/* the payment card of a request done */
+.pay-card.tasting .pay-title { display: inline-flex; align-items: center; justify-content: center; gap: 8px; color: #8A4B08; }
+.pay-tasting-icon { width: 38px; height: 38px; }
+.pay-line.p-tasting { justify-content: center; font-weight: 800; color: #955600; }
+/* the reward: a food for tomorrow's morning market */
+#stage #modal .modal-card.tasting-pick { width: min(800px, calc(100% - 40px)); padding: 24px 30px 22px; display: flex;
+  flex-direction: column; align-items: center; gap: 12px; }
+.tpick-title { display: inline-flex; align-items: center; gap: 10px; margin: 0; font-size: 36px; }
+.tpick-icon { width: 48px; height: 48px; }
+.tpick-head { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.tpick-stamp { height: 44px; transform: rotate(-4deg); }
+.tpick-stamp .stamp-text { padding: 0 18px; font-size: 22px; }
+.tpick-text { margin: 0; font-size: 18px; font-weight: 700; color: #5A3A1A; text-wrap: balance; }
+.tpick-must { margin: 0; font-size: 16px; font-weight: 800; color: var(--red); }
+.tpick-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; width: 100%; }
+.tpick-food { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; padding: 6px 2px 4px;
+  border: 2px solid transparent; border-radius: 12px; background: #FFF6E4; cursor: pointer;
+  font-family: var(--display); font-weight: 800; font-size: 15px; line-height: 1.15; color: #3A2410; }
+.tpick-food .art { width: 56px; height: 56px; }
+.tpick-food span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html[lang="en"] .tpick-title { font-size: 30px; }
+html[lang="en"] .tpick-food span { white-space: normal; text-align: center; font-size: 13.5px; line-height: 1.1; } /* (two lines for "Fermented Tofu") */
+.tpick-food:hover { background: #FFEFC9; }
+.tpick-food.on { border-color: #D99A1E; background: #FFE7A8; box-shadow: 0 0 0 3px rgba(241, 196, 89, .5); }
+.tpick-foot { display: flex; justify-content: center; gap: 14px; }
+#stage #modal .tpick-foot .btn { margin: 0; }
+.tpick-ok:disabled { filter: grayscale(.5) opacity(.6); }
+/* the market: the food the reward asked for */
+#stage .crate .crate-pic > .crate-tag.requested { z-index: 3; top: auto; bottom: -12px; left: 50%; right: auto; transform: translateX(-50%);
+  font-size: 12px; line-height: 19px;
+  background: linear-gradient(#FCE5A0, #F1C459); color: #4A2A12; box-shadow: 0 0 0 1.5px #6E421D, 0 1px 3px rgba(0, 0, 0, .3); }
+#stage.portrait .crate .crate-pic > .crate-tag.requested { font-size: 15px; line-height: 21px; }
+/* the recipe book: the theme food's row and its slots still to find stand out (no new hint) */
+.explore-row.tasting, .explore-row.tasting.open, .explore-clue.tasting { background: #FFF1C6; }
+.explore-row.tasting { box-shadow: inset 5px 0 0 #E2A02A; }
+.explore-tasting-icon { width: 26px; height: 26px; margin-left: 6px; }
+.explore-clue.tasting .explore-tastes .taste-chip { box-shadow: 0 0 0 2px #FFF1C6, 0 0 0 4px #E2A02A; }
+/* phones: a size up where the stage is drawn small */
+#stage.portrait .tasting-status { font-size: 18px; }
+#stage.portrait .tray-dish .dish-tasting { font-size: 13px; }
+html[lang="en"] #stage.portrait .tray-dish .dish-tasting { font-size: 11px; } /* (the first dish's tag was cut at the tray's edge) */
+#stage.portrait .tpick-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+#stage.portrait.land .tpick-grid { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+#stage.portrait .tpick-food { font-size: 18px; }
+#stage.portrait .tpick-food .art { width: 64px; height: 64px; }
+#stage.portrait .tpick-text { font-size: 21px; }
+#stage.portrait .pick-section-title { font-size: 22px; }
+#stage.portrait .pick-section-note { font-size: 18px; }
+#stage.portrait .pick-tasting-reward { font-size: 18px; }
+/* the request on a phone: a size up (the stage is drawn at about half size), the pill a little smaller to fit under a
+   narrow slip */
+#stage.portrait .slip > .tasting-pill { gap: 6px; padding: 4px 11px 4px 7px; }
+#stage.portrait .tasting-pill .tp-words { font-size: 18px; }
+#stage.portrait .tasting-pill .tp-go { font-size: 15px; }
+#stage.portrait .tasting-pill .tp-mail svg { width: 30px; height: 23px; }
+#stage.portrait #modal .modal-card.tasting-offer { width: calc(100% - 24px); padding: 22px 22px 22px; }
+#stage.portrait .toffer-title { font-size: 46px; }
+#stage.portrait .toffer-ava { width: 136px; height: 136px; }
+#stage.portrait .toffer-name { font-size: 30px; }
+#stage.portrait .toffer-ask { font-size: 27px; }
+#stage.portrait .toffer-ask .art { width: 48px; height: 48px; }
+#stage.portrait .toffer-stars { font-size: 21px; }
+#stage.portrait .toffer-basket { width: 104px; height: 104px; }
+#stage.portrait .toffer-rw b { font-size: 29px; }
+#stage.portrait .toffer-rw span { font-size: 23px; }
+#stage.portrait .toffer-state { font-size: 21px; }
+#stage.portrait #modal .toffer-btns .btn { font-size: 30px; padding: 16px 10px; }
+#stage.portrait.land #modal .modal-card.tasting-offer { width: min(760px, calc(100% - 24px)); padding: 16px 24px 18px; }
+#stage.portrait.land .toffer-title { font-size: 38px; margin-bottom: 8px; }
+#stage.portrait.land .toffer-rule { margin: 10px 0 10px; }
+#stage.portrait.land #modal .toffer-btns { margin-top: 14px; }
+
