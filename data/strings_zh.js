@@ -340,6 +340,14 @@ window.STRINGS_ZH = {
   stuckBroke: "没有能上的菜，金币也不够买任何一道菜的食材。客人不会离开，所以这一天结束不了。",
   stuckSoldOut: "没有能上的菜，今天的市场也没有任何一道菜的食材了。客人不会离开，所以这一天结束不了。",
   stuckPicky: "柜台前的客人都不收你现在有的或能做的菜，换客人的金币也不够，而客人不会离开。",
+  // 每天一次的免费食材兜底（经济表 FREE_FALLBACK_*；用户 12/14："别的你看这个表格"）
+  rescueTitle: "应急食材到了！",
+  rescueItem: "{n} 份 {q} {name}",
+  rescueAnd: "和 ",
+  rescueBody: "厨房卡住了：现在没有能卖的菜。",
+  rescueGift: "送你 {list}，免费，不占市场库存。",
+  rescueNote: "每天只送一次。还是做不出能卖的菜，游戏就结束。",
+  rescueOk: "收下",
   winRecipes: "发现的菜：{n} / {total}",
   winEarned: "总销售额：{n}",
   winServed: "接待的客人：{n}",
@@ -448,17 +456,18 @@ window.STRINGS_ZH = {
       { icon: "keep", title: "留食材，不留成品", lines: ["未售出的菜品会被丢弃，未使用的食材保留。", "次日市场重新进货，开门前购买是原价。"] }] }
   ],
 
-  // 试吃委托（用户 12/13 晚的规格 "Tasting Request V1"）：全部食材解锁后的第二天起，每天最多一位学生提出；
+  // 试吃委托（用户 12/13 晚的规格 "Tasting Request V1"；12/14 按团队的 Commission 表）：全部食材解锁后的第二天起，
+  // 学生 80%、常客 50% 会提出，每天最多 2 个；没卖过的含主题食材的菜都能完成；
   // 只说主题食材，不透露菜谱。〈〉里是食材名。
   tastingAccept: "接受委托",
   // the request card and the pill under the slip (the user's pictures, 12/13 night: "改成这样的委托形式")
   tastingCardHead: "试吃委托",
-  tastingAsk: "我想吃一道你还没做过的|含有{food}的新菜！", // ("|": a new line there, as in the picture)
+  tastingAsk: "我想吃一道你还没卖过的|含有{food}的菜！", // ("|": a new line there, as in the picture)
   tastingMinStars: "至少 {n} 星",
   tastingRewardHead: "完成奖励",
   tastingRewardText: "指定一种食材，明天早市上架。",
   tastingStateOn: "委托进行中：做好了就端给我吧！",
-  tastingStateReady: "新菜做好了，可以上菜！",
+  tastingStateReady: "菜做好了，可以上菜！",
   tastingPillNew: "你接到了新委托！",
   tastingPillOn: "试吃委托进行中",
   tastingPillReady: "可以完成委托了！", // (the user, 12/14: 委托, not 试吃, on the pill, the tag and the button)
@@ -467,15 +476,17 @@ window.STRINGS_ZH = {
   tastingDecline: "拒绝委托",
   tastingBook: "查看菜谱",
   tastingServe: "完成委托", // (the user, 12/14: "按钮改成完成委托")
-  tastingCardTitle: "{name}的试吃委托：接受后，新做出的〈{food}〉料理端给 TA 就算完成",
+  tastingCardTitle: "{name}的试吃委托：接受后，把一道还没卖过的〈{food}〉料理端给 TA 就算完成",
   tastingDishTag: "可完成委托",
   tastingDishTitle: "这道菜可以完成{name}的试吃委托",
-  tastingBarOn: "试吃委托：新〈{name}〉料理",
+  tastingBarOn: "试吃委托：没卖过的〈{name}〉料理",
   tastingBarReady: "等待上菜",
   tastingBarPick: "试吃成功！请选择明日进货食材",
+  tastingBarPicks: "试吃成功！还有 {n} 种明日食材待选",
+  tastingBarSep: "〉〈", // (several foods picked: 〈薄荷〉〈生姜〉)
   tastingBarChosen: "明日指定进货：〈{name}〉",
   tastingEnded: "{name}的试吃委托结束了，按普通订单结算。",
-  tastingSwapped: "试吃委托取消了，今天不会再有新的委托。",
+  tastingSwapped: "试吃委托取消了，换来的客人不会提出委托。",
   pickTastingHead: "试吃委托 · 新〈{name}〉料理",
   pickOrderHead: "普通订单",
   pickOrNote: "二选一：选哪种就按哪种结算，不会两边都付。",
@@ -493,6 +504,8 @@ window.STRINGS_ZH = {
   rewardConfirm: "就选{name}",
   rewardConfirmNone: "先点一种食材",
   rewardLater: "稍后再选",
+  rewardMore: "还有 {n} 次选择，每次选不同的食材。",
+  rewardTaken: "已选",
   requestedTag: "指定进货",
   requestedTitle: "试吃奖励：你指定今天早市上架的食材",
 
@@ -512,7 +525,7 @@ window.STRINGS_ZH = {
     season:  { title: "调味", paras: ["想让这道菜卖得更贵？\n选中它，|试试掷骰调味！", { icon: "die", lines: [{ cls: "ok", text: "掷出 **3–6**，|售价提高。" }, { cls: "bad", text: "掷出 **1–2**，|菜品损毁。" }] }] },
     critic:  { title: "美食家来了！", paras: ["他们的预算和完美匹配都更高。", "菜里有忌口食材，|或口味和指定食材都没对上，|就会被拒收噢。", "做不出来？\n点订单上的 ↻ 换一位客人。"] },
     closing: { title: "打烊时间", icon: "basket", paras: ["最后一位客人走了，|还不会马上到下一天。", "可以去市场多囤些食材|（价格还是贵 {pct}%），|也能接着做菜、合成。", "做好的菜留不到明天，|开门前 Jay 会收走。", "准备好了，|就点纸条上的「下一天」。"] },
-    dishMerge: { title: "合成菜", icon: "star", paras: ["两份一样的菜|（同一道菜、同样星级）|可以合成：|在托盘里把一份拖到另一份上，|变成多一颗 ★ 的一份菜，|调味加价会保留。"] },
+    dishMerge: { title: "合成菜", icon: "star", paras: ["两份一样的菜|（同一道菜、同样星级）|可以合成：|在托盘里把一份拖到另一份上，|变成多一颗 ★ 的一份菜，|调味加价会保留，|调味次数重新算。"] },
     swap:    { title: "换客人", icon: "swap", paras: ["谁都卖不了？\n点客人身上的 ↻ 换一位新客人：|新客人的口味和想吃的食材|都不会跟原来一样。", "每天第一次免费，|之后每次更贵。"] }
   }
 };

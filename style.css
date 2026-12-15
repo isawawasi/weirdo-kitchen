@@ -1094,6 +1094,9 @@ html[lang^="zh"] .tip-line .seg { white-space: nowrap; }
 .modal-card .btn + .btn { margin-left: 16px; }
 .modal-card .big-art { display: flex; justify-content: center; margin: 8px 0 16px; }
 .modal-card .big-art .art { width: 180px; height: 180px; }
+/* the emergency rescue's two foods side by side (12/14) */
+.modal-card .big-art .rescue-art { display: flex; gap: 24px; justify-content: center; }
+.modal-card .big-art .rescue-art .art { width: 130px; height: 130px; }
 .modal-card.celebrate { animation: pop .45s; }
 .modal-card .lines { text-align: left; display: inline-block; margin: 0; padding-left: 28px; line-height: 1.7; }
 .modal-card .sub { color: var(--wood-dark); font-family: var(--display); font-weight: 800; font-size: 28px; margin: 4px 0; }
@@ -2730,6 +2733,12 @@ html[lang="en"] .how-card .how-text { font-size: calc(18.5 * var(--u)); line-hei
   box-shadow: 0 24px 60px rgba(30, 14, 4, .45), inset 0 0 0 3px rgba(255, 255, 255, .5); }
 .toffer-title { margin: 0 0 14px; text-align: center; font-size: 42px; letter-spacing: 3px; }
 .toffer-top, .toffer-reward { display: flex; align-items: center; gap: 18px; }
+/* the two rows centred as one block (12/14, "不够居中"): the middle column is as wide as the wider row, the side columns
+   share what is left; the dashed line spans all three. The basket's box is as wide as the face, so the two thin lines
+   stand one above the other. */
+.toffer-body { display: grid; grid-template-columns: 1fr auto 1fr; }
+.toffer-body > .toffer-top, .toffer-body > .toffer-reward { grid-column: 2; }
+.toffer-body > .toffer-rule { grid-column: 1 / -1; }
 .toffer-ava { flex: none; width: 128px; height: 128px; border-radius: 50%; background: #F5EAD4 no-repeat 50% 4% / 160% auto;
   box-shadow: 0 0 0 4px #FFF8EC, 0 0 0 6px #E9B35A, 0 4px 10px rgba(40, 14, 4, .25); }
 .toffer-sep { flex: none; align-self: stretch; width: 2px; margin: 6px 0; background: #E8CFA4; }
@@ -2742,7 +2751,7 @@ html[lang="en"] .how-card .how-text { font-size: calc(18.5 * var(--u)); line-hei
 .toffer-stars { font-size: 17px; font-weight: 800; color: #A0703A; }
 .toffer-stars .pen-star { width: 1.05em; height: 1em; vertical-align: -.15em; }
 .toffer-rule { margin: 16px 0 14px; border-top: 2px dashed #E8CFA4; }
-.toffer-basket { flex: none; width: 96px; height: 96px; object-fit: contain; }
+.toffer-basket { flex: none; width: 128px; height: 96px; object-fit: contain; } /* (as wide as the face: see .toffer-body) */
 .toffer-rw { display: flex; flex-direction: column; gap: 4px; }
 .toffer-rw b { font-family: var(--display); font-weight: 800; font-size: 25px; color: #3A2410; }
 .toffer-rw span { font-size: 19px; font-weight: 700; color: #5A3A1A; }
@@ -2816,6 +2825,14 @@ html[lang="en"] .tpick-food span { white-space: normal; text-align: center; font
 .tpick-foot { display: flex; justify-content: center; gap: 14px; }
 #stage #modal .tpick-foot .btn { margin: 0; }
 .tpick-ok:disabled { filter: grayscale(.5) opacity(.6); }
+/* several rewards (the 12/14 sheet): how many picks are left, and the foods picked already greyed with a small tag */
+.tpick-more { margin: 0; font-size: 16px; font-weight: 800; color: #8A5A1E; }
+.tpick-food { position: relative; }
+.tpick-food.taken { cursor: default; filter: grayscale(.9) opacity(.55); }
+.tpick-food.taken:hover { background: transparent; }
+.tpick-taken { position: absolute; top: 2px; right: 2px; padding: 1px 6px; border-radius: 999px; background: #6E421D;
+  color: #FFF6E0; font-size: 12px; font-style: normal; font-weight: 800; line-height: 1.4; }
+#stage.portrait .tpick-more { font-size: 19px; }
 /* the market: the food the reward asked for */
 #stage .crate .crate-pic > .crate-tag.requested { z-index: 3; top: auto; bottom: -12px; left: 50%; right: auto; transform: translateX(-50%);
   font-size: 12px; line-height: 19px;
@@ -2851,7 +2868,7 @@ html[lang="en"] #stage.portrait .tray-dish .dish-tasting { font-size: 11px; } /*
 #stage.portrait .toffer-ask { font-size: 27px; }
 #stage.portrait .toffer-ask .art { width: 48px; height: 48px; }
 #stage.portrait .toffer-stars { font-size: 21px; }
-#stage.portrait .toffer-basket { width: 104px; height: 104px; }
+#stage.portrait .toffer-basket { width: 136px; height: 104px; }
 #stage.portrait .toffer-rw b { font-size: 29px; }
 #stage.portrait .toffer-rw span { font-size: 23px; }
 #stage.portrait .toffer-state { font-size: 21px; }

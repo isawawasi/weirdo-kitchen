@@ -351,6 +351,14 @@ window.STRINGS_EN = {
   stuckBroke: "No dish to serve, and not enough coins to buy the ingredients for any dish. Customers never leave, so the day can't end.",
   stuckSoldOut: "No dish to serve, and today's market no longer has the ingredients for any dish. Customers never leave, so the day can't end.",
   stuckPicky: "No customer at the counter will take a dish you have or can make, you can't afford to swap them, and customers never leave.",
+  // the once-a-day emergency rescue (the Economy sheet's FREE_FALLBACK_*; the user, 12/14)
+  rescueTitle: "Emergency supplies!",
+  rescueItem: "{n} free {q} {name}",
+  rescueAnd: " and ",
+  rescueBody: "The kitchen is stuck: nothing you can sell right now.",
+  rescueGift: "Here's {list}, not taken from the market.",
+  rescueNote: "Once a day only. If you still can't make a dish to sell, the game ends.",
+  rescueOk: "Thanks!",
   winRecipes: "Recipes discovered: {n} / {total}",
   winEarned: "Total sales earned: {n}",
   winServed: "Customers served: {n}",
@@ -459,17 +467,18 @@ window.STRINGS_EN = {
       { icon: "keep", title: "Food stays, dishes don't", lines: ["Dishes not sold are thrown away; unused food stays.", "The market restocks the next day: before you open it's the regular price."] }] }
   ],
 
-  // Tasting requests (the user's spec "Tasting Request V1", 12/13 evening): from the day after every food is unlocked, at
-  // most one Student a day; the theme food only, never the recipe. 〈〉 hold the food's name.
+  // Tasting requests (the user's spec "Tasting Request V1", 12/13 evening; the team's Commission sheet, 12/14): from the day
+  // after every food is unlocked, Students 80% and Regulars 50%, at most 2 a day; any never-sold dish with the theme food
+  // completes one; the theme food only, never the recipe. 〈〉 hold the food's name.
   tastingAccept: "Accept",
   // the request card and the pill under the slip (the user's pictures, 12/13 night)
   tastingCardHead: "Tasting request",
-  tastingAsk: "I'd like a dish you've never made,|with {food} in it!",
+  tastingAsk: "I'd like a dish you've never sold,|with {food} in it!",
   tastingMinStars: "At least {n}★",
   tastingRewardHead: "Reward",
   tastingRewardText: "Pick a food for tomorrow's morning market.",
   tastingStateOn: "Request on: bring it to me when it's ready!",
-  tastingStateReady: "The new dish is ready to serve!",
+  tastingStateReady: "A dish for it is ready to serve!",
   tastingPillNew: "New request!",
   tastingPillOn: "Request on",
   tastingPillReady: "Ready to complete!",
@@ -478,15 +487,17 @@ window.STRINGS_EN = {
   tastingDecline: "Decline",
   tastingBook: "Recipes",
   tastingServe: "Complete request",
-  tastingCardTitle: "{name}'s tasting request: once accepted, a 〈{food}〉 dish you make for the first time completes it",
+  tastingCardTitle: "{name}'s tasting request: once accepted, a 〈{food}〉 dish you have never sold completes it",
   tastingDishTag: "Request dish", // (short: the tag is wider than a dish on a phone)
   tastingDishTitle: "This dish can complete {name}'s tasting request",
-  tastingBarOn: "Tasting request: new 〈{name}〉 dish",
+  tastingBarOn: "Tasting request: an unsold 〈{name}〉 dish",
   tastingBarReady: "Ready to serve",
   tastingBarPick: "Tasting done! Pick tomorrow's ingredient",
+  tastingBarPicks: "Tasting done! {n} foods to pick for tomorrow",
+  tastingBarSep: "〉, 〈",
   tastingBarChosen: "Tomorrow's market: 〈{name}〉",
   tastingEnded: "{name}'s tasting request is over: settled as the usual order.",
-  tastingSwapped: "Tasting request cancelled; no new one today.",
+  tastingSwapped: "Tasting request cancelled; a swapped-in customer never brings one.",
   pickTastingHead: "Tasting request · new 〈{name}〉 dish",
   pickOrderHead: "Usual order",
   pickOrNote: "Pick one: you're paid for the one you choose, never both.",
@@ -504,6 +515,8 @@ window.STRINGS_EN = {
   rewardConfirm: "Choose {name}",
   rewardConfirmNone: "Pick a food first",
   rewardLater: "Later",
+  rewardMore: "{n} more to pick: a different food each time.",
+  rewardTaken: "Picked",
   requestedTag: "Requested",
   requestedTitle: "Tasting reward: the food you asked for in today's morning market",
 
@@ -523,7 +536,7 @@ window.STRINGS_EN = {
     season:  { title: "Seasoning", paras: ["Want this dish to sell for more?\nPick it and roll to season it!", { icon: "die", lines: [{ cls: "ok", text: "Roll **3–6**: the price goes up." }, { cls: "bad", text: "Roll **1–2**: the dish is ruined." }] }] },
     critic:  { title: "Food critics are here!", paras: ["Their budgets and perfect-match bonuses are higher.", "A dish with a food they won't eat, or with neither their taste nor the food they asked for, is refused.", "Can't make it?\nPress ↻ on the order to swap the customer."] },
     closing: { title: "Closing time", icon: "basket", paras: ["After the last customer the day doesn't end at once.", "Stock up at the market for tomorrow (still {pct}% dearer), or keep cooking and merging.", "Dishes don't keep overnight: Jay takes them away before you open.", "Ready? Press “Next day” on the slip."] },
-    dishMerge: { title: "Merge dishes", icon: "star", paras: ["Two identical dishes (same dish, same ★) can merge: drag one onto the other in the tray to get one dish with an extra ★.", "Seasoning carries over."] },
+    dishMerge: { title: "Merge dishes", icon: "star", paras: ["Two identical dishes (same dish, same ★) can merge: drag one onto the other in the tray to get one dish with an extra ★.", "Its seasoning markup stays, and it can be seasoned again."] },
     swap:    { title: "Swap a customer", icon: "swap", paras: ["Can't sell to anyone?\nTap ↻ on a customer to swap them for someone new, who won't want the same taste or the same food.", "The first swap each day is free, then each one costs more."] }
   }
 };

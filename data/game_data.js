@@ -208,7 +208,8 @@ window.GAME_DATA = {
   daytimeMarkup: 0.5,    // DAYTIME_PURCHASE_MARKUP
   // Dishes don't keep overnight (the user, 2026-12-11 night: "到了第二天没卖出去的菜会在开业前回收，让jay骑车来收走"):
   // the next morning, before the shop opens, Jay rides by and takes away every dish that was not sold; no coins back.
-  // false = ready dishes carry over to the next day, as before.
+  // false = ready dishes carry over to the next day, as before. (Since 12/14 the sheet's READY_DISH_CARRYOVER decides; this
+  // is only used without it.)
   collectLeftoverDishes: true,
 
   // One six-sided die roll picks the arriving customer. A roll for a type that is not open

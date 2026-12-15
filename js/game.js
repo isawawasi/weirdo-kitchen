@@ -561,17 +561,18 @@ function freshState(pool) {
     everOffered: [],            // ingredients that have been in the market at least once
     refreshesToday: 0,          // customers swapped today (each swap costs more)
     stuckHinted: false,         // the "swap a customer" hint was shown today
+    rescuesToday: 0,            // emergency rescues given today (FREE_FALLBACK_*, see emergencyRescue)
     openCustomers: Object.keys(D.customerTypes).filter(k => D.customerTypes[k].openAtStart),
     knownRecipes: D.recipes.filter(r => r.knownAtStart).map(r => r.id),
-    soldRecipes: [],            // recipes whose first-sale (discovery) reward was paid
+    soldRecipes: [],            // recipes sold at least once (their first-sale reward paid)
     failedPairs: [],            // pairs already cooked with no recipe, e.g. "coffee+garlic"
-    // tasting requests (the user's spec "Tasting Request V1", 12/13 evening; see the tasting section): the day the last
-    // food unlocked (requests start the day after), the last day one was offered (one a day), a reward still to be
-    // picked, and the food picked for tomorrow's morning market (until that market opens)
+    // tasting requests (the user's spec "Tasting Request V1", 12/13 evening; the 12/14 sheet; see the tasting section):
+    // the day the last food unlocked, the requests offered today ({ day, n }: TASTING_DAILY_OFFER_LIMIT), the rewards
+    // still to be picked, and the foods picked for tomorrow's morning market (until that market opens)
     allUnlockedDay: null,
-    tastingDay: 0,
-    tastingPick: false,
-    marketPick: null,
+    tastingOffers: { day: 0, n: 0 },
+    tastingPicks: 0,
+    marketPicks: [],
     over: false,
     log: []                     // playtest log
   };
@@ -663,7 +664,8 @@ function saveFits(save) {
     && [st.poolRecipes, st.knownRecipes, st.soldRecipes].every(a => list(a, rec))
     && list(st.openCustomers, cust) && (st.nextUnlock === null || ing(st.nextUnlock))
     && (st.upcoming === undefined || list(st.upcoming, ing))
-    && (!st.marketAnchor || rec(st.marketAnchor)) && (!st.marketPick || ing(st.marketPick));
+    && (!st.marketAnchor || rec(st.marketAnchor)) && (!st.marketPick || ing(st.marketPick))
+    && (st.marketPicks === undefined || list(st.marketPicks, ing));
 }
 // Continue a saved game where it was left. Food Jay was still bringing is in the pantry; a customer
 // roll or seasoning roll that was under way had not counted yet.
@@ -685,6 +687,12 @@ function loadGame(save) {
     const last = state.log.filter(l => l.action === "unlock").pop();
     state.allUnlockedDay = last ? last.day : state.day - 1;
   }
+  // a save from before the 12/14 sheet (one request a day, one reward): its fields in the newer shape
+  const old = save.state;
+  if (!old.tastingOffers) state.tastingOffers = { day: old.tastingDay || 0, n: old.tastingDay ? 1 : 0 };
+  if (typeof old.tastingPicks !== "number") state.tastingPicks = old.tastingPick ? 1 : 0;
+  if (!Array.isArray(old.marketPicks)) state.marketPicks = old.marketPick ? [old.marketPick] : [];
+  delete state.tastingDay; delete state.tastingPick; delete state.marketPick;
   const waiting = state.counter.filter(Boolean).slice(0, COUNTER_SLOTS); // fit the counter to this version's spots
   state.counter = Array.from({ length: COUNTER_SLOTS }, (_, i) => waiting[i] || null);
   // today's arrivals = served + waiting (saves made before 12/9 also counted swaps; a roll under way had not come)
@@ -738,22 +746,24 @@ function makeMarket() {
   state.unlocked.filter(k => !state.everOffered.includes(k))
     .slice(0, econ("MARKET_NEW_INGREDIENT_PRIORITY_SLOTS", 0)).forEach(add);
   shuffle(state.unlocked).forEach(add);
-  // a tasting request's reward (the user's spec, 12/13 evening): the food picked yesterday is on sale this morning,
-  // TASTING_UNITS of it at the regular price, in one random slot that is not one of the known-recipe pair's (that rule
-  // comes first and is never overwritten); the market gets no bigger, and a food that was there anyway gets nothing more
-  const asked = state.marketPick && state.unlocked.includes(state.marketPick) ? state.marketPick : null;
-  let added = false;
-  if (asked && !picks.includes(asked)) {
-    const free = picks.map((k, i) => i).filter(i => !(anchor && anchor.ingredients.includes(picks[i])));
-    if (picks.length < slots) { picks.push(asked); added = true; }
-    else if (free.length) { picks[pick(free)] = asked; added = true; }
+  // tasting requests' rewards (the user's spec, 12/13 evening; several since the 12/14 sheet): every food picked yesterday
+  // is on sale this morning, TASTING_MARKET_UNITS of it at the regular price, in a slot that is not one of the
+  // known-recipe pair's nor another picked food's (the pair comes first and is never overwritten); the market gets no
+  // bigger (a random other slot gives way), and a food that was there anyway gets nothing more
+  const asked = [...new Set(state.marketPicks || [])].filter(k => state.unlocked.includes(k));
+  const added = new Set();
+  for (const k of asked) {
+    if (picks.includes(k)) continue;
+    const free = picks.map((x, i) => i).filter(i => !(anchor && anchor.ingredients.includes(picks[i])) && !asked.includes(picks[i]));
+    if (picks.length < slots) { picks.push(k); added.add(k); }
+    else if (free.length) { picks[pick(free)] = k; added.add(k); }
   }
-  state.marketPick = null; // (the top bar's "明日指定进货" ends with this morning)
+  state.marketPicks = []; // (the top bar's "明日指定进货" ends with this morning)
   state.marketAnchor = anchor ? anchor.id : null;
-  state.market = picks.map(type => ({ type, stock: added && type === asked ? TASTING_UNITS : stockPerType(),
-    anchor: !!anchor && anchor.ingredients.includes(type), fresh: !state.everOffered.includes(type), requested: type === asked }));
+  state.market = picks.map(type => ({ type, stock: added.has(type) ? econ("TASTING_MARKET_UNITS", 3) : stockPerType(),
+    anchor: !!anchor && anchor.ingredients.includes(type), fresh: !state.everOffered.includes(type), requested: asked.includes(type) }));
   picks.forEach(k => { if (!state.everOffered.includes(k)) state.everOffered.push(k); });
-  logAction("market", { offer: picks.join("|"), anchor: state.marketAnchor || "", requested: asked || "" });
+  logAction("market", { offer: picks.join("|"), anchor: state.marketAnchor || "", requested: asked.join("|") });
 }
 
 // Playtest rule: buy in the morning at the regular price. Once the shop opens (the first bell of the
@@ -1005,7 +1015,9 @@ function mergeStack(type, q) {
 }
 
 // Drag a ready dish onto an identical one (same dish, same stars): the two become one dish with an
-// extra star, priced like a dish cooked from higher-star ingredients. Seasoning bonuses carry over.
+// extra star, priced like a dish cooked from higher-star ingredients. Seasoning bonuses carry over; since 12/14 the
+// seasoning count starts again (the user, 12/14: "改成重置"; the team's Commission sheet the same day agrees:
+// DISH_MERGE_USES_MAX_ATTEMPTS = 0, "Each merge resets seasoning to 0/2"; 1 would keep the higher count of the two).
 function isTwin(a, b) { return a !== b && a.recipeId === b.recipeId && a.q === b.q && a.q < QUALITY_COUNT - 1; }
 function mergeDishes(aId, bId) {
   const a = state.dishes.find(d => d.id === aId), b = state.dishes.find(d => d.id === bId);
@@ -1015,8 +1027,9 @@ function mergeDishes(aId, bId) {
   const q = a.q + 1;
   const bonus = qualityBonus(q, a.cost);
   const seasonBonus = a.seasonBonus + b.seasonBonus;
+  const seasonUsed = econ("DISH_MERGE_USES_MAX_ATTEMPTS", 0) === 1 ? Math.max(a.seasonUsed, b.seasonUsed) : 0;
   const merged = { id: newId(), recipeId: a.recipeId, q, cost: a.cost, qualityBonus: bonus,
-    price: r.basePrice + bonus + seasonBonus, seasonUsed: Math.max(a.seasonUsed, b.seasonUsed), seasonBonus };
+    price: r.basePrice + bonus + seasonBonus, seasonUsed, seasonBonus };
   state.dishes.splice(state.dishes.indexOf(b), 1, merged);
   state.dishes = state.dishes.filter(d => d !== a);
   logAction("merge_dish", { dish: r.id, toQuality: qName(q), price: merged.price });
@@ -1091,7 +1104,7 @@ function cook() {
   food.innerHTML = "";
   [a, b].forEach((item, i) => { // the foods fly from their spots into the wok
     const from = stageXY(document.querySelector(`.pot-slot[data-slot="${i}"]`));
-    const pic = ingredientArt(item.type, item.q);
+    const pic = ingredientArt(item.type); // (no star badge in the wok: the user, 12/14, "炒菜的时候不要把星级显示在锅里")
     pic.classList.add("tossed", "t" + i);
     food.appendChild(pic);
     const to = stageXY(pic);
@@ -1172,12 +1185,13 @@ function finishCook(a, b, recipe, animated) {
   if (isNew && hasWon()) return endGame("win");
   checkStuck();
 }
-// The new dish pops out of the wok with a sparkle and drops onto its plate in the tray.
+// The new dish pops out of the wok with a sparkle and drops onto its plate in the tray. No star badge on its way out of the
+// wok either (12/14, with the foods tossed in it): the dish on the tray shows its stars.
 function dishPopsOut(recipe, q, dishId) {
   const from = stageXY($("wok-pan")), plate = document.querySelector(`.tray-dish[data-id="${dishId}"]`);
   const to = plate ? stageXY(plate) : from;
   sparkle(from.x - 40, from.y - 40, 14, 110);
-  const pic = dishArt(recipe, q);
+  const pic = dishArt(recipe);
   pic.classList.add("fly-dish");
   pic.style.left = (from.x - 40) + "px";
   pic.style.top = (from.y - 30) + "px";
@@ -1580,18 +1594,24 @@ function refusalOf(dish, cust) {
 }
 function takesDish(dish, cust) { return !refusalOf(dish, cust); }
 
-// What a customer would pay for a dish, split into its parts, in the order of the 12/11 sheet ("Settlement order"):
+// What a customer would pay for a dish, split into its parts, in the order of the Economy sheet ("Settlement order"):
 //  1. refused (refusalOf): nothing;
 //  2. the food they'd like is in the dish: this customer's quote is the dish's price + INGREDIENT_MATCH_MARKUP_<tier>
 //     (Student 1, Regular 1★ 2 / 2★ 3, Critic 2★ 4 / 3★ 6), even with the wrong taste; the dish keeps its price;
-//  3. the quote is cut to their budget;
-//  4. times a multiplier, rounded down: wrong taste, or a food they won't eat, MISMATCH_MULTIPLIER (½); their taste
+//  3. times a multiplier, rounded down: wrong taste, or a food they won't eat, MISMATCH_MULTIPLIER (½); their taste
 //     without the food they'd like MISSING_INGREDIENT_MULTIPLIER_<type> (Student 1, Regular 0.8, Critic 0.7); else 1;
+//  4. what is left is cut to their budget;
 //  5. outside the budget: FULL_MATCH_REWARD_<tier> (Student 2, Regular 6, Critic 2★ 10 / 3★ 16) when the dish has their
 //     taste AND the food they'd like and nothing they won't eat (an order with no liked food gets none);
 //  6. outside the budget: the one-time first-sale (discovery) reward.
+// Steps 3 and 4 in that order since the team's "smooth unlock" sheet of 12/13 (MISMATCH_BEFORE_BUDGET_CAP = 1: "先折扣后
+// 封顶", applied on the user's "别的你看这个表格", 12/14): a half-price dish of 25 for a budget of 23 pays 12, where the
+// sheets before it (MISMATCH_BEFORE_BUDGET_CAP = 0) cut 25 to 23 first and paid 11. 0 still gives the older order.
 // The old taste tip and liked-food bonus are retired (TASTE_TIP, INGREDIENT_MATCH_BONUS = 0) and not paid.
 // `level`: "full" (multiplier 1: the slip's red ✓, a happy face), "part" (0.8 / 0.7) or "half".
+// `quote`: the price with the markup; `offer`: what is set against the budget (the quote, discounted first when the
+// discount comes first); `steps`: the discount and the budget's cut in the order they apply ({ kind: "part" | "half" |
+// "cap", from, to }), for the serve picker's bill.
 function paymentFor(dish, cust) {
   const r = recipeById(dish.recipeId);
   const budget = cust.budget ?? budgetOf(cust.type, cust.minQ + 1);
@@ -1602,22 +1622,30 @@ function paymentFor(dish, cust) {
   const half = econ("MISMATCH_MULTIPLIER", 0.5);
   const mult = !tasteOk || disliked ? half : cust.want && !wantOk ? econFor("MISSING_INGREDIENT_MULTIPLIER", cust, 1) : 1;
   const down = v => econ("MISMATCH_ROUND_DOWN", 1) === 1 ? Math.floor(v + 1e-9) : v;
-  const payWith = markup => down(Math.min(dish.price + markup, budget) * mult);
+  const discountFirst = econ("MISMATCH_BEFORE_BUDGET_CAP", 0) === 1;
+  const settle = quote => discountFirst ? Math.min(down(quote * mult), budget) : down(Math.min(quote, budget) * mult);
+  const payWith = markup => settle(dish.price + markup);
   const markup = wantOk ? econFor("INGREDIENT_MATCH_MARKUP", cust, 0) : 0;
   const pay = refused ? 0 : payWith(markup);
   const markupGain = refused ? 0 : pay - payWith(0); // what the liked food added (the budget may take some or all)
   // what the seasoning added to the dish's price, as paid (the budget may take some or all): the payment card's
   // "调味加价" line (the user, 12/12); the three parts always add up to pay
-  const seasonGain = refused ? 0 : payWith(0) - down(Math.min(dish.price - (dish.seasonBonus || 0), budget) * mult);
+  const seasonGain = refused ? 0 : payWith(0) - settle(dish.price - (dish.seasonBonus || 0));
+  const level = mult >= 1 ? "full" : mult > half ? "part" : "half";
+  const quote = dish.price + markup, offer = discountFirst ? down(quote * mult) : quote, steps = [];
+  if (!refused) {
+    const cut = from => { if (from > budget) steps.push({ kind: "cap", from, to: budget }); return Math.min(from, budget); };
+    if (discountFirst) { if (mult < 1) steps.push({ kind: level, from: quote, to: offer }); cut(offer); }
+    else { const left = cut(quote); if (mult < 1) steps.push({ kind: level, from: left, to: pay }); }
+  }
   const fullMatch = !refused && tasteOk && wantOk && !disliked;
   const reward = fullMatch ? econFor("FULL_MATCH_REWARD", cust, 0) : 0;
   const firstSale = !refused && !state.soldRecipes.includes(r.id) && (econ("DISCOVERY_INCLUDE_STARTERS", 1) === 1 || !r.knownAtStart);
   const discovery = firstSale ? econ("DISCOVERY_BONUS", 0) : 0;
   const extras = reward + discovery;
   const total = refused ? 0 : econ("REWARDS_OUTSIDE_BUDGET", 1) === 1 ? pay + extras : Math.min(pay + extras, budget);
-  const level = mult >= 1 ? "full" : mult > half ? "part" : "half";
   return { refused, match: !refused && level === "full", level, mult, tasteOk, wantOk, disliked, markup, markupGain, seasonGain,
-    pay, reward, fullMatch, discovery, total };
+    pay, reward, fullMatch, discovery, total, budget, quote, offer, steps };
 }
 function pctOf(p) { return Math.round(p.mult * 100); }
 // 80% -> "八折", 70% -> "七折", 75% -> "七五折": the Chinese strings say a part price the way a shop does (the user, 12/12
@@ -1655,12 +1683,14 @@ function serve(dishId, slot, mode = "order") {
   if (econ("REWARDS_COUNT_AS_SALES", 1) === 1) state.earnedTotal += p.total;
   else state.earnedTotal += p.pay;
   state.coinsToday += p.total;
-  if (p.discovery > 0) state.soldRecipes.push(recipe.id);
+  // every sale marks its recipe sold (the first-sale reward is paid once; since 12/14 a sold recipe no longer completes a
+  // tasting request either)
+  if (!state.soldRecipes.includes(recipe.id)) state.soldRecipes.push(recipe.id);
   state.servedToday++;
   state.dishes = state.dishes.filter(d => d !== dish);
   state.counter[slot] = null;
   // a tasting request ends with the serve either way: done (its reward still to be picked), or over with the usual order
-  if (tasting) { endTasting(cust, "done", "served"); state.tastingPick = true; }
+  if (tasting) { endTasting(cust, "done", "served"); state.tastingPicks = (state.tastingPicks || 0) + 1; }
   else if (liveTasting(cust) && endTasting(cust, "cancelled", "order") === "accepted") toast(t("tastingEnded", { name: guestName(cust) }));
   logAction("serve", { settled: tasting ? "tasting" : "order", customer: cust.type, look: cust.look || "", minStars: qName(cust.minQ), budget: cust.budget, taste: cust.taste,
     want: cust.want || "", dislike: cust.dislike || "", dish: recipe.id, quality: qName(dish.q),
@@ -1793,7 +1823,9 @@ function upcomingUnlocks() {
   return q;
 }
 
-// Unlocks (the Economy sheet's unlock candidate of 12/13, "解锁方式有修改"): stage k needs both Total Sales of
+// Unlocks (the Economy sheet's unlock candidate of 12/13, "解锁方式有修改"; the numbers since 12/14 from the team's
+// "smooth unlock" sheet: sales 23, 85, 175 … 1230, 1350, recipes 2 for stages 1-6, 3 for 7-12, 4 for 13-15, 5 for 16-17):
+// stage k needs both Total Sales of
 // UNLOCK_THRESHOLD_k and UNLOCK_NEW_RECIPES_k recipes discovered since the last unlock (state.unlockBaseline: the
 // recipes counted so far, the ones known at the start plus each unlocked stage's need). With UNLOCK_ALLOW_FEWER_RECIPES the recipe target is never more than the
 // recipes still to find with the foods unlocked so far, and none left asks for none: so stage 1 needs sales only (the
@@ -1834,7 +1866,9 @@ function checkUnlocks() {
     state.unlockOrder.push(type);
     // the last of this game's foods: tasting requests start tomorrow (the user's spec, 12/13 evening)
     if (state.pool.every(k => state.unlocked.includes(k))) state.allUnlockedDay = state.day;
-    state.unlockBaseline = n.base + n.recipes; // (the recipes found beyond this stage's need count for the next one)
+    // (the recipes found beyond this stage's need count for the next one: UNLOCK_RECIPE_CARRYOVER = 1, which the 12/13
+    // smooth-unlock sheet made a key of what the game already did; 0 would drop them)
+    state.unlockBaseline = econ("UNLOCK_RECIPE_CARRYOVER", 1) === 1 ? n.base + n.recipes : n.base + n.found;
     state.upcoming = (state.upcoming || []).filter(k => k !== type);
     state.nextUnlock = null;
     upcomingUnlocks();
@@ -2084,9 +2118,9 @@ function buildDaySummary(d, done) {
     } else panel.appendChild(withIcon(unlockLine, "unlock", "sum-unlock-icon"));
     body.appendChild(panel);
   }
-  // Jay takes the dishes nobody bought before the shop opens (data/game_data.js collectLeftoverDishes): one quiet line,
+  // Jay takes the dishes nobody bought before the shop opens (leftoversCollected): one quiet line,
   // only when there are some
-  if (D.collectLeftoverDishes && !d.last && d.leftovers) body.appendChild(withIcon(el("p", "sum-discard", t("sumDiscard", { n: d.leftovers })), "discard"));
+  if (leftoversCollected() && !d.last && d.leftovers) body.appendChild(withIcon(el("p", "sum-discard", t("sumDiscard", { n: d.leftovers })), "discard"));
 
   const foot = el("div", "sum-foot");
   if (!d.last) { // (in Chinese the note breaks only at its " · ": night of 12/13, a phone left "价" alone on a second line)
@@ -2108,9 +2142,13 @@ function buildDaySummary(d, done) {
 
 // Everything carries over except the market (new offer, new stock), today's customers and (data/game_data.js
 // collectLeftoverDishes) the dishes nobody bought, which Jay takes away before the shop opens.
+// Dishes nobody bought go overnight (the user, 12/11 night: "到了第二天没卖出去的菜会在开业前回收"); the team's sheet agrees
+// since 12/14 (READY_DISH_CARRYOVER = 0, "Jay clears all unsold dishes"), which the game now reads, data/game_data.js
+// collectLeftoverDishes only when the sheet has no such key.
+function leftoversCollected() { return econ("READY_DISH_CARRYOVER", D.collectLeftoverDishes ? 0 : 1) === 0; }
 function startNextDay() {
   // where the leftover dishes sit on the tray, for Jay's pickup (before render() redraws it without them)
-  const leftovers = D.collectLeftoverDishes ? state.dishes.slice() : [];
+  const leftovers = leftoversCollected() ? state.dishes.slice() : [];
   const spots = leftovers.map(d => { const n = document.querySelector(`#tray .tray-dish[data-id="${d.id}"]`); return n && stageXY(n); });
   if (leftovers.length) {
     state.dishes = [];
@@ -2125,6 +2163,7 @@ function startNextDay() {
   state.coinsToday = 0;
   if (econ("CUSTOMER_REFRESH_RESETS_DAILY", 1) === 1) state.refreshesToday = 0;
   state.stuckHinted = false;
+  state.rescuesToday = 0; // (FREE_FALLBACK_MAX_PER_DAY: a new day, a new emergency rescue)
   state.shopOpen = false; // morning market: regular prices until the first bell
   setSwapNudge(false);
   logAction("day_start");
@@ -2195,8 +2234,9 @@ function collectLeftovers(dishes, spots) {
 
 // Can the player still make some dish of at least `minQ` stars from what they own plus
 // today's market, with the coins they have, at today's price? An n-star unit takes 2^(n-1) one-star
-// units of the same food (merged), so the missing ones are bought at 1★. `ok(recipe)`: only dishes that pass it.
-function canMakeDish(minQ, ok = () => true) {
+// units of the same food (merged), so the missing ones are bought at 1★. `ok(recipe)`: only dishes that pass it; `coins`:
+// what may be spent (less than all of it when a swap's fee comes first, see checkStuck).
+function canMakeDish(minQ, ok = () => true, coins = state.coins) {
   const owned = [...state.inventory, ...state.pot.filter(Boolean)];
   const costFor = (type, q) => {
     if (owned.some(i => i.type === type && i.q >= q)) return 0;
@@ -2208,10 +2248,10 @@ function canMakeDish(minQ, ok = () => true) {
   };
   const costOf = (r, q) => r.ingredients.reduce((s, i) => s + costFor(i, q), 0);
   const makeable = r => state.poolRecipes.includes(r.id) && r.ingredients.every(i => state.unlocked.includes(i));
-  if (D.recipes.some(r => makeable(r) && ok(r) && costOf(r, minQ) <= state.coins)) return true;
+  if (D.recipes.some(r => makeable(r) && ok(r) && costOf(r, minQ) <= coins)) return true;
   // or cook a second copy of a ready dish that is one star short, and merge the two
   return minQ > 0 && state.dishes.some(d => d.q === minQ - 1 && ok(recipeById(d.recipeId))
-    && costOf(recipeById(d.recipeId), d.q) <= state.coins);
+    && costOf(recipeById(d.recipeId), d.q) <= coins);
 }
 
 // Nothing to sell right now, but swapping a customer (↻) may help: once a day a toast and a tip say
@@ -2246,10 +2286,40 @@ function readyBestQ() {
   return best;
 }
 
+// The once-a-day emergency rescue (the Economy sheet's FREE_FALLBACK_ENABLED, _MAX_PER_DAY, _STRAWBERRY_UNITS,
+// _GARLIC_UNITS, _STARS). The sheets had it since 12/11; the user kept it out on 12/10 and 12/11 ("免费兜底机制不要保留",
+// "不加，保持现在") and brought it in on 12/14, when a tester's report listed it among the rules the game was missing
+// ("别的你看这个表格"). Just before a loss (nothing anyone at the counter takes, nothing that can still be made for them,
+// no swap that could help), a free 1★ Strawberry and a free 1★ Garlic land in the pantry, not taken from the market's
+// stock (FREE_FALLBACK_CONSUMES_MARKET_STOCK = 0) and earning no sales; a card says so, and when it is closed the day is
+// checked again (FREE_FALLBACK_RECHECK_FAILURE): still nothing to do, and the game ends as before. Once a day: the next
+// day resets it (startNextDay). The two are starters, so their recipe (Garlic Strawberry Jam) is always known.
+function rescueFoods() {
+  return [["strawberry", econ("FREE_FALLBACK_STRAWBERRY_UNITS", 1)], ["garlic", econ("FREE_FALLBACK_GARLIC_UNITS", 1)]]
+    .filter(([type, n]) => n > 0 && D.ingredients[type] && state.unlocked.includes(type));
+}
+function rescueLeft() {
+  return econ("FREE_FALLBACK_ENABLED", 0) === 1 && (state.rescuesToday || 0) < econ("FREE_FALLBACK_MAX_PER_DAY", 1)
+    && rescueFoods().length > 0;
+}
+function emergencyRescue() {
+  const foods = rescueFoods(), q = Math.max(0, Math.min(QUALITY_COUNT, econ("FREE_FALLBACK_STARS", 1)) - 1);
+  state.rescuesToday = (state.rescuesToday || 0) + 1;
+  for (const [type, n] of foods) for (let i = 0; i < n; i++) addIngredient(type, q);
+  logAction("rescue", { foods: foods.map(([type, n]) => type + " x" + n).join(", "), stars: q + 1, coins: state.coins });
+  render(); // (saves)
+  const art = el("div", "rescue-art");
+  for (const [type] of foods) art.appendChild(ingredientArt(type, q));
+  const list = foods.map(([type, n]) => t("rescueItem", { n, q: qName(q), name: ingName(type) })).join(t("rescueAnd"));
+  sfx.pop();
+  showModal({ title: t("rescueTitle"), art, lines: [t("rescueBody"), t("rescueGift", { list }), t("rescueNote")], button: t("rescueOk"),
+    cardClass: "rescue-card", onClick: () => checkStuck() });
+}
+
 // Stuck = no dish anyone at the counter will take (too few stars, or since the 12/11 sheet a Food Critic's refusal),
 // no free spot for a customer who might take one, and no dish that could still be made for the customers who can
-// come. If swapping a customer could still help, the player is told to; otherwise the game ends (there is no closing
-// early, so the day cannot end without its sales).
+// come. If swapping a customer could still help, the player is told to; then comes the day's emergency rescue (since
+// 12/14, above); otherwise the game ends (there is no closing early, so the day cannot end without its sales).
 function checkStuck() {
   if (state.over || seasoning || customerRolling) return; // a customer on the way is checked when they arrive
   setSwapNudge(false);
@@ -2262,10 +2332,11 @@ function checkStuck() {
   // a dish that can still be made: any 1★ dish if another customer can still come, or one a waiting customer takes
   if (canRollMore && canMakeDish(0)) return;
   if (waiting.some(c => canMakeDish(c.minQ, r => takesDish({ recipeId: r.id, q: c.minQ }, c)))) return;
-  // No free rescue (the user, 12/10: "免费兜底机制不要保留"; asked again on 12/11, when the sheet brought back a
-  // once-a-day emergency rescue of a free Strawberry and Garlic, they kept it out): FREE_FALLBACK_* are not read.
-  // A swapped-in customer may take a dish you have or can make (students take 1★).
-  if (waiting.length && refreshAffordable() && (state.dishes.length || canMakeDish(0))) return hintSwap();
+  // A swapped-in customer may take a dish you have or can make (students take 1★): with the coins left after the swap's
+  // fee (the 12/14 sheet: "then a swap including food costs"; until then the fee and the food were each checked alone).
+  if (waiting.length && refreshAffordable() && (state.dishes.length || canMakeDish(0, undefined, state.coins - refreshCost()))) return hintSwap();
+  // the day's emergency rescue, if it is still to come (see emergencyRescue): the check runs again when its card closes
+  if (rescueLeft()) return emergencyRescue();
   const need = canRollMore ? 0 : Math.min(...waiting.map(c => c.minQ));
   const broke = state.market.some(m => m.stock > 0 && state.coins < marketPrice(m.type));
   endGame("stuck", state.dishes.length || need > 0 || canMakeDish(0) ? "stuckPicky" : broke ? "stuckBroke" : "stuckSoldOut");
@@ -2807,7 +2878,8 @@ function drawExploreView(page, pool, redraw) {
   page.appendChild(head);
   const keyOf = r => bookFood ? (r.ingredients.includes(bookFood) ? bookFood : null)
     : [...r.ingredients].sort((x, y) => unlockRank(y) - unlockRank(x))[0];
-  const theme = !bookSrc && tastingTheme(); // (an accepted tasting request's food: its row and slots stand out, 12/13 evening)
+  // (accepted tasting requests' foods: their rows and slots stand out, 12/13 evening; several at once since 12/14)
+  const themes = bookSrc ? [] : tastingThemesOn(), isTheme = food => themes.includes(food);
   const counts = new Map();
   for (const r of open) {
     const key = keyOf(r);
@@ -2820,16 +2892,16 @@ function drawExploreView(page, pool, redraw) {
     th.append(el("span", "", t("exploreHeadFood")), el("span", "", t("exploreHeadClue")));
     table.appendChild(th);
     for (const [food, n] of [...counts].sort((a, b) => b[1] - a[1] || unlockRank(b[0]) - unlockRank(a[0]))) {
-      const row = el("button", "explore-row" + (bookClue === food ? " open" : "") + (food === theme ? " tasting" : ""));
+      const row = el("button", "explore-row" + (bookClue === food ? " open" : "") + (isTheme(food) ? " tasting" : ""));
       row.type = "button";
       const name = el("span", "explore-food");
       name.append(ingredientArt(food), el("span", "", ingName(food)));
-      if (food === theme) name.appendChild(uiImg(D.ui.tastingIcon, "explore-tasting-icon"));
+      if (isTheme(food)) name.appendChild(uiImg(D.ui.tastingIcon, "explore-tasting-icon"));
       row.append(name, el("span", "explore-left", t("exploreLeft", { n })), el("b", "book-caret", bookClue === food ? "▴" : "▾"));
       row.onclick = () => { bookClue = bookClue === food ? null : food; redraw(); };
       table.appendChild(row);
       if (bookClue === food) {
-        const clue = el("div", "explore-clue" + (food === theme ? " tasting" : ""));
+        const clue = el("div", "explore-clue" + (isTheme(food) ? " tasting" : ""));
         clue.appendChild(el("p", "explore-clue-line", t("exploreClue", { name: ingName(food), n })));
         if (clueOn) { // the final clue: the unknown food's taste, one tag per recipe still to find
           const order = id => D.tastes.findIndex(x => x.id === id);
@@ -3128,8 +3200,10 @@ function haggleBubble(c, dish) {
   const node = guestNodes.get(c.id);
   let text = "";
   if (node && dish && !refusalOf(dish, c)) {
-    const p = paymentFor(dish, c), budget = c.budget ?? budgetOf(c.type, c.minQ + 1), quote = dish.price + (p.markup || 0);
-    if (quote > budget) text = tPick("haggleLines", pairHash(c.id, dish.id), { price: dish.price, budget, gap: quote - budget, pay: p.pay, ...partVars(p) });
+    // (over the budget = what they'd be asked after any discount, p.offer: since the 12/13 smooth-unlock sheet the
+    // discount comes before the budget's cut, so a half-price dish only haggles if its half is over the budget)
+    const p = paymentFor(dish, c), budget = p.budget;
+    if (p.offer > budget) text = tPick("haggleLines", pairHash(c.id, dish.id), { price: dish.price, budget, gap: p.offer - budget, pay: p.pay, ...partVars(p) });
   }
   document.querySelectorAll(".haggle-bubble").forEach(b => { if (!text || b.parentNode !== node) b.remove(); });
   if (!text) return;
@@ -3312,26 +3386,38 @@ function touchDragEnd(e) {
 }
 
 // ---------- tasting requests (试吃委托: the user's spec "Tasting Request V1", 12/13 evening) ----------
-// The late game: from the day after the last of this game's foods unlocks (state.allUnlockedDay), at most one a day
-// (state.tastingDay), from a Student only: the first Student that day for whom one can be made. A swapped-in customer
-// never brings one (a swap must not roll a new request), and none comes while only one recipe is left. A request names
-// a theme food, never the recipe: a food in a recipe still to find that could be cooked now (each of its foods owned or
-// on today's market, the missing ones affordable at today's price); it need not match the customer's order.
-// The Student's order slip gets a pill under it and a lightbulb by their head; the pill opens the request card (the user's
+// Since 12/14 by the team's "Commission Updated" Economy sheet (the user: "加载进去"), its TASTING_* keys and Rules rows
+// 50-61. The late game: from TASTING_FIRST_DAY_OFFSET days after the last of this game's foods unlocks
+// (state.allUnlockedDay; 1 = the day after). Each customer rung in (never a swapped-in one, never a Food Critic) may bring
+// one: a Student with TASTING_STUDENT_PROBABILITY (0.8), a Regular of either star tier with TASTING_REGULAR_PROBABILITY
+// (0.5), one roll each, only while TASTING_DAILY_OFFER_LIMIT offers (2; 0 = no cap) have not been made today
+// (state.tastingOffers: offers count, declined, swapped away or served as the usual order alike), at least
+// TASTING_MIN_UNDISCOVERED recipes (2) are still to find, and a theme can be served. (Until then: one a day, Students only,
+// the first one for whom a request could be made.) A request names a theme food, never the recipe: a food in a recipe never
+// sold that could be served now at the customer's stars (a dish of it on the tray, or each food owned or on today's market,
+// the missing ones affordable at today's price); it need not match the customer's order.
+// The customer's order slip gets a pill under it and a lightbulb by their head; the pill opens the request card (the user's
 // pictures of 12/13 night: renderTastingMarks, showTastingCard). The usual order or the request, never both: the serve
-// picker says so (二选一). Accepted, the recipe book opens on the theme food's page; from then on a recipe found for the first time with the theme food counts (qualifyingRecipeIds: a
-// dish of it cooked again still counts, after a failed seasoning say; one found before never does), served to this
-// customer at their stars. It is paid the dish's price capped by their budget, with no liked-food markup and no
-// full-match reward, the first-sale reward kept (tastingPaymentFor); then the player picks one food for tomorrow's
-// morning market (state.tastingPick, then state.marketPick: makeMarket). Serving the usual order or a swap ends it.
-const TASTING_TYPE = "student", TASTING_UNITS = 3;
-function tastingOpen() { return Number.isFinite(state.allUnlockedDay) && state.day > state.allUnlockedDay; }
+// picker says so (二选一). Several customers may have one at once, each decided and settled on its own. Accepted, the recipe
+// book opens on the theme food's page; any dish with the theme food whose recipe has never been sold completes it (found
+// before the request or after: the sheet's "qualifies until the first sale of that recipe"; until 12/14 only recipes found
+// after accepting counted), served to this customer at their stars, checked again when it is handed over. It is paid the
+// dish's price capped by their budget, with no liked-food markup and no full-match reward, the first-sale reward kept
+// (tastingPaymentFor); each completed request gives one pick of a food for tomorrow's morning market (state.tastingPicks,
+// then state.marketPicks, different foods: makeMarket). Serving the usual order or a swap ends it.
+function tastingOpen() {
+  return Number.isFinite(state.allUnlockedDay) && state.day - state.allUnlockedDay >= econ("TASTING_FIRST_DAY_OFFSET", 1);
+}
 function recipesLeft() { return state.poolRecipes.filter(id => !state.knownRecipes.includes(id)).length; }
 function liveTasting(c) { return !!c && !!c.tasting && (c.tasting.state === "offered" || c.tasting.state === "accepted"); }
-function tastingCust() { return state.counter.find(liveTasting) || null; }
-function tastingTheme() {
-  const c = state.counter.find(x => x && x.tasting && x.tasting.state === "accepted");
-  return c ? c.tasting.theme : null;
+function acceptedTasting(c) { return !!c && !!c.tasting && c.tasting.state === "accepted"; }
+// the customers at the counter with an accepted request, and their theme foods
+function tastingCusts() { return state.counter.filter(acceptedTasting); }
+function tastingThemesOn() { return [...new Set(tastingCusts().map(c => c.tasting.theme))]; }
+function tastingOffersToday() { const o = state.tastingOffers; return o && o.day === state.day ? o.n : 0; }
+// the chance that a customer rung in brings a request (0: never)
+function tastingChance(c) {
+  return c.type === "student" ? econ("TASTING_STUDENT_PROBABILITY", 1) : c.type === "regular" ? econ("TASTING_REGULAR_PROBABILITY", 0) : 0;
 }
 // What making a recipe at q stars costs now: the foods owned (pantry and wok, counted in 1★ portions) cost nothing, the
 // rest come from today's market at today's price (Infinity: not enough of it on sale).
@@ -3344,19 +3430,27 @@ function costToMake(r, q = 0) {
     return sum + (offer && offer.stock >= missing ? missing * marketPrice(type) : Infinity);
   }, 0);
 }
+// a recipe a request can be completed with: in this game, its foods unlocked, never sold (state.soldRecipes)
+function unsoldRecipe(r) {
+  return state.poolRecipes.includes(r.id) && !state.soldRecipes.includes(r.id) && r.ingredients.every(i => state.unlocked.includes(i));
+}
+// the theme foods a request could name for a customer who wants q stars: the foods of the recipes never sold that can be
+// served now at those stars (a dish of it on the tray, or made from what is owned and today's market with today's coins)
 function tastingThemes(q) {
-  const ok = state.poolRecipes.map(recipeById).filter(r => !state.knownRecipes.includes(r.id)
-    && r.ingredients.every(i => state.unlocked.includes(i)) && costToMake(r, q) <= state.coins);
+  const ok = state.poolRecipes.map(recipeById).filter(r => unsoldRecipe(r)
+    && (state.dishes.some(d => d.recipeId === r.id && d.q >= q) || costToMake(r, q) <= state.coins));
   return [...new Set(ok.flatMap(r => r.ingredients))];
 }
-// a customer just rung in (never a swapped-in one): a request, if one is due today and one can be made
+// a customer just rung in (never a swapped-in one): a request, if today may still have one and one can be served; one roll
 function offerTasting(c) {
-  if (!tastingOpen() || c.type !== TASTING_TYPE || state.tastingDay === state.day || recipesLeft() <= 1) return;
+  if (!tastingOpen() || recipesLeft() < econ("TASTING_MIN_UNDISCOVERED", 2)) return;
+  const limit = econ("TASTING_DAILY_OFFER_LIMIT", 1), chance = tastingChance(c);
+  if ((limit > 0 && tastingOffersToday() >= limit) || !(chance > 0)) return;
   const themes = tastingThemes(c.minQ);
-  if (!themes.length) return; // (then the next Student today may bring one)
+  if (!themes.length || Math.random() >= chance) return; // (no theme to serve: no roll; the next customer may bring one)
   c.tasting = { theme: pick(themes), state: "offered", acceptedAt: null, qualifyingRecipeIds: [] };
-  state.tastingDay = state.day;
-  logAction("tasting_offer", { theme: c.tasting.theme, look: c.look || "" });
+  state.tastingOffers = { day: state.day, n: tastingOffersToday() + 1 };
+  logAction("tasting_offer", { theme: c.tasting.theme, look: c.look || "", customer: c.type, offersToday: state.tastingOffers.n });
 }
 function acceptTasting(id) {
   const c = state.counter.find(x => x && x.id === id);
@@ -3383,7 +3477,8 @@ function endTasting(c, how, why = "") {
   logAction("tasting_end", { theme: tt.theme, result: how, was, why });
   return was;
 }
-// a recipe found for the first time: it counts for an accepted request whose theme food it has
+// a recipe found for the first time with an accepted request's theme food: noted (the log and qualifyingRecipeIds; since
+// 12/14 every recipe never sold counts, found before the request or after, see tastingQualifies)
 function noteTastingFind(recipe) {
   for (const c of state.counter) {
     const tt = c && c.tasting;
@@ -3392,9 +3487,11 @@ function noteTastingFind(recipe) {
     logAction("tasting_find", { theme: tt.theme, dish: recipe.id });
   }
 }
+// a dish that completes this customer's accepted request: the theme food in it, its recipe never sold (at any stars, a
+// tasting sale included: checked again when it is handed over), at least the stars they want
 function tastingQualifies(dish, c) {
-  const tt = c && c.tasting;
-  return !!dish && !!tt && tt.state === "accepted" && (tt.qualifyingRecipeIds || []).includes(dish.recipeId) && dish.q >= c.minQ;
+  const tt = c && c.tasting, r = dish && recipeById(dish.recipeId);
+  return !!r && !!tt && tt.state === "accepted" && r.ingredients.includes(tt.theme) && unsoldRecipe(r) && dish.q >= c.minQ;
 }
 // The request's settlement (paymentFor's shape): the dish's price as it stands (seasoning in it) capped by the customer's
 // budget; no liked-food markup, no discount, no full-match reward; the first-sale reward outside the budget as ever.
@@ -3406,8 +3503,11 @@ function tastingPaymentFor(dish, cust) {
   const firstSale = !state.soldRecipes.includes(r.id) && (econ("DISCOVERY_INCLUDE_STARTERS", 1) === 1 || !r.knownAtStart);
   const discovery = firstSale ? econ("DISCOVERY_BONUS", 0) : 0;
   const total = econ("REWARDS_OUTSIDE_BUDGET", 1) === 1 ? pay + discovery : Math.min(pay + discovery, budget);
+  // (the bill's lines, as paymentFor's steps: only the budget's cap, when the price is over it)
+  const steps = dish.price > budget ? [{ kind: "cap", from: dish.price, to: budget }] : [];
   return { refused: "", match: true, level: "full", mult: 1, tasteOk: true, wantOk: false, disliked: false, markup: 0,
-    markupGain: 0, seasonGain, pay, reward: 0, fullMatch: false, discovery, total, tasting: true };
+    markupGain: 0, seasonGain, pay, reward: 0, fullMatch: false, discovery, total, tasting: true,
+    budget, quote: dish.price, offer: dish.price, steps };
 }
 // the dishes that complete this customer's request, identical ones as one: the serve picker's first section
 function tastingGroups(c) {
@@ -3441,14 +3541,17 @@ function openBookOn(theme) {
   bookView = "explore"; bookTab = "all"; bookFood = theme; bookClue = theme;
   showRecipeBook();
 }
-// the top bar's words for a request, and what a click on them does (null: nothing to say)
+// the top bar's words for requests, and what a click on them does (null: nothing to say): a reward still to pick first,
+// then a request a dish on the tray would complete, then one still waiting for its dish, then the foods picked for
+// tomorrow (several requests a day since 12/14: the first that applies)
 function tastingStatus() {
-  if (state.tastingPick) return { text: t("tastingBarPick"), act: () => showTastingReward(), pick: true };
-  if (state.marketPick) return { text: t("tastingBarChosen", { name: ingName(state.marketPick) }) };
-  const c = state.counter.find(x => x && x.tasting && x.tasting.state === "accepted");
-  if (!c) return null;
-  return state.dishes.some(d => tastingQualifies(d, c)) ? { text: t("tastingBarReady"), act: () => serveClicked(c.id) }
-    : { text: t("tastingBarOn", { name: ingName(c.tasting.theme) }), act: () => openBookOn(c.tasting.theme) };
+  const picks = state.tastingPicks || 0, chosen = state.marketPicks || [];
+  if (picks > 0) return { text: t(picks > 1 ? "tastingBarPicks" : "tastingBarPick", { n: picks }), act: () => showTastingReward(), pick: true };
+  const on = tastingCusts(), ready = on.find(c => state.dishes.some(d => tastingQualifies(d, c)));
+  if (ready) return { text: t("tastingBarReady"), act: () => serveClicked(ready.id) };
+  if (on.length) return { text: t("tastingBarOn", { name: ingName(on[0].tasting.theme) }), act: () => openBookOn(on[0].tasting.theme) };
+  if (chosen.length) return { text: t("tastingBarChosen", { name: chosen.map(ingName).join(t("tastingBarSep")) }) };
+  return null;
 }
 // The request's marks (the user's two pictures, 12/13 night: "改成这样的委托形式"; until then a gold card hung fanned with
 // the order slip): the order slip stays as it is and a pill hangs under it while the request is open: "你接到了新委托！ |
@@ -3521,7 +3624,12 @@ function buildTastingCard(c, done) {
   const reward = el("div", "toffer-reward"), rw = el("div", "toffer-rw");
   rw.append(el("b", "", t("tastingRewardHead")), el("span", "", t("tastingRewardText")));
   reward.append(uiImg((D.ui.sumIcons && D.ui.sumIcons.restock) || D.ui.tastingIcon, "toffer-basket"), el("i", "toffer-sep"), rw);
-  box.append(el("h1", "toffer-title", t("tastingCardHead")), top, el("div", "toffer-rule"), reward);
+  // the face row and the reward row as one block, centred in the card, both starting at the same place (the user, 12/14,
+  // with a picture of Sicheng's card: "不够居中"; both rows sat at the left with the right third of the card empty); the
+  // dashed line between them still runs the card's width
+  const body = el("div", "toffer-body");
+  body.append(top, el("div", "toffer-rule"), reward);
+  box.append(el("h1", "toffer-title", t("tastingCardHead")), body);
   if (tt.state === "accepted") box.appendChild(el("p", "toffer-state" + (ready ? " ready" : ""), t(ready ? "tastingStateReady" : "tastingStateOn")));
   const btns = el("div", "toffer-btns");
   const btn = (cls, text, fn) => { const b = el("button", "btn big toffer-btn " + cls, text); b.type = "button"; b.onclick = fn; btns.appendChild(b); };
@@ -3535,17 +3643,23 @@ function buildTastingCard(c, done) {
   box.appendChild(btns);
   return box;
 }
-// The reward: one food for tomorrow's morning market, picked from every unlocked food (a grid of their pictures), under
-// the request's icon and a "试吃成功" stamp. It may wait ("稍后再选": the top bar keeps asking) but not past the day:
-// "下一天" on the day's summary asks first (opts.mandatory, then opts.then). One at a time, never kept for a later day.
+// The reward: one food for tomorrow's morning market per completed request, picked from every unlocked food (a grid of
+// their pictures), under the request's icon and a "试吃成功" stamp; with more than one to pick, a different food each time
+// (the foods already picked are greyed). It may wait ("稍后再选": the top bar keeps asking) but not past the day: "下一天"
+// on the day's summary asks first (opts.mandatory, then opts.then), until every pick is made. Never kept for a later day.
 function showTastingReward(opts = {}) {
-  if (!state.tastingPick || state.over) { if (opts.then) opts.then(); return; }
+  if (!(state.tastingPicks > 0) || state.over) { if (opts.then) opts.then(); return; }
   if (!opts.mandatory && modalQueue.some(m => m.cardClass === "tasting-pick")) return;
-  showModal({ cardClass: "tasting-pick", custom: done => buildTastingPick(done, opts),
-    onClick: () => { if (!state.tastingPick && opts.then) opts.then(); } });
+  const run = { ...opts, picked: false };
+  showModal({ cardClass: "tasting-pick", custom: done => buildTastingPick(done, run),
+    onClick: () => {
+      // a pick made and more to make (or the day waiting on them): the card again for the next one
+      if (state.tastingPicks > 0 && (opts.mandatory || run.picked)) return showTastingReward(opts);
+      if (opts.then && !(state.tastingPicks > 0)) opts.then();
+    } });
 }
 function nextDayAfterPick() {
-  if (state.tastingPick && !state.over) showTastingReward({ mandatory: true, then: startNextDay });
+  if (state.tastingPicks > 0 && !state.over) showTastingReward({ mandatory: true, then: startNextDay });
   else startNextDay();
 }
 function buildTastingPick(done, opts) {
@@ -3553,7 +3667,9 @@ function buildTastingPick(done, opts) {
   const h1 = el("h1", "tpick-title");
   h1.append(uiImg(D.ui.tastingIcon, "tpick-icon"), el("span", "", t("rewardTitle")));
   const head = el("div", "tpick-head");
-  head.append(stamp("tpick-stamp", t("rewardStamp")), el("p", "tpick-text", t("rewardText", { n: TASTING_UNITS })));
+  head.append(stamp("tpick-stamp", t("rewardStamp")), el("p", "tpick-text", t("rewardText", { n: econ("TASTING_MARKET_UNITS", 3) })));
+  const picks = state.tastingPicks || 0, taken = state.marketPicks || [];
+  if (picks > 1 || taken.length) head.appendChild(el("p", "tpick-more", t("rewardMore", { n: picks })));
   if (opts.mandatory) head.appendChild(el("p", "tpick-must", t("rewardMust")));
   const grid = el("div", "tpick-grid");
   const ok = el("button", "btn big red tpick-ok", t("rewardConfirmNone"));
@@ -3569,6 +3685,12 @@ function buildTastingPick(done, opts) {
     b.append(fitArt(ingredientArt(k)), el("span", "", ingName(k)));
     b.title = `${ingName(k)} · ${tasteName(D.ingredients[k].taste)}`;
     b.setAttribute("aria-pressed", "false");
+    if (taken.includes(k)) { // (picked already for tomorrow: a different food each time, the sheet's rule)
+      b.disabled = true;
+      b.classList.add("taken");
+      b.title += " · " + t("rewardTaken");
+      b.appendChild(el("i", "tpick-taken", t("rewardTaken")));
+    }
     b.onclick = () => {
       chosen = k;
       grid.querySelectorAll(".tpick-food.on").forEach(n => { n.classList.remove("on"); n.setAttribute("aria-pressed", "false"); });
@@ -3580,10 +3702,11 @@ function buildTastingPick(done, opts) {
     grid.appendChild(b);
   }
   ok.onclick = () => {
-    if (!chosen || !state.tastingPick) return;
-    state.marketPick = chosen;
-    state.tastingPick = false;
-    logAction("tasting_reward", { food: chosen });
+    if (!chosen || !(state.tastingPicks > 0) || (state.marketPicks || []).includes(chosen)) return;
+    state.marketPicks = [...(state.marketPicks || []), chosen];
+    state.tastingPicks--;
+    logAction("tasting_reward", { food: chosen, left: state.tastingPicks });
+    opts.picked = true;
     render();
     done();
   };
@@ -3591,7 +3714,7 @@ function buildTastingPick(done, opts) {
   if (!opts.mandatory) {
     const later = el("button", "btn big gold tpick-later", t("rewardLater"));
     later.type = "button";
-    later.onclick = () => done();
+    later.onclick = () => { opts.picked = false; done(); };
     foot.appendChild(later);
   }
   foot.appendChild(ok);
@@ -3980,7 +4103,7 @@ function renderTray(popDish) {
   tray.innerHTML = "";
   if (selectedDish !== null && !selectedDishObj()) { selectedDish = null; dishPicked = false; }
   $("tray-empty").textContent = state.dishes.length ? "" : t("noDishes");
-  const tc = tastingCust(); // (a tasting request at the counter: the dishes that complete it say so)
+  const tcs = tastingCusts(); // (accepted tasting requests at the counter: the dishes that complete one say so)
   for (const dish of state.dishes) {
     const r = recipeById(dish.recipeId);
     const twin = state.dishes.some(d => isTwin(d, dish));
@@ -3996,10 +4119,11 @@ function renderTray(popDish) {
     const stars = el("span", `dish-stars q${dish.q + 1}`); // its stars, drawn as the game's star (the user, 12/12 night)
     for (let i = 0; i <= dish.q; i++) stars.appendChild(sprite("penStar", "pen-star"));
     node.append(el("span", "plate"), art, stars);
-    if (tc && tastingQualifies(dish, tc)) { // "可完成委托" (the spec's 可完成试吃, renamed 12/14) with the request's icon
+    const tc = tcs.find(c => tastingQualifies(dish, c));
+    if (tc) { // "可完成委托" (the spec's 可完成试吃, renamed 12/14) with the request's icon
       const tag = el("span", "dish-tasting");
       tag.append(uiImg(D.ui.tastingIcon), el("span", "", t("tastingDishTag")));
-      tag.title = t("tastingDishTitle", { name: guestName(tc) });
+      tag.title = t("tastingDishTitle", { name: tcs.filter(c => tastingQualifies(dish, c)).map(guestName).join(t("listSep")) });
       node.appendChild(tag);
       node.classList.add("for-tasting");
     }
@@ -4257,10 +4381,10 @@ function updateSlipReactions() {
     if (dish) {
       const why = refusalOf(dish, c), budget = c.budget ?? budgetOf(c.type, c.minQ + 1);
       if (why === "stars") text = t("reactStars", { have: qName(dish.q), need: qName(c.minQ) });
-      else if (!why) { // (the price with the markup for the food they'd like, as in the serve picker)
-        const p = paymentFor(dish, c), quote = dish.price + (p.markup || 0);
-        if (quote > budget) text = t("reactHaggle", { gap: quote - budget });
-        else if (quote === budget && p.level === "full") text = tPick("evenLines", pairHash(c.id, dish.id)); // (the same line for this pair)
+      else if (!why) { // (the price with the markup for the food they'd like, after any discount: p.offer, as in the serve picker)
+        const p = paymentFor(dish, c);
+        if (p.offer > budget) text = t("reactHaggle", { gap: p.offer - budget });
+        else if (p.offer === budget && p.level === "full") text = tPick("evenLines", pairHash(c.id, dish.id)); // (the same line for this pair)
       }
     }
     if (!text) { if (bubble) bubble.remove(); continue; }
@@ -4419,17 +4543,18 @@ function pickRow(g, c, onServe) {
   // under it, past a dashed line: over the customer's budget their haggling words ("老板，便宜点呗！我只有7金币。"), at it
   // (full price) a happy line; and on the right "价格明细 ▼" (▲ when open), folded. Open, a column on the right, one figure a
   // line, label left, value right (the user's second reference picture, 12/12 night): 菜品原价, 指定食材加价 (the rule's
-  // standard amount), 预算封顶 19 → 16, 八折 / 半价 X → Y, 全对奖励, 首卖奖励 (only when there is one), and under a dashed
-  // line 本单到账 in green; no note under it ("按图就好"). The dish keeps its price on the tray; only this sale is capped.
-  const budget = c.budget ?? budgetOf(c.type, c.minQ + 1), quote = dish.price + (p.markup || 0), over = quote > budget;
+  // standard amount), 八折 / 半价 X → Y, 预算封顶 19 → 16 (in the order they apply, see below), 全对奖励, 首卖奖励 (only
+  // when there is one), and under a dashed line 本单到账 in green; no note under it ("按图就好"). The dish keeps its price on
+  // the tray; only this sale is capped.
   // (no haggling or happy words on the card since 12/13, the user: "谈价还价风味文字只能以气泡的形式出现在人物附近": the customer
   // says them in a bubble at the counter when the dish is picked; the figures below still show the budget's cap)
   const bar = el("div", "pick-bargain");
   const toggle = el("button", "pick-detail-btn", t("priceDetail")), list = el("div", "pick-detail");
   // the bill (the user's spec, 12/13): 顾客支付 (菜品售价, 指定食材加价 in blue, the budget's cap and the discount as they
   // apply so it adds up, 菜钱小计), 系统奖励 (完美匹配, 首次出售 in gold-brown; left out with neither), a thin line and
-  // 实际到账 in green. Figures from paymentFor, the same that are paid: price + markup, capped, times the discount,
-  // rounded down, is the subtotal; the bonuses come on top, outside the budget.
+  // 实际到账 in green. Figures from paymentFor, the same that are paid: price + markup, times the discount, rounded down,
+  // then capped (the 12/13 smooth-unlock sheet; the older sheets capped first), is the subtotal; the bonuses come on top,
+  // outside the budget.
   // Laid out left and right after the user's reference picture (12/13, "上菜界面应该是这样的设计 左右的"): 顾客支付 in the
   // left column, 系统奖励 in the right one (each under a pill), a thin line between them, and 实际到账 in a band across
   // the foot. With no bonus the right column says so ("无"), so the two halves keep their places.
@@ -4444,14 +4569,16 @@ function pickRow(g, c, onServe) {
     list.appendChild(col);
     return col;
   };
-  let now = quote;
   const plus = isZh() ? "＋" : "+";
   const pay = column("pay", t("detailGroupPay"));
   line(pay, t("detailBase"), dish.price);
   if (p.markup) line(pay, t("detailMarkup"), plus + p.markup, " markup");
-  if (over) { line(pay, t("detailCap"), quote + " → " + budget, " adjust"); now = budget; }
-  if (level === "part") line(pay, t("detailPart", partVars(p)), now + " → " + p.pay, " adjust");
-  if (level === "half") line(pay, t("detailHalf"), now + " → " + p.pay, " adjust");
+  // the discount and the budget's cut in the order they are applied (paymentFor's steps: since the 12/13 smooth-unlock
+  // sheet, 八折 / 半价 first, then 预算封顶 if what is left is still over the budget)
+  for (const s of p.steps || []) {
+    const label = s.kind === "cap" ? t("detailCap") : s.kind === "part" ? t("detailPart", partVars(p)) : t("detailHalf");
+    line(pay, label, s.from + " → " + s.to, " adjust");
+  }
   line(pay, t("detailSubtotal"), p.pay, " subtotal");
   const bonus = column("bonus", t("detailGroupBonus"));
   if (p.reward) line(bonus, t("detailReward"), plus + p.reward, " bonus");

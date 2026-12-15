@@ -362,9 +362,11 @@ customer's head. Screenshots: `after_15.1_*_title.jpg` (the cover; its before is
       (`FOOD_CRITIC_REJECT_NEITHER_MATCH`). The dish stays, no sale, no coins.
    2. The food they'd like in the dish raises this customer's quote by `INGREDIENT_MATCH_MARKUP_<tier>` (Student 1,
       Regular 1★ 2 / 2★ 3, Critic 2★ 4 / 3★ 6), even with the wrong taste; the dish's price is unchanged.
-   3. The quote is cut to the budget.
-   4. A multiplier, rounded down: wrong taste, or a food they won't eat, `MISMATCH_MULTIPLIER` (½); their taste
+   3. A multiplier, rounded down: wrong taste, or a food they won't eat, `MISMATCH_MULTIPLIER` (½); their taste
       without the food they'd like `MISSING_INGREDIENT_MULTIPLIER_<type>` (Student 1, Regular 0.8, Critic 0.7).
+   4. What is left is cut to the budget.
+   Steps 3 and 4 in this order since the smooth-unlock sheet (12/14, `MISMATCH_BEFORE_BUDGET_CAP` = 1); with 0 (the
+   sheets before it) the quote was cut to the budget first and then discounted.
    5. Outside the budget: `FULL_MATCH_REWARD_<tier>` (Student 2, Regular 6, Critic 2★ 10 / 3★ 16) for their taste +
       the food they'd like + nothing they won't eat (none for an order of only a taste).
    6. Outside the budget: `DISCOVERY_BONUS` for a recipe's first sale.
@@ -390,9 +392,9 @@ customer's head. Screenshots: `after_15.1_*_title.jpg` (the cover; its before is
    that can still be made with the coins, food and market at today's price that a customer still to come (1★) or
    one waiting would take, and swapping can't help. If a swap could help (a dish you have or can make, and coins
    for the next swap), the game says so once a day and the ↻ buttons pulse.
-   There is no free rescue (12/10, the user: "免费兜底机制不要保留"; asked again on 12/11 when the sheet brought
-   back a once-a-day "emergency rescue" of a free 1★ Strawberry and Garlic, the user kept it out: "不加，保持现在"):
-   the sheet's `FREE_FALLBACK_*` keys are not read at all.
+   Before that loss comes the sheet's once-a-day emergency rescue (`FREE_FALLBACK_*`, since 12/14; see "The team's
+   smooth-unlock sheet"): a free 1★ Strawberry and Garlic, then the check again when its card is closed. (12/10 the
+   user had said "免费兜底机制不要保留" and on 12/11 "不加，保持现在"; on 12/14 they had the game follow the sheet.)
 
 ## Playtest rules (12/4)
 Set in `data/game_data.js`. The sheet has them too, and its keys win (`DAYTIME_PURCHASE_MARKUP`,
@@ -468,7 +470,7 @@ growth are unchanged.
   The slips, the Serve stamp ("Serve 80%" / "Serve 70%"), the picker's tags, the payment card, the glow, the faces,
   the day summary ("Full-match rewards · discovery rewards · sales below full price") and the tips follow.
 - Food Critic budgets: 2★ 24 (19-29), 3★ 54 (43-65) (were 22 and 48).
-- Not used: the "emergency rescue" (`FREE_FALLBACK_*`), on the user's choice (rule 9).
+- Not used: the "emergency rescue" (`FREE_FALLBACK_*`), on the user's choice (rule 9). (In the game since 12/14.)
 - Checked in the browser: `paymentFor` against the sheet's Settlement formulas for all 5 order tiers x taste /
   liked food / disliked food / stars / three prices / three budgets / first sale or not: 1620 cases, no difference;
   the slips, stamps, picker, payment card, refusals (both kinds, English and Chinese) and the stuck check with a
@@ -958,7 +960,8 @@ differ from the morning's sheet; `python3 tools/build_data.py` rebuilt `data/eco
   fill), one rich bot won in 61 days and the other was stuck on day 5. Food Critics come at 53 sales and orders want
   more stars from 120, both now before the 3rd unlock (220). Reported to the user; no numbers were changed.
 - Not in the game (the user chose "只改解锁"): the sheet's character budgets (`JUNYU_BUDGET_ADD`, `BOKE_*`,
-  `FEIER_BUDGET_SPREAD`) are in `data/economy.js` but nothing uses them yet.
+  `FEIER_BUDGET_SPREAD`) are in `data/economy.js` but nothing uses them. On 12/14 the user dropped them for good
+  ("角色预算彩蛋删除").
 
 ## The top bar after the user's reference picture; 首页 (12/13)
 One row, as in the reference picture (same wood, dark brown panels, thin gold-brown lines and gold bars):
@@ -1260,3 +1263,84 @@ js/game.js `renderTastingMarks` (called at the end of renderCounter) puts the re
   Then ("Yes, change both") the pill says 可以完成委托了！ and the tray's tag 可完成委托 (English "Request dish": the old
   "Can complete tasting" was wider than a dish on an upright phone and the first dish's tag was cut at the tray's
   edge, so it is shorter, at 11px there; style.css html[lang="en"] #stage.portrait .tray-dish .dish-tasting).
+
+## The team's smooth-unlock sheet (12/14)
+The user sent `Weirdo_Kitchen_Economy_Smooth_Unlock_Candidate.xlsx` (the team's, of 12/13 14:51; never applied until now)
+with "你这个真的是对的吗", then a tester's table "版本不同步" (rules they had settled vs what GitHub plays) and
+"角色预算彩蛋删除 别的你看这个表格". The sheet is now `../Weirdo_Kitchen_Economy.xlsx` (the 2345 one kept as
+`../Weirdo_Kitchen_Economy_old_2026-12-13_2345paced.xlsx`); `python3 tools/build_data.py` rebuilt `data/economy.js`
+(menu unchanged). Against the sheet the game used before, it changes:
+- Unlock thresholds 23, 85, 175, 225, 270, 310, 370, 455, 555, 660, 755, 845, 930, 1020, 1120, 1230, 1350 (were 23, 85,
+  220 ... 1240) and new recipes 2 for stages 1-6, 3 for 7-12, 4 for 13-15, 5 for 16-17 (stage 7 was 2). Data only.
+- `MISMATCH_BEFORE_BUDGET_CAP` = 1: the discount (½, 80%, 70%) is taken off the quote and rounded down BEFORE the budget
+  cuts it (rule 7). The sheet's own example: a 2★ Regular, budget 23, liked food in the dish but the wrong taste, a 2★
+  Double-Kill Green Chili Slush seasoned once (14 -> 22): 22 + 3 = 25, half 12, under 23, pays 12 (the old order: 11).
+  `paymentFor` reads the key (0 = the old order) and returns `quote`, `offer` (what is set against the budget) and
+  `steps` (discount / cap in the order applied); the serve picker's bill lists `steps`, so it reads 八折 35 → 28, then
+  预算封顶 28 → 20; the haggling bubble and the countertop reactions compare `offer` with the budget.
+- `UNLOCK_RECIPE_CARRYOVER` = 1 (new key): what the game already did since 12/13 evening (credits carried over; the cap
+  "credits + recipes still possible" equals the game's "possible - baseline"). Now read: 0 would drop the surplus.
+- The emergency rescue (`FREE_FALLBACK_ENABLED` = 1, `_MAX_PER_DAY` 1, one 1★ Strawberry + one 1★ Garlic, not from the
+  market's stock, no sales): in `checkStuck`, after the swap hint and before `endGame` (`rescueLeft`, `emergencyRescue`);
+  `state.rescuesToday`, reset in `startNextDay`; its card "应急食材到了！" / "Emergency supplies!" (strings rescue*, CSS
+  `.rescue-art`); closing it runs `checkStuck` again, which ends the game if the kitchen is still stuck. The user had
+  kept it out on 12/10 and 12/11; this follows the sheet as asked on 12/14.
+- Character budgets (`JUNYU_BUDGET_ADD`, `BOKE_*`, `FEIER_BUDGET_SPREAD`): deleted by the user ("角色预算彩蛋删除"). The game
+  never used them; the keys stay in the sheet and `data/economy.js` (rows 306-310 of its Economy tab, Customers rows
+  40-44, Settlement rows 40-46, Rules rows 45-48 still describe them: the team's own sheet should drop them).
+- A merged dish starts its seasoning count again (the user, asked: "改成重置"): the tester's table had "重置" (reset) as
+  the settled rule while the sheet says MAX (`SEASONING_MAX_ATTEMPTS` note, `DISH_MERGE_USES_MAX_ATTEMPTS` = 1, Rules
+  "keep MAX(attempt counts)"). `mergeDishes` sets `seasonUsed` 0 while data/game_data.js `mergedDishSeasonReset` is true
+  (false = the sheet's MAX); both halves' seasoning gains still add up. The dishMerge tip says so ("调味次数重新算" / "it can
+  be seasoned again", my words); 怎么玩 (the user's copy) is unchanged. Rules docs section 17 lists it as a 6th difference.
+- Checked: a new test page (32 checks: the numbers, the sheet's example and three other settlements, the bill's order, a tasting row's cap,
+  the haggling, the rescue in six situations, a reload, the next day, the stage-5 carry-over example of the Unlocks
+  tab, stage 7's 3 recipes, a merge resetting the count) passes in Chinese and English; the tasting-request page (41 checks) passes in both; 8 bot
+  games, no errors (a rich bot won on day 59; the smart ones stop at a Food Critic order they cannot fill, as before);
+  after the reset, 4 more (two rich wins, days 79 and 53) and 6 random games whose logs show the rescue given once a
+  day in real play (test_bot.js now reports `rescueLog` from the game's log).
+  Screenshots: pitch/screenshots/smooth_unlock_2026-12-14/. Fonts re-fetched for 应急 and 库存.
+
+## The team's Commission Updated sheet (12/14)
+"最新的有改动 你看看", then "加载进去": the team's `Weirdo_Kitchen_Economy_Commission_Updated.xlsx` is now
+`../Weirdo_Kitchen_Economy.xlsx` (the smooth-unlock one kept as `../Weirdo_Kitchen_Economy_old_2026-12-14_smooth.xlsx`);
+`python3 tools/build_data.py` rebuilt `data/economy.js` (menu unchanged). Most of its changes are notes ("Fixed rule",
+"Legacy", "Derived"), a Playtest tab (the team's paired simulations of tasting offers) and the rules the game already
+had (orders makeable that day, Jay clearing unsold dishes, a merged dish's seasoning back to 0/2). What changed in the game:
+- Tasting requests (Rules rows 50-61, Settlement 50-64, keys `TASTING_*`): each customer rung in rolls once, a Student with
+  `TASTING_STUDENT_PROBABILITY` (0.8), a Regular of either star tier with `TASTING_REGULAR_PROBABILITY` (0.5), never a Food
+  Critic or a swapped-in customer; at most `TASTING_DAILY_OFFER_LIMIT` (2) offers a day (`state.tastingOffers` = { day, n },
+  declined / swapped / ordinary-served all count); from `TASTING_FIRST_DAY_OFFSET` (1) days after the last unlock; only
+  while `TASTING_MIN_UNDISCOVERED` (2) recipes are left. A dish completes a request when it has the theme food, enough stars
+  and its recipe has NEVER BEEN SOLD (`unsoldRecipe`; found before accepting counts too; any sale, a tasting included, rules
+  every copy out, checked at handoff); the theme comes from such a recipe that can be served now (a tray dish, or foods
+  owned / on today's market within today's coins). Every sale now marks `soldRecipes`. Several requests at once
+  (`tastingCusts`, `tastingThemesOn`; the tray tag, the book's highlight and the top bar handle all of them). Each
+  completion gives a pick (`state.tastingPicks`, a count) of a different food (`state.marketPicks`, a list; picked foods
+  greyed "已选" in the picker, "还有 N 次选择…", the picker comes again after a pick); `makeMarket` lists every picked food
+  with `TASTING_MARKET_UNITS` (3), never pushing out the known pair or another picked food. Old saves convert
+  (`tastingDay` / `tastingPick` / `marketPick` → the new fields). Texts: the card asks for "一道你还没卖过的…的菜" ("a dish
+  you've never sold"), the top bar "试吃委托：没卖过的〈X〉料理", "试吃成功！还有 N 种明日食材待选", "明日指定进货：〈A〉〈B〉", the swap
+  toast no longer says no new request comes that day (my wording).
+- The stuck check counts a swap only if the coins cover its fee AND the food for a 1★ dish (Rules C24, "then a swap
+  including food costs"): `canMakeDish(…, coins)` with `state.coins - refreshCost()`.
+- `DISH_MERGE_USES_MAX_ATTEMPTS` (now 0) and `READY_DISH_CARRYOVER` (now 0) are read by the game; the game_data knob
+  `mergedDishSeasonReset` is gone, `collectLeftoverDishes` is only the fallback (`leftoversCollected`).
+- NOT taken: `PORTRAIT_BUDGET_ENABLED` = 1 (the character budgets): asked, the user kept them deleted ("保持删除"); nothing
+  reads the key. The rules docs' section 17 now lists only two differences (closing time, the character budgets).
+- Checked: the tasting page rewritten for the new rules (58 checks: the odds over 600 rolls, 2 a day, Regulars yes / Critics
+  no, never-sold dishes found before accepting, a sale ruling the other copy out, two requests and two picks, the next
+  market with both, an old save converted) passes on 8 seeds, Chinese and English; the sheet page (35 checks, incl. the
+  swap-plus-food case) passes in both; 4 bot games (3 rich wins, days 51-63), no errors. Screenshots:
+  pitch/screenshots/commission_2026-12-14/.
+- The request card's two rows (face + words, basket + reward) are centred as one block (the user, 12/14, with a picture of
+  Sicheng's card: "不够居中"; on a phone the right third of the card was empty): `.toffer-body`, a grid `1fr auto 1fr`
+  with both rows in the middle column and the dashed line across all three; the basket's box is as wide as the face, so
+  the two thin lines stand one above the other. Checked on desktop, phone portrait and landscape, Chinese and English,
+  offered and accepted.
+
+## No star badges in the wok (12/14)
+"炒菜的时候不要把星级显示在锅里": the stir-fry's two foods are drawn without their star badge (`cook`: `ingredientArt(type)`),
+and so is the dish popping out of the wok on its way to the tray (`dishPopsOut`); the spots by the wok before cooking and
+the dish on the tray keep their stars. Checked in the browser with a 2★ and a 3★ food (no `.star` in `#wok-food` nor on
+the flying dish, 2 pen stars on the 2★ dish once on the tray). Screenshot: pitch/screenshots/wok_no_stars_2026-12-14.png.
