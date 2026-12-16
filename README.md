@@ -1344,3 +1344,43 @@ had (orders makeable that day, Jay clearing unsold dishes, a merged dish's seaso
 and so is the dish popping out of the wok on its way to the tray (`dishPopsOut`); the spots by the wok before cooking and
 the dish on the tray keep their stars. Checked in the browser with a 2★ and a 3★ food (no `.star` in `#wok-food` nor on
 the flying dish, 2 pen stars on the 2★ dish once on the tray). Screenshot: pitch/screenshots/wok_no_stars_2026-12-14.png.
+
+## Wording of the slip stamp and the tasting request's serve window (12/14 night)
+From a pasted list of the team's wording:
+- The order slip's stamp when the best dish is paid half said 普通上菜 (key `slipServeHalf`; undone on 12/15, it says
+  半价上菜 again, see the last section); the serve picker's button for such a dish kept 半价上菜 (`serveHalf`). 免费换人
+  on the swap corner is unchanged.
+- The green pill under a slip whose request can be completed: 可以完成委托了！ | 交委托菜 › (`tastingPillServe`, was 去上菜 ›).
+- The serve picker opened from the request's own controls (that pill, the request card's 完成委托, the top bar's 等待上菜)
+  is titled 选一道菜完成委托 (`pickTitleTasting`; `serveClicked(id, { tasting: true })`); opened from the slip's stamp or
+  by dragging a dish it keeps 给 {name} 上哪道菜？. Its contents were as before at first (the request's dishes, then the
+  usual order's, 二选一; since 12/15 the request's dishes alone, see the next section); a dish that completes the request
+  has the button 上菜并完成委托 (`pickTastingServe`); the request card's own button stays 完成委托 (`tastingServe`).
+- English: only the new keys got English words (Pick a dish to complete the request); the rest of the English is as before.
+- Checked: screenshots on desktop and a 390x844 phone (the longer button fits in one line), the tasting page (58 checks)
+  and the sheet page (35 checks) pass.
+
+## The request's serve window lists only the request's dishes (12/15)
+Asked whether the window 选一道菜完成委托 should still list the usual order's dishes, the user chose "只留委托的菜":
+- Opened from the request's own controls (the green pill 交委托菜 ›, the request card's 完成委托, the top bar's 等待上菜),
+  the serve picker shows the request's section alone: no 普通订单 section and no 二选一 note (`serveClicked(id, { tasting:
+  true })`, `forTasting`). The customer's row at the top (taste, 想吃 / 不要, 预算) stays; the budget still caps the
+  request's payment.
+- Opened from the slip's stamp, or by dropping a dish that completes the request on the customer, it is unchanged: the
+  request's dishes, then the usual order's, 二选一.
+- If no dish can complete the request any more when one of those controls is pressed, the usual window opens, as before.
+- Checked: the tasting page has 62 checks now (4 new: the pill, the card's button and the top bar each open the window with
+  the request's dishes alone; the slip's stamp still lists both), passing in Chinese and English; the sheet page's 35 pass;
+  screenshots on desktop and a 390x844 phone.
+
+## The slip's half-price stamp says 半价上菜 again (12/15)
+The user, with a phone screenshot of a Regular who wants 重口 and likes 香菜 and a dish with neither: "他想吃香菜但是我做好的菜
+没有香菜 不应该显示普通上菜".
+- From 12/14 night every half-price slip said 普通上菜. First the stamp said 半价上菜 again except while that customer's
+  tasting request could be completed (my reading of the team's list, which was written for that screen); asked, the user:
+  "也改回半价上菜". So the stamp says 半价上菜 for a half-price dish, request or not, as the serve picker's button does; the
+  key `slipServeHalf` is gone. `tastingReady(c)` (an accepted request with a dish that completes it) stays, used by the
+  pill and the request card.
+- The slip's other stamps are unchanged (上菜 ✓, 八折卖出 / 七折卖出, 再做1份合成 / 合成后上菜, 查看菜品).
+- Checked: the tasting page has 64 checks (2 new: 半价上菜 with a request to complete and without one), passing; the sheet
+  page's 35 pass; a desktop screenshot of both slips.

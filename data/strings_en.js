@@ -83,6 +83,7 @@ window.STRINGS_EN = {
   serveConfirmBtn: "Serve · {n} coins",
   cancel: "Cancel",
   pickTitle: "Which dish for {name}?",
+  pickTitleTasting: "Pick a dish to complete the request",
   // the serve picker (UI brief v6, 14.13): each requirement on its own, then the result; the price this customer pays
   pickTotal: "You get",
   pickPrice: "Price",
@@ -487,6 +488,7 @@ window.STRINGS_EN = {
   tastingDecline: "Decline",
   tastingBook: "Recipes",
   tastingServe: "Complete request",
+  pickTastingServe: "Complete request",
   tastingCardTitle: "{name}'s tasting request: once accepted, a 〈{food}〉 dish you have never sold completes it",
   tastingDishTag: "Request dish", // (short: the tag is wider than a dish on a phone)
   tastingDishTitle: "This dish can complete {name}'s tasting request",

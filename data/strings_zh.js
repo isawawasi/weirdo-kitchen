@@ -56,7 +56,7 @@ window.STRINGS_ZH = {
   seasonBtnIdle: "调味", // (greyed: no dish picked)
   seasonStatus: "已调味 {used}/{max}",
   serveGood: "上菜 ✓",
-  serveHalf: "半价上菜",
+  serveHalf: "半价上菜", // (the serve picker's button and the order slip's stamp for a half-price dish; the slip said 普通上菜 from 12/14 night to 12/15)
   serveView: "查看菜品", // (no dish they'd take: opens the picker anyway, every dish and why it is refused: 12/13)
   serveViewTitle: "{name}不收托盘里的菜：点开看看为什么",
   pickNeedStars: "需 {n} 星",
@@ -78,6 +78,7 @@ window.STRINGS_ZH = {
   serveConfirmBtn: "上菜 · 收 {n} 金币",
   cancel: "取消",
   pickTitle: "给 {name} 上哪道菜？",
+  pickTitleTasting: "选一道菜完成委托", // (the picker opened from the request's pill, card or top bar: 12/14 night)
   pickTotal: "实际到账", // (the serve picker: small, under the dish's price "菜价 🪙36", the user's spec of 12/13)
   pickPrice: "菜价",
   pickServe: "上菜",
@@ -472,10 +473,11 @@ window.STRINGS_ZH = {
   tastingPillOn: "试吃委托进行中",
   tastingPillReady: "可以完成委托了！", // (the user, 12/14: 委托, not 试吃, on the pill, the tag and the button)
   tastingPillView: "查看委托 ›",
-  tastingPillServe: "去上菜 ›",
+  tastingPillServe: "交委托菜 ›", // (12/14 night; it was "去上菜 ›")
   tastingDecline: "拒绝委托",
   tastingBook: "查看菜谱",
-  tastingServe: "完成委托", // (the user, 12/14: "按钮改成完成委托")
+  tastingServe: "完成委托", // (the request card's button; the user, 12/14: "按钮改成完成委托")
+  pickTastingServe: "上菜并完成委托", // (the serve picker's button on a dish that completes the request: 12/14 night)
   tastingCardTitle: "{name}的试吃委托：接受后，把一道还没卖过的〈{food}〉料理端给 TA 就算完成",
   tastingDishTag: "可完成委托",
   tastingDishTitle: "这道菜可以完成{name}的试吃委托",

@@ -3398,7 +3398,8 @@ function touchDragEnd(e) {
 // the missing ones affordable at today's price); it need not match the customer's order.
 // The customer's order slip gets a pill under it and a lightbulb by their head; the pill opens the request card (the user's
 // pictures of 12/13 night: renderTastingMarks, showTastingCard). The usual order or the request, never both: the serve
-// picker says so (二选一). Several customers may have one at once, each decided and settled on its own. Accepted, the recipe
+// picker opened from the slip says so (二选一); opened from the request's own controls it lists the request's dishes alone
+// (12/15). Several customers may have one at once, each decided and settled on its own. Accepted, the recipe
 // book opens on the theme food's page; any dish with the theme food whose recipe has never been sold completes it (found
 // before the request or after: the sheet's "qualifies until the first sale of that recipe"; until 12/14 only recipes found
 // after accepting counted), served to this customer at their stars, checked again when it is handed over. It is paid the
@@ -3411,6 +3412,8 @@ function tastingOpen() {
 function recipesLeft() { return state.poolRecipes.filter(id => !state.knownRecipes.includes(id)).length; }
 function liveTasting(c) { return !!c && !!c.tasting && (c.tasting.state === "offered" || c.tasting.state === "accepted"); }
 function acceptedTasting(c) { return !!c && !!c.tasting && c.tasting.state === "accepted"; }
+// an accepted request with a dish on the tray that completes it (the green pill "可以完成委托了！ | 交委托菜 ›")
+function tastingReady(c) { return acceptedTasting(c) && state.dishes.some(d => tastingQualifies(d, c)); }
 // the customers at the counter with an accepted request, and their theme foods
 function tastingCusts() { return state.counter.filter(acceptedTasting); }
 function tastingThemesOn() { return [...new Set(tastingCusts().map(c => c.tasting.theme))]; }
@@ -3548,7 +3551,7 @@ function tastingStatus() {
   const picks = state.tastingPicks || 0, chosen = state.marketPicks || [];
   if (picks > 0) return { text: t(picks > 1 ? "tastingBarPicks" : "tastingBarPick", { n: picks }), act: () => showTastingReward(), pick: true };
   const on = tastingCusts(), ready = on.find(c => state.dishes.some(d => tastingQualifies(d, c)));
-  if (ready) return { text: t("tastingBarReady"), act: () => serveClicked(ready.id) };
+  if (ready) return { text: t("tastingBarReady"), act: () => serveClicked(ready.id, { tasting: true }) };
   if (on.length) return { text: t("tastingBarOn", { name: ingName(on[0].tasting.theme) }), act: () => openBookOn(on[0].tasting.theme) };
   if (chosen.length) return { text: t("tastingBarChosen", { name: chosen.map(ingName).join(t("tastingBarSep")) }) };
   return null;
@@ -3573,7 +3576,7 @@ function renderTastingMarks() {
   }
 }
 function fillTastingPill(pill, c) {
-  const tt = c.tasting, ready = tt.state === "accepted" && state.dishes.some(d => tastingQualifies(d, c));
+  const tt = c.tasting, ready = tastingReady(c);
   const kind = tt.state === "offered" ? "new" : ready ? "ready" : "on", key = kind + "|" + lang;
   if (pill.dataset.key === key) return; // (drawn again only when it changes)
   pill.dataset.key = key;
@@ -3584,7 +3587,7 @@ function fillTastingPill(pill, c) {
   pill.append(icon, el("b", "tp-words", t(kind === "new" ? "tastingPillNew" : kind === "ready" ? "tastingPillReady" : "tastingPillOn")),
     el("i", "tp-sep"), el("span", "tp-go", t(kind === "ready" ? "tastingPillServe" : "tastingPillView")));
   pill.title = t("tastingCardTitle", { name: guestName(c), food: ingName(tt.theme) });
-  pill.onclick = e => { e.stopPropagation(); if (kind === "ready") serveClicked(c.id); else showTastingCard(c.id); };
+  pill.onclick = e => { e.stopPropagation(); if (kind === "ready") serveClicked(c.id, { tasting: true }); else showTastingCard(c.id); };
 }
 // the bulb at the top right of the head (their picture's own figure data, as for the haggling bubble)
 function placeTastingBulb(bulb, node, c) {
@@ -3609,7 +3612,7 @@ function showTastingCard(id) {
   showModal({ cardClass: "tasting-offer", custom: done => buildTastingCard(c, done) });
 }
 function buildTastingCard(c, done) {
-  const tt = c.tasting, ready = tt.state === "accepted" && state.dishes.some(d => tastingQualifies(d, c));
+  const tt = c.tasting, ready = tastingReady(c);
   const box = document.createDocumentFragment();
   const top = el("div", "toffer-top"), words = el("div", "toffer-words"), ask = el("p", "toffer-ask");
   for (const line of t("tastingAsk", { food: "\u0000" }).split("|")) { // (a line each, the food in its pill where it is)
@@ -3638,7 +3641,7 @@ function buildTastingCard(c, done) {
     btn("go red", t("tastingAccept"), () => { done(); acceptTasting(c.id); });
   } else {
     btn("no", t("tastingBook"), () => { done(); openBookOn(tt.theme); });
-    btn("go red", t(ready ? "tastingServe" : "ok"), () => { done(); if (ready) serveClicked(c.id); });
+    btn("go red", t(ready ? "tastingServe" : "ok"), () => { done(); if (ready) serveClicked(c.id, { tasting: true }); });
   }
   box.appendChild(btns);
   return box;
@@ -4452,6 +4455,9 @@ function updateServeButtons() {
       text.append(el("span", "", t("servePart", partVars(best.p))));
       b.title = t("servePartTitle", { name, ...partVars(best.p) });
     } else if (kind === "half") {
+      // "半价上菜", as the picker's button, request or not. (From 12/14 night the slip said "普通上菜", the team's wording;
+      // the user, 12/15: "不应该显示普通上菜" for a dish with neither the taste nor the food a Regular wanted, then, for a
+      // customer whose request can be completed too, "也改回半价上菜".)
       text.append(el("span", "", t("serveHalf")));
       b.title = t("serveHalfTitle", { name });
     } else if (kind === "view") {
@@ -4536,7 +4542,7 @@ function pickRow(g, c, onServe) {
   got.append(el("span", "", t("pickTotal")), el("b", "", p.total));
   price.append(dishPrice, got);
   const btn = el("button", "pick-btn " + (g.tasting ? "good tasting" : level === "full" ? "good" : "soft"),
-    g.tasting ? t("tastingServe") : level === "full" ? t("pickServe") : level === "part" ? t("servePart", partVars(p)) : t("serveHalf"));
+    g.tasting ? t("pickTastingServe") : level === "full" ? t("pickServe") : level === "part" ? t("servePart", partVars(p)) : t("serveHalf"));
   btn.type = "button";
   btn.onclick = onServe;
   row.append(dishArt(r, dish.q), info, price, btn);
@@ -4628,10 +4634,16 @@ function pickRequest(c) {
   return box;
 }
 function closeModal() { modalQueue.shift(); openNextModal(); }
-function serveClicked(custId) {
+// opts.tasting: opened from the tasting request's own controls (the green pill "交委托菜 ›", the request card's "完成委托",
+// the top bar's "等待上菜"): the window is titled "选一道菜完成委托" (the team's wording, 12/14 night) instead of
+// "给 {name} 上哪道菜？" and lists only the request's dishes, without the usual order's section and the 二选一 note (the
+// user, 12/15: "只留委托的菜"). Opened from the slip's stamp, or by a dish that completes the request dropped on the
+// customer, it lists both, the request's first (二选一).
+function serveClicked(custId, opts = {}) {
   const c = state.counter.find(x => x && x.id === custId);
   if (!c || state.over || seasoning || !state.dishes.length) return;
   const tGroups = tastingGroups(c); // (dishes that complete their tasting request: a section of their own, first)
+  const forTasting = !!opts.tasting && tGroups.length > 0; // (none left to complete it: the usual window)
   if (!serveOptions(c).length && !tGroups.length) { // (the slip's merge hint: say it in full and pick that dish on the tray)
     const h = mergeHint(c);
     if (h) { toast(mergeHintText(c, h)); selectDish(h.dish.id); return; }
@@ -4648,13 +4660,14 @@ function serveClicked(custId) {
   const body = el("div", "pick-body");
   const list = el("div", "pick-list");
   // a tasting request (the user's spec, 12/13 evening): its dishes first, under their own heading, then the usual order's;
-  // a dish good for both is in both, and its button says which one it is settled as (二选一, never both)
+  // a dish good for both is in both, and its button says which one it is settled as (二选一, never both). Opened for the
+  // request (forTasting), its section alone, with no note.
   if (tGroups.length) {
-    list.appendChild(pickSection(t("pickTastingHead", { name: ingName(c.tasting.theme) }), t("pickOrNote"), true));
+    list.appendChild(pickSection(t("pickTastingHead", { name: ingName(c.tasting.theme) }), forTasting ? "" : t("pickOrNote"), true));
     for (const g of tGroups) list.appendChild(pickRow(g, c, () => { closeModal(); go(g, "tasting"); }));
-    list.appendChild(pickSection(t("pickOrderHead")));
+    if (!forTasting) list.appendChild(pickSection(t("pickOrderHead")));
   }
-  for (const g of groups) list.appendChild(pickRow(g, c, () => { closeModal(); go(g); }));
+  if (!forTasting) for (const g of groups) list.appendChild(pickRow(g, c, () => { closeModal(); go(g); }));
   body.append(pickRequest(c), list);
   // the customer's type beside their name, the same ink stamp as on their slip (the user, 12/12 night: "上菜的界面需要显示
   // 这个顾客的类型")
@@ -4666,8 +4679,8 @@ function serveClicked(custId) {
     f.append(pre, guestName(c), stampEl, post);
     return f;
   };
-  showModal({ title: t("pickTitle", { name: guestName(c) }), titleNode, body, compact: true, picker: true,
-    button: t("cancel"), buttonClass: "gold" });
+  showModal({ title: forTasting ? t("pickTitleTasting") : t("pickTitle", { name: guestName(c) }),
+    titleNode: forTasting ? null : titleNode, body, compact: true, picker: true, button: t("cancel"), buttonClass: "gold" });
 }
 // After every move: the order cards' buttons, the glow for the selected dish, and the cards' fit in the scene.
 function refreshOrders() {
