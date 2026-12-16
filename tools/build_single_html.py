@@ -41,9 +41,15 @@ SIZE_UI = {"ui_wok.png": 560, "ui_awning.png": 800, "ui_cardback.png": 420, "ui_
            "ui_dish_tray.png": 900, "ui_chalkboard.png": 420,
            "ui_price_tag.png": 360,  # 14.4: the market's price tags, shown about 115 wide (a 9-slice)
            "ui_menu_paper.png": 900,  # UI brief v7 (14.16): the serve picker's and the payment card's paper (a 9-slice)
-           # the God of Food's shrine (12/15): the shrine (shown up to 220 tall), the lucky bag and the stew pot (up to 110),
-           # Jay's figurine (up to 220 in a card)
-           "ui_shrine.png": 400, "ui_lucky_bag.png": 240, "ui_mystery_stew.png": 200,
+           # the God of Food's shrine (12/15): the shrine (shown up to 260 tall; the 供奉 page shows its God of Food from it, about
+           # 230 across: 12/16 evening), the lucky bag and the stew pot (up to 110), Jay's figurine (up to 220 in a card)
+           "ui_shrine.png": 1000, "ui_lucky_bag.png": 240, "ui_mystery_stew.png": 200,
+           # the Temple Fair's stall (12/16 evening, the team's six pictures): the stall up to 860 wide, the awning 900, a lantern
+           # 80 x 150, the 已售 board 150 wide, the sold-out board 490, a stand 175
+           "ui_fair_stall.png": 1536, "ui_fair_awning.png": 1600, "ui_fair_lantern.png": 480, "ui_fair_sold.png": 512,
+           "ui_fair_soldout.png": 1200, "ui_fair_stand.png": 600,
+           # the steamer blind box (12/16): whole, its base and lid, shown up to 250 wide in the figurine's card
+           **{f"ui_blindbox_{k}.png": 480 for k in ("closed", "base", "lid")},
            # the figurines (shown up to 220 in a card) and the tools' and rewards' pictures (shown up to 72)
            **{f"figure_{k}.png": 400 for k in ("boke", "feier", "fonda", "jessie", "junyu", "max", "sicheng", "ty", "xiaolong",
                                                 "yuchen", "jay")},

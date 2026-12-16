@@ -1496,7 +1496,7 @@ cells show too (until now the pantry showed "…" alone).
 - The publish copy (scratchpad/weirdo_publish) had lost most of its pictures to the system's clean-up of /tmp; refilled
   with web-sized copies made from art/ (the live artifact never lost any: only changed files are sent).
 
-## A bigger shrine, figurine names hidden until owned, one added taste a dish, rewards' effects once had (12/16)
+## A bigger shrine, figurine names hidden until owned, one added taste a dish, rewards' effects once had, tools likewise (12/16)
 - The user: "这个食神神龛可以再大一点 这个比例". On the computer the shrine is now as tall as the kitchen row (260, the
   stove's height; the gold plaque's foot level with the stove's), in its own proportions: ui_shrine.png has clear margins
   around the drawing (15.2% above, 14.8% below, 16% at each side), so style.css draws the picture 142.9% of its box's
@@ -1525,3 +1525,181 @@ cells show too (until now the pantry showed "…" alone).
   test_shrine 88 checks (11 new: one added taste, the merge, the next morning, the fair's and the collection's names,
   rewards' effects hidden until had, kept when used up, after a reload and from an older save), test_tasting 64,
   test_smooth 35, all passing in both languages.
+- The user: "魔法厨具也是拥有以后才显示功效". The tools already did (since 12/15 night: ？？？, a grey picture and
+  供奉够了才揭晓它的本事 on the 供奉 and 魔法厨具 pages until the offerings reach a tool). The one place that still told a locked
+  tool's name and rule was the Tool Recharge Ticket ("当天有效，调味罐不用充能"): until the jar is owned its effect reads
+  only 当天有效 and "nothing to recharge" names no jar (keys `rechargeEffectNoJar` and `rechargeNoneNoJar`, used by
+  `itemWords` and `rechargeNoneText`). test_shrine now has 96 checks (8 new: a new game starts with no tool, both pages
+  show only ？？？ and the hidden line with no tool's name or effect anywhere, the card and the page once one is owned, and
+  the ticket's words before and after the jar).
+- Asked whether the locked tools' line should read as the bag rewards', the user: "改成一样". `toolHiddenEffect` is now
+  拥有以后才会显示它的功效 (English "Its effect shows once you own it", as the rewards' "...once you have had one"), on the
+  魔法厨具 page and under 下一件：？？？ on the 供奉 page; test_shrine 97 checks (one more: the two Chinese lines are the same).
+
+## The steamer blind box, the figurine cards, the counter chosen by the player, the fair's lines, the red dots (12/16)
+- The team's brief (pasted 12/16): a figurine bought at the Temple Fair settles everything at once (coins, collection,
+  counter, class photo) and saves before anything is shown, so a skip, a click too many or a reload never charges or
+  draws again; the economy, the odds, the collection rules and the hidden figurine's conditions are unchanged.
+  - A mystery box opens the steamer first, in the same card (js/game.js `figShowPlay`, about 2.4 s; Jay 3.1 s): the
+    steamer drops in and bounces, shakes harder and faster on its foot with steam and a growing gold light at its seam,
+    then turns into its base and lid (the three new pictures art/ui_blindbox_closed / base / lid.png share one frame, so
+    laid on top of each other they make the whole one: checked pixel by pixel, 3% differ, along the seam the light
+    covers), the lid flies off up and right, gold light, steam, stars and confetti come out, the figurine rises out of it
+    from 55% to 110% and lands at 100% (only what is above the steamer's front rim shows while it is inside: a CSS mask
+    of the opening), the base sinks and fades, and the result's words come one after another. 点击跳过 at the bottom
+    skips to the result; the button waits 0.35 s after a skip, so the skipping tap's click never closes the card. The
+    pictures are loaded and decoded first (`preloadArt`; also when the shelf with a steamer is drawn). With
+    prefers-reduced-motion there is no steamer. Everything made for it is removed when it ends or the card closes.
+  - The result card (`buildFigCard`, sized in screen pixels like the day's summary, 470 wide, smaller on a phone or a
+    short screen: `fitFigCard`): 新手办入手！ between two gold stars, the figurine with slow gold rays, five twinkling
+    stars and a 2.5 px float, its name, its line in 「」, 已收藏 n/11 with a bar growing from the old count, 收下！. A
+    face-up classmate opens the same card without the steamer. The last classmate adds 同学手办全部集齐！….
+  - The eleven lines are the team's final words (strings `figQuotes`, by figurine id, both languages), read by the
+    result card, a figurine's page and the counter's bubble.
+  - Jay comes alone in a gold steamer once every classmate is owned (44 coins and the conditions as before): the brief
+    says his name and picture never show before it opens, so the shelf says 神秘盲盒 · 最后一位，会是谁呢？. His opening
+    has one shake more, a 0.4 s pause, a brighter light, more stars and coloured confetti, a gold ring, a bounce on landing
+    and its own chimes (`sfx.jackpot`); the card says 居然是隐藏款！, a gold 隐藏款 tag, 太幸运了！. After it, the whole
+    set's card (first time only): 全员到齐！ / 怪味餐厅，一个都不能少！, the class photo, stars and a little confetti,
+    查看纪念合照 (the photo large; the collection's 查看合照 opens that view again).
+  - The collection: cards of one size, 6 then 5, each row centred (on a phone too), bases and names level (Jessie's
+    picture moved down 6.4% in data/game_data.js `drop`), the 隐藏款 tag in a corner, the hidden one "?" until owned. A
+    click on an owned figurine opens its page (no title or count, 关闭 back to where the page was scrolled).
+- The user (12/16): the counter holds up to 3 figurines the player chooses: one bought goes up while there is room, never
+  by itself once full; the collection's 柜台展示 row orders them (‹ ›) and takes one off (×), and a figurine's page puts
+  it on (with the counter full: which one it replaces). State `fair.display`; an older save shows its newest three. A tap
+  on a counter figurine makes it hop and say its line in a bubble for 2.5 s (one at a time, never taking a click).
+- The user, "位置不太对": the counter's figurines floated level with the steamers' ledge by the door (counterTopY); they
+  stand on the countertop now (`figurineStandY` 97.5% of the scene, the computer and the phone).
+- The user, the fair page: one line for each state (their words: before day 5, no fair, two misses, three misses, open),
+  the steamer and the count when there is no fair, and the odds and the guarantee behind a "?" in the corner.
+- The user, "红点应该直接跳转": the shrine's red dot only shows what is new (lucky bags not seen, a tool unlocked, today's
+  fair not looked at, figurines got) and goes once that page is seen, never for bags or rewards still unused; the shrine
+  opens on the first of these (that order), else where it was last left. State: `bag.seen`, `shrine.toolsSeen`,
+  `fair.figsSeen`, `fair.fairSeen` (a fair's id and its rotations).
+- New Chinese text: tools/fetch_fonts.py again (the Chinese files 1-3 of each font and fonts.css; the old Latin files kept).
+- Tests (scratchpad test pages): test_figs 65 checks (new), test_shrine 99 (its fair checks follow the new cards and
+  counter), test_tasting 64, test_smooth 35, all passing in both languages. The opening was checked frame by frame.
+- The user, the same afternoon: 怎么玩 and the first-time tips should cover the new parts, without what is still hidden.
+  怎么玩 has a fifth tab, 食神与庙会 (the shrine, offerings for magic tools, tasting requests and lucky bags, the fair and
+  figurines: how they work only, never a tool's, item's or figurine's name or effect; its pictures: the shrine, a coin, the
+  lucky bag, the steamer). Five new tips, once each: 食神神龛 (the second morning), 庙会来了！ (the first fair's morning),
+  试吃委托 (the first request's pill), 福袋道具 (the first lucky bag closed outside the shrine), 柜台上的手办 (the first
+  figurine on the counter); the copy of the page and the tips is Claude's draft. Fonts fetched again for 事, 体, 攒.
+  test_figs now 73 checks (the page names nothing hidden; each tip comes at its moment).
+
+## 怎么玩 after the user's picture, the counter's tip, five lines and pair talks, a smaller bubble (12/16 afternoon)
+- The user: "怎么玩里面食神庙会的部分改成参考图这样的". The fifth tab (食神与庙会) opens with a header like their picture:
+  the shrine, 食神神龛 large and 出现**红点**时，记得来看看！ (红点 in red), then three rows: 供奉食神, 试吃委托 and 庙会收藏
+  (their day and count come from the game: {day} = the fair's first day, {figs} = the number of figurines). A page of
+  `howPages` may have `head: { icon, title, sub }`; `boldParts` reads `**bold**`, `==gold==` and `!!red!!`.
+- The user's words for the counter's first-time tip (kept as given): 柜台上的手办 / 柜台最多可以展示 3 个手办。/
+  点一点，听听它们的专属台词！/ 在「手办收藏」中可以更换展示的手办。
+- The user's five lines for each figurine (strings `figQuotes`, an array of five by id; the first one is the figurine's
+  line on the result card and its page) and eight pairs (`figPairs`: Xiaolong×Max, Boke×Junyu, Jessie×Feier,
+  Fangda×Sicheng, Ty×Jay, Yuchen×Jessie, Max×Junyu, Feier×Yuchen). A tap on a counter figurine: one of its five,
+  never the one it said last (`figLastLine`); with its partner on the counter too, 30% of the time
+  (`figurinePairChance` in data/game_data.js) their talk instead, the second bubble 2.4 s after the first, never both at
+  once (`figPairTalk`). No rewards. The English lines beyond the team's first one, and the pairs, are Claude's
+  translations.
+- The user's bubble brief (about half the size, about the tips' text or smaller): 14px body font, weight 600, in the
+  stage's pixels so it scales with the game once (18px on a phone, whose tips are 21px), as wide as its words and two
+  lines at most (`text-wrap: balance`), cream with a thin warm-brown border and a light shadow, its tail at the
+  figurine, right above it, floating up as it comes, gone after 2.5 s; none while a first-time tip is up.
+
+## The Temple Fair as a stall; the shrine's four pages after the user's pictures (12/16 evening)
+- The user's brief for the fair (their mock-up picture didn't come; the stall followed the brief, then their fair page
+  picture of the four below): one wooden stall (`drawFairPage`): a red and yellow awning drawn by the game
+  (`awningSvg`), a red lantern at each side, a warm spotlight over each place, the figurines on wooden stands on one
+  shared shelf, under each its name and one red button with a coin, the price and 买下. Not enough coins: the button
+  greys and says 还差 N 金币; the figurine keeps its colours.
+  - Back from a result card, the place bought is empty: a red 已售 board drops on two strings and swings to a stop, a
+    gold ✓ by the name, its spotlight dims (`stallSold`). A mystery box's figurine never goes back on the shelf.
+  - All sold: the lights dim, the lanterns sway, 今日售罄！ and 今天生意真好，连最后一个都被带走啦！ come down in the middle,
+    once a batch (`today.soldOutShown`).
+  - The opening, once a fair (`today.introShown`): the awning unrolls, the lanterns light one after the other, the
+    places pop up 0.12 s apart.
+  - The foot (`fairFoot`): 关闭 (red when alone, cream beside another); with summon tickets a gold 换一批 ×N (the real
+    count; 开庙会 / 召唤隐藏款 when that is what it does); sold out and no ticket: 下次再逛; everything collected:
+    查看收藏. 换一批 (`stallRefresh`): the awning's cloth comes down over the shelf, the ticket is used and the new stock
+    saved behind it, the cloth rolls up and the new figurines pop up; the buttons wait meanwhile (`stallBusy`), so one
+    ticket a time.
+  - A summon ticket on a fair sold out brings a new batch (`fairSummonPlan` "restock", the user's brief: 如果仍拥有召唤券，
+    则允许玩家使用召唤券换一批); the sheet only had it open a fair or change the unsold face-up figurines.
+  - With reduced motion none of these animations play.
+- The user, four pictures of the shrine's pages:
+  - 魔法厨具 (`drawToolsPage`): a row each: picture, name, one line of what it does (`toolLine_*`), on the right the uses
+    left today (green, 1/1) and how it is used (托盘使用 / 自动生效 / 失败时触发) or a 使用 button (the converter and the
+    juicer); ▼ opens the whole rule. A locked tool: ？？？ and 拥有以后才会显示它的功效.
+  - 福袋道具 (`drawItemsPage`): on the left the lucky bags (×N, 打开福袋, or 完成试吃委托就能得到福袋。) and the six rewards
+    in two rows of three (picture, name, ×N; a click picks one, a gold edge); on the right the one picked: a large
+    picture, its name, what it does, a small note and its button (使用, or why not: 暂无可充能厨具…; the Lucky Seasoning
+    Ticket: 调味时使用). The recharge ticket's words are their picture's: 为今天已用完次数的厨具恢复 1 次使用机会。, and its
+    note 调味罐除外 shows only once the jar is owned (`itemNote`).
+  - 手办收藏 (`drawFigsPage`): 柜台展示 n/3 and 点手办，摆上柜台 over a wooden shelf with three stands (a gold + on an
+    empty one, ‹ × › over a figurine on it), 已收藏 n/11 with a bar and its percent, the cards (one not owned is a soft
+    silhouette with no name, the hidden one "?"), 集齐 11 款，解锁全员合照 (then the class photo's button).
+  - 庙会: 明早收摊 at the top while the fair is open (the state lines stay for the other days), and the "?" by the coins
+    opens a bubble (`fairHelp`): 庙会什么时候开？, three rows (from day 5: 20% each morning; every food unlocked: 50%;
+    three mornings without: the fourth for sure) and 手办仅供收藏。这次没买到，以后还有机会遇见。; a tap anywhere else closes it.
+- Fonts fetched again for the new Chinese characters: the Chinese text now needs four files of each font
+  (noto-sans-sc-game-1..4, zcool-kuaile-game-1..4; the old Latin files kept).
+- Tests (scratchpad test pages): test_figs 99 checks, test_shrine 100, test_tasting 64, test_smooth 35, all passing in
+  both languages. The phone views were checked as still pictures; the animations were checked frame by frame on the
+  computer's layout.
+
+## The Temple Fair stall from the team's six pictures; 供奉 once every tool is owned; the user's words for three tips (12/16 night)
+- The team's brief (pasted, 12/16 night) with six pictures in art/: ui_fair_stall.png (the stall and its counter),
+  ui_fair_awning.png, ui_fair_lantern.png (both sides), ui_fair_sold.png (the small 已售 board), ui_fair_soldout.png (the
+  big board), ui_fair_stand.png (a stand under each place). data/game_data.js `ui.fair` gives each picture's canvas and
+  the box its drawing fills (measured inside the transparent margins), so js/game.js places the drawings themselves
+  (`stallPic`), whatever size the file is. The stall is laid out in the stall picture's own pixels (`STALL`) and drawn in
+  cqw of the stall (a CSS container), so every piece scales with it while the words keep their px sizes. Back to front, as
+  the brief lists: the stall, the spotlights, the stands, the figurines and the steamer, the 已售 boards, the names (on
+  the counter's front edge, cream with a brown outline) and the buttons (on its red front panel: the red button got a cream
+  ring so it shows on the red), the lanterns (in front of the posts), the awning (its rod over the posts' tops), the
+  sold-out board. The places stand at 1/6, 1/2 and 5/6 of the cloth (fewer: evenly spread); each figurine's base foot
+  (at 99% of its picture; Jessie's `drop`) stands on its stand's top. The words on the boards are the game's, in the
+  game's language. Coins short: the button light brown-grey with 还差 X 金币, the figurine in its colours.
+  - Size (`fitShrine`, the card's `fit`): the stall 93% of the page's width, the card within 85% of the screen's height
+    (a short screen, a phone held sideways: the stall narrower, up to the card's own limit); no scroll bar. The buy
+    buttons are 156 x 46, smaller on a narrow stall.
+  - The opening (once a fair, natural or summoned; `today.introShown`): it waits for the stall's pictures to decode, then
+    0.95 s: the stall rises and fades in, the awning unrolls (a clip, never a stretch), the lanterns light one after the
+    other, the stands, figurines and spotlights come 0.12 s apart (90% -> 105% -> 100%), then the words, the stars around
+    the steamer and the lanterns' slow sway; the buttons wait for it. A hover lifts a place's figurine about 4px.
+  - Buying: the figurine (or steamer) hops on its stand (0.34 s, nothing else bought meanwhile), then its card as before.
+    Back on the fair it leaves its stand and the 已售 board drops from under the awning (0.3 s) and swings twice (5° at
+    most) to a stop; the stand stays, the spotlight dims to 60%, the name stays, the price and button go.
+  - Sold out (once a batch; `today.soldOutShown`): after the last board, the spotlights dim, the lanterns sway, the small
+    boards fade, the big board drops in with a little bounce (今日售罄！) and its line under it (about 1 s). Then only
+    下次再逛, in the middle, whatever tickets there are.
+  - The summon ticket, strictly the sheet's two uses (`fairSummonPlan`): no fair today: open one (召唤庙会; every classmate
+    owned: Jay's); a fair open: change only its unsold face-up figurines (换一批 ×N), never the steamer, never what is
+    sold; sold out, only the steamer left, or no other classmate to bring: nothing, and the ticket stays. My 12/16 call that
+    a sold-out fair could be restocked with a ticket is gone (the brief: 售罄后不允许通过召唤券重新补货). 换一批: a striped
+    cloth (drawn by the game, in line with the awning's stripes) comes down from under the awning, the change is saved
+    and the new figurines loaded behind it, then it rolls up and only the changed places pop up (about 1 s, one ticket).
+  - Every figurine collected: the stall lit with 全员到齐！ and 11 款手办，全部收入囊中！, 关闭 and 查看收藏.
+  - The brief's words: 第5天起，庙会就有机会开张啦！ / 今天摊主没来，明天再来看看吧！ / 明天庙会一定开张！ (the brief lists no
+    line for two misses in a row: those days show the normal line), 明早收摊 while open, the box is 蒸笼盲盒 (Jay's too; his
+    "最后一位，会是谁呢？" on hover), the "?" bubble ends with 召唤券只能更换未售出的明面手办，不能更换盲盒或补充已售商品。
+  - With reduced motion none of it plays. The publish copy shrinks the pictures (stall 1536, awning 1600, lantern 480,
+    已售 512, sold-out 1200, stand 600 longest side); tools/build_single_html.py has the same in SIZE_UI.
+- The user's picture for 供奉 once every tool is owned ("供奉完了之后的界面参考中间是包子食神", `drawOfferDone`): the God
+  of Food in the middle, taken from the shrine's picture (`ui.shrineGod`: the bun and its halo; no picture of him alone
+  exists) in a gold round frame with rays behind, a gold ring through the five tools (the first one unlocked on top, then
+  clockwise), each with its name and how many times it was used this game (`toolUseCounts`, from the game's log: an
+  infusion, a failure the spoon gave back, a paid retry of the jar, a conversion, a juicer's rule-out), 五件厨具已集齐 and
+  累计供奉 N 金币, 关闭. The shrine's picture is now 1200 tall in the publish copy and 1000 in the one-file build (the
+  bun is shown enlarged).
+- The user's words for three first-time tips, kept as given: 试吃委托 (用客人指定的食材，做一道新菜！/ 端给这位客人，就能获得一个
+  福袋。), 福袋道具 (暂时用不上？先存起来吧！/ 随时可以在「食神神龛」中查看和使用。// 至于道具有什么妙用，拿到就知道啦！), 食神神龛
+  (食神喜欢金币，也喜欢送礼！/ 累计供奉金币，就能获得神秘魔法厨具。// 福袋、庙会和手办收藏都在这里噢！); the English is Claude's.
+- New Chinese text: fonts fetched again for 囊 (the Chinese files 1, 3 and 4 of each font and fonts.css; the old Latin
+  files kept).
+- Tests (scratchpad test pages): test_figs 115 checks (the stall's pictures and places, the hop, the board, sold out with
+  only 下次再逛, a ticket kept when sold out, 换一批 changing only the unsold face-up one, 召唤庙会, 全员到齐！, the 供奉
+  page's ring and counts, the three tips' words), test_shrine 101, test_tasting 64, test_smooth 35, all passing in both
+  languages, and test_figs and test_shrine on the one-file build too. The animations were checked frame by frame on the
+  computer's layout; the phone (upright and sideways) as still pictures.

@@ -51,8 +51,26 @@ window.GAME_DATA = {
     // The team's sheet of 12/15 (js/game.js, the shrine section): the God of Food's shrine (where the kitchen's chalkboard
     // was, and its window), the lucky bag a tasting request gives, and the mystery stew's pot.
     shrine: "ui_shrine.png",
+    // the God of Food inside it (the bun and its halo), for the 供奉 page once every tool is owned (the user's picture of 12/16
+    // evening): the picture's canvas and that square of it
+    shrineGod: { size: [1086, 1448], box: [300, 500, 730, 930] },
     luckyBag: "ui_lucky_bag.png",
     mysteryStew: "ui_mystery_stew.png",
+    // The steamer blind box (the team's pictures, 12/16): whole, its empty base and its lid. The three share one frame
+    // (same size, the lid and the base drawn where they sit on the whole one), so laid on top of each other they make it.
+    blindBox: { closed: "ui_blindbox_closed.png", base: "ui_blindbox_base.png", lid: "ui_blindbox_lid.png" },
+    // the Temple Fair's stall (the team's six pictures and brief, 12/16 evening): each picture's canvas and the box its
+    // drawing fills inside its transparent margins (measured), so js/game.js places the drawing itself, whatever size the
+    // file is (the publish copy and the one-file build shrink them); the steamer is blindBox.closed's picture
+    fair: {
+      stall:   { file: "ui_fair_stall.png",   size: [1536, 1024], box: [94, 63, 1440, 961] },
+      awning:  { file: "ui_fair_awning.png",  size: [2172, 724],  box: [9, 164, 2163, 540] },
+      lantern: { file: "ui_fair_lantern.png", size: [887, 1774],  box: [6, 106, 871, 1674] },
+      sold:    { file: "ui_fair_sold.png",    size: [1536, 1024], box: [137, 80, 1398, 939], text: [200, 427, 1336, 877] },
+      soldout: { file: "ui_fair_soldout.png", size: [2896, 724],  box: [378, 0, 2517, 663], text: [466, 304, 2429, 575] },
+      stand:   { file: "ui_fair_stand.png",   size: [1774, 887],  box: [163, 302, 1610, 654], face: 416 }, // (face: the middle of its top)
+      steamer: { file: "ui_blindbox_closed.png", size: [1254, 1254], box: [167, 111, 1076, 1176] }
+    },
     // the five magic tools and the bag rewards (the team's pictures, 12/15; a missing one falls back to an icon the game
     // draws). The summon ticket takes the God of Food's blessing (item_blessing.png: the reward the sheet had before it).
     toolArt: { infuser: "tool_flavor_smoker.png", spoon: "tool_tasting_spoon.png", jar: "tool_seasoning_jar.png",
@@ -130,6 +148,9 @@ window.GAME_DATA = {
     // (90.9 since 12/12: the kitchen row grew 46px for the bigger stove, the scene is 594 tall instead of 640, and the
     // counter stays on the same line, 540px down, so the customers and their slips stay where they were)
     counterTopY: 90.9,
+    // where the counter's figurines stand (12/16, the user: "位置不太对": at counterTopY they floated level with the ledge of
+    // the steamers by the door; the countertop itself starts 1.8% of the picture lower), in % of the scene like counterTopY
+    figurineStandY: 97.5,
     counterLeftX: 0,
     counterRightX: 100,
     customerScale: 1.2,
@@ -146,7 +167,7 @@ window.GAME_DATA = {
     // are drawn bigger there (landCustomerScale).
     // (12/13: the counter line 88% -> 91% down the scene, the picture 138.5% -> 143.1%, and the classmates 0.55 -> 0.52:
     // some 18px more above their heads, for a taller Serve stamp on a short phone, e.g. an iPhone under Safari's bars)
-    portrait: { sceneBgSize: "auto 143.1%", sceneBgY: "0%", counterTopY: 91, customerScale: 0.52, roomyCustomerScale: 0.66, landCustomerScale: 0.85, doorArea: 3 },
+    portrait: { sceneBgSize: "auto 143.1%", sceneBgY: "0%", counterTopY: 91, figurineStandY: 97.5, customerScale: 0.52, roomyCustomerScale: 0.66, landCustomerScale: 0.85, doorArea: 3 },
     // If sceneBg is missing, the back wall is the top part of the cover instead, down to this fraction of
     // its height, with a drawn counter and floor.
     coverWallFraction: 0.45
@@ -196,15 +217,22 @@ window.GAME_DATA = {
   // The Temple Fair's figurines (the team's sheet of 12/15, tab 04_Temple_Fair: the fair is in the God of Food's shrine), in
   // their order on the collection shelf: the classmates (regular designs, FIGURINE_REGULAR_DESIGNS = 10; key = their picture
   // name, customer_<key>.png) and Jay, the hidden one (hidden: true; HIDDEN_DESIGNS = 1), who is never on a regular shelf or
-  // in a mystery box. name = the name shown (else the classmate's name); art = the figurine's picture in art/ (all eleven
-  // drawn by the team, 12/15; one without art would show the classmate's cover pose on a wooden base instead).
+  // in a classmate's mystery box: once every classmate is owned he comes alone, in a steamer of his own (12/16: his name and
+  // picture stay hidden until it opens). name = the name shown (else the classmate's name); art = the figurine's picture in
+  // art/ (all eleven drawn by the team, 12/15; one without art would show the classmate's cover pose on a wooden base
+  // instead); drop = how far the picture is moved down, in % of its box, so its wooden base stands level with the others'
+  // (Jessie's picture ends 7% above the others' feet).
   figurines: [
     { key: "boke", art: "figure_boke.png" }, { key: "feier", art: "figure_feier.png" }, { key: "fonda", art: "figure_fonda.png" },
-    { key: "jessie", art: "figure_jessie.png" }, { key: "junyu", art: "figure_junyu.png" }, { key: "max", art: "figure_max.png" },
+    { key: "jessie", art: "figure_jessie.png", drop: 6.4 }, { key: "junyu", art: "figure_junyu.png" }, { key: "max", art: "figure_max.png" },
     { key: "sicheng", art: "figure_sicheng.png" }, { key: "ty", art: "figure_ty.png" }, { key: "xiaolong", art: "figure_xiaolong.png" },
     { key: "yuchen_wang", art: "figure_yuchen.png" },
     { key: "jay", name: "Jay", art: "figure_jay.png", hidden: true }
   ],
+
+  // two figurines of a pair (the strings' figPairs) on the counter: a tap on either starts their little talk this often (the
+  // user, 12/16: 30%); otherwise one of the tapped figurine's five lines
+  figurinePairChance: 0.3,
 
   counterSlotsFallback: 3, // only used if COUNTER_CAPACITY is missing from the Economy sheet
 

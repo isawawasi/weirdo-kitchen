@@ -307,6 +307,11 @@ const sfx = (() => {
     success() { [523, 659, 784, 1047].forEach((f, i) => tone(f, i * .08, .32, "triangle", .12)); },
     fail() { tone(196, 0, .4, "sawtooth", .06, 98); noise(.05, .35, .06, 600); },
     fanfare() { [[523, 0], [659, .1], [784, .2], [1047, .32], [1319, .44]].forEach(([f, s]) => tone(f, s, .45, "triangle", .11)); },
+    // the hidden figurine (12/16): the fanfare and a run of bright chimes after it
+    jackpot() {
+      [[523, 0], [659, .1], [784, .2], [1047, .32], [1319, .44]].forEach(([f, s]) => tone(f, s, .45, "triangle", .11));
+      [1568, 1976, 2349, 2637, 3136].forEach((f, i) => tone(f, .6 + i * .07, .5, "sine", .06));
+    },
     tick() { tone(600 + Math.random() * 300, 0, .03, "square", .025); },
     pop() { tone(660, 0, .09, "sine", .1, 990); },
     refuse() { tone(260, 0, .14, "square", .05); tone(200, .12, .18, "square", .05); },
@@ -575,7 +580,7 @@ function freshState(pool) {
     // the rewards kept, the pairs ruled out by the juice / the juicer, the dishes seen through the recipe lens
     // ({ dish, food }), and the Temple Fair (the morning check, the misses in a row, today's shelf, the figurines seen and
     // owned, in the order bought, and the class photo)
-    shrine: { given: 0 },
+    shrine: { given: 0, toolsSeen: 0 }, // (toolsSeen: the tools the 魔法厨具 page last showed, for its red dot: 12/16)
     toolUses: { day: 1 },
     bags: [],
     items: freshItems(),
@@ -591,6 +596,7 @@ function freshState(pool) {
 // Clear the table for a new or loaded game: popups, customers, Jay's trips, dice.
 function resetTable() {
   modalQueue.length = 0;
+  hideFigBubble();
   pantryTaste = "all";
   roadHold = 0; // an unlock celebration that was open is gone with its popup
   roadSnap = null;
@@ -714,6 +720,9 @@ function loadGame(save) {
     + (Array.isArray(old.marketPicks) ? old.marketPicks.length : old.marketPick ? 1 : 0);
   for (const k of ["tastingDay", "tastingPick", "marketPick", "tastingPicks", "marketPicks"]) delete state[k];
   state.shrine = { given: Math.max(0, Math.floor(Number(old.shrine && old.shrine.given) || 0)) };
+  // (the tools the 魔法厨具 page last showed, 12/16: a save from before has seen those it has)
+  state.shrine.toolsSeen = old.shrine && Number.isFinite(old.shrine.toolsSeen) ? Math.max(0, Math.min(TOOLS.length, old.shrine.toolsSeen))
+    : TOOLS.filter(x => toolOwned(x.id)).length;
   if (!state.toolUses || typeof state.toolUses !== "object") state.toolUses = { day: state.day };
   state.items = Object.fromEntries(ITEM_IDS.map(id => [id, Math.max(0, Math.floor(Number(old.items && old.items[id]) || 0))]));
   // the rewards ever had (12/16): a save from before knows those it holds and those its log shows taken from a bag
@@ -726,6 +735,12 @@ function loadGame(save) {
     seen: figKeys(f0 && f0.seen), owned: [...new Set(figKeys(f0 && f0.owned))], photo: !!(f0 && f0.photo),
     today: f0 && f0.today && Number.isFinite(f0.today.day) && Array.isArray(f0.today.slots)
       ? { ...f0.today, slots: f0.today.slots.filter(x => x && figBy(x.key) && ["fig", "box", "jay"].includes(x.kind)) } : null };
+  // the counter's figurines in their order (12/16, the player's choice; a save from before shows its newest), and what the
+  // red dots last saw: the collection's size (a save from before has seen it) and the fair
+  const own = state.fair.owned, cap = counterCap();
+  state.fair.display = Array.isArray(f0 && f0.display) ? [...new Set(f0.display.filter(k => own.includes(k)))].slice(0, cap) : cap ? own.slice(-cap) : [];
+  state.fair.figsSeen = f0 && Number.isFinite(f0.figsSeen) ? Math.max(0, Math.min(own.length, f0.figsSeen)) : own.length;
+  state.fair.fairSeen = f0 && typeof f0.fairSeen === "string" ? f0.fairSeen : null;
   const waiting = state.counter.filter(Boolean).slice(0, COUNTER_SLOTS); // fit the counter to this version's spots
   state.counter = Array.from({ length: COUNTER_SLOTS }, (_, i) => waiting[i] || null);
   // today's arrivals = served + waiting (saves made before 12/9 also counted swaps; a roll under way had not come)
@@ -733,7 +748,7 @@ function loadGame(save) {
   const ids = [...state.inventory, ...state.pot.filter(Boolean), ...state.dishes, ...waiting].map(x => x.id || 0);
   nextId = Math.max(save.nextId || 1, ...ids.map(id => id + 1), ...(Array.isArray(old.bags) ? old.bags : []).map(b => (Number(b && b.id) || 0) + 1));
   state.bags = (Array.isArray(old.bags) ? old.bags : []).map(b => ({ id: Number.isFinite(b.id) ? b.id : newId(),
-    options: Array.isArray(b.options) && b.options.length && b.options.every(id => ITEM_IDS.includes(id)) ? b.options : null }));
+    options: Array.isArray(b.options) && b.options.length && b.options.every(id => ITEM_IDS.includes(id)) ? b.options : null, seen: !!b.seen }));
   for (let i = 0; i < pending; i++) state.bags.push({ id: newId(), options: null });
   logAction("game_resume", { savedAt: new Date(save.savedAt || Date.now()).toISOString() });
   setSwapNudge(false);
@@ -2233,7 +2248,9 @@ function startNextDay() {
   setBottomTab("market"); // the morning market
   setRollCaption(null);
   render();
-  if (fair) { toast(t("fairOpenToast")); for (const id of ["shrine-btn", "shrine-spot"]) if ($(id)) bumpEl($(id)); }
+  // (12/16: the shrine's tip on the second morning, after the first day's; the fair's the first morning one opens)
+  if (state.day >= 2) showTip("shrine", SHRINE_TIP_AT);
+  if (fair) { toast(t("fairOpenToast")); for (const id of ["shrine-btn", "shrine-spot"]) if ($(id)) bumpEl($(id)); showTip("fair", SHRINE_TIP_AT); }
   // Show that the market restocked: the new foods pop onto the shelf. (No message listing them and today's known
   // recipe any more: the shelf shows both. The user, 12/11: "每日新开业的时候 不要弹窗显示会做的菜和食材了 因为市场里都看得到")
   if (fxOn()) document.querySelectorAll("#shop .crate").forEach((c, i) => c.animate(
@@ -2783,7 +2800,7 @@ function drawMemoFigs(page, rec) {
   if (!rec.figs) { page.appendChild(el("p", "memo-none", t("memoFigsOld"))); return; }
   const owned = rec.figs.owned || [];
   if (!owned.length) page.appendChild(el("p", "memo-none", t("memoFigsNone")));
-  page.appendChild(figGrid(owned, figRegular().every(f => owned.includes(f.key))));
+  page.appendChild(figGrid(owned));
   if (rec.figs.photo) page.append(el("h3", "memo-label", t("photoTitle")), classPhoto());
 }
 // 通关记录 (from the cover): every clear, the latest first; "查看总结" opens that game's own summary.
@@ -3086,7 +3103,10 @@ function knownDishRow(r) {
 // ---------- first-time tips ----------
 // Each tip appears once, next to the thing it explains, when its moment comes (the order of
 // the onboarding script). "Got it" closes it and shows the next one; "?" lists them all.
-const TIP_ORDER = ["welcome", "buy", "bell", "cook", "discover", "serve", "sales", "closing", "merge", "dishMerge", "season", "critic", "swap"];
+const TIP_ORDER = ["welcome", "buy", "bell", "cook", "discover", "serve", "sales", "closing", "merge", "dishMerge", "season", "critic", "swap",
+  "shrine", "fair", "tasting", "bag", "counterFigs"]; // (the last five: the shrine's parts, 12/16)
+// the shrine's tips point at it: its picture in the kitchen (the computer), the top bar's button (a phone)
+const SHRINE_TIP_AT = [["#shrine-spot", "left"], ["#shrine-btn", "below"]];
 let tipsSeen = new Set();
 try { tipsSeen = new Set(JSON.parse(localStorage.getItem("wk_tips_seen") || "[]")); } catch (e) {}
 const tipQueue = [];
@@ -3152,6 +3172,12 @@ function tipIcon(kind) {
   else if (kind === "star") box.appendChild(sprite("penStar", "tip-star"));
   else if (kind === "bell") box.innerHTML = BELL_SVG;
   else if (kind === "die") { const d = el("span", "die tip-die"); drawDie(d, 5); box.appendChild(d); }
+  // (12/16: the shrine, the fair's steamer, the lucky bag, the tasting request's icon, a figurine on the counter)
+  else if (kind === "shrine") box.appendChild(pic(D.ui.shrine));
+  else if (kind === "fair") box.appendChild(pic((D.ui.blindBox || {}).closed || ""));
+  else if (kind === "bag") box.appendChild(pic(D.ui.luckyBag));
+  else if (kind === "tasting") box.appendChild(pic(D.ui.tastingIcon));
+  else if (kind === "figure") { const k = state && state.fair ? counterFigs()[0] : null; if (k && figBy(k).art) box.appendChild(pic(figBy(k).art)); }
   return box;
 }
 // One line: its pieces between "|" never break inside (Chinese), "**…**" stressed, "↻" drawn like the slips' swap mark
@@ -3698,6 +3724,7 @@ function fillTastingPill(pill, c) {
     el("i", "tp-sep"), el("span", "tp-go", t(kind === "ready" ? "tastingPillServe" : "tastingPillView")));
   pill.title = t("tastingCardTitle", { name: guestName(c), food: ingName(tt.theme) });
   pill.onclick = e => { e.stopPropagation(); if (kind === "ready") serveClicked(c.id, { tasting: true }); else showTastingCard(c.id); };
+  if (kind === "new") showTip("tasting", [[".tasting-pill.new", "below"], ["#order-rail", "below"]]); // (the first request: 12/16)
 }
 // the bulb at the top right of the head (their picture's own figure data, as for the haggling bubble)
 function placeTastingBulb(bulb, node, c) {
@@ -3797,7 +3824,8 @@ const BAG_REWARDS = [{ id: "juice", key: "JUICE" }, { id: "lens", key: "LENS" },
   { id: "summon", key: "SUMMON" }, { id: "stew", key: "STEW" }, { id: "seasonTicket", key: "SEASON_TICKET" }];
 const ITEM_IDS = BAG_REWARDS.map(r => r.id);
 function freshItems() { return Object.fromEntries(ITEM_IDS.map(id => [id, 0])); }
-function freshFair() { return { checked: 0, misses: 0, today: null, seen: [], owned: [], photo: false }; }
+// (12/16: the counter's figurines in their order, and what the shrine's red dots last saw: the collection's size, the fair)
+function freshFair() { return { checked: 0, misses: 0, today: null, seen: [], owned: [], photo: false, display: [], figsSeen: 0, fairSeen: null }; }
 
 // The tools, the bag rewards, the stew, the bag and the shrine have the team's pictures (data/game_data.js ui.toolArt,
 // ui.itemArt, ui.mysteryStew, ui.luckyBag, ui.shrine, 12/15). These small icons, drawn here, stand in for a picture that
@@ -3840,7 +3868,10 @@ function toolWords(id) {
 }
 function itemWords(id) {
   const r = BAG_REWARDS.find(x => x.id === id);
-  return wordsOf("itemTexts", id, { n: econ(`LUCKY_BAG_${r ? r.key : ""}_QUANTITY`, 3), types: stewTypes(), q: qName(stewQ()) });
+  const w = wordsOf("itemTexts", id, { n: econ(`LUCKY_BAG_${r ? r.key : ""}_QUANTITY`, 3), types: stewTypes(), q: qName(stewQ()) });
+  // (the Recharge Ticket's words never name the jar; its note "调味罐除外" shows only once the jar is owned: a tool's name and
+  // what it does show only once it is owned, the user 12/15 night and 12/16; see itemNote)
+  return w;
 }
 
 // ----- offerings and tools -----
@@ -3866,10 +3897,42 @@ function itemKnown(id) { return itemCount(id) > 0 || (state.itemsKnown || []).in
 
 let shrineTab = "offer";
 const SHRINE_TABS = ["offer", "tools", "items", "fair", "figs"];
-function shrineOpts() { return { cardClass: "shrine-card", custom: done => buildShrine(done) }; }
+function shrineOpts() { return { cardClass: "shrine-card", custom: done => buildShrine(done), fit: fitShrine }; }
+// the fair's stall as large as the card allows (the brief: 90-94% of its width, the card within 85% of the screen's height,
+// no scroll bar): 93% of the page's width, or narrower when the height runs out (a short screen: up to the card's own limit)
+function fitShrine() {
+  const card = $("modal-card"), stall = card.querySelector(".stall"), m = $("modal");
+  if (!stall) return;
+  stall.style.setProperty("--stall-w", "100px"); // (measured small: the rest of the card)
+  const other = card.offsetHeight - stall.offsetHeight, full = stall.parentElement.clientWidth * .93, mh = m.clientHeight;
+  const room = (other + full * STALL.h / STALL.w <= mh * .85 ? mh * .85 : mh - 40) - other;
+  stall.style.setProperty("--stall-w", Math.max(260, Math.min(full, room * STALL.w / STALL.h)).toFixed(1) + "px");
+}
+// The red dots (the user, 12/16: "红点代表新内容未查看，查看后消失"): lucky bags not seen yet, a tool unlocked since the tools
+// page was last open, today's fair not looked at yet (a new fair or new figurines), figurines got since the collection was
+// last open. Seeing the page clears its dot, whatever is still unopened or unused; with no page asked for, the shrine opens
+// on the first of these (that order), else where it was last left.
+function toolsOwnedN() { return TOOLS.filter(x => toolOwned(x.id)).length; }
+function fairStamp(today) { return today ? `${today.id || today.day + today.kind}:${today.ver || 0}` : ""; }
+function shrineNews() {
+  if (!state || !state.fair || !state.shrine) return { bags: 0, tools: false, fair: false, figs: false };
+  const today = fairToday();
+  return { bags: state.bags.filter(b => !b.seen).length, tools: toolsOwnedN() > (state.shrine.toolsSeen || 0),
+    fair: !!today && fairUnsold().length > 0 && state.fair.fairSeen !== fairStamp(today), figs: figsOwned().length > (state.fair.figsSeen || 0) };
+}
+function shrineNewsTab(n = shrineNews()) { return n.bags ? "items" : n.tools ? "tools" : n.fair ? "fair" : n.figs ? "figs" : null; }
+function markShrineSeen(tab) {
+  const n = shrineNews();
+  if (tab === "items" && n.bags) state.bags.forEach(b => { b.seen = true; });
+  else if (tab === "tools" && n.tools) state.shrine.toolsSeen = toolsOwnedN();
+  else if (tab === "fair" && n.fair) state.fair.fairSeen = fairStamp(fairToday());
+  else if (tab === "figs" && n.figs) state.fair.figsSeen = figsOwned().length;
+  else return;
+  saveGame();
+}
 function showShrine(tab) {
   if (!state || state.over) return;
-  if (tab) shrineTab = tab;
+  shrineTab = tab || shrineNewsTab() || shrineTab;
   hideDishTip();
   if (modalQueue[0] && modalQueue[0].cardClass === "shrine-card") return openNextModal();
   if (modalQueue.some(m => m.cardClass === "shrine-card")) return;
@@ -3883,26 +3946,35 @@ function fromShrine(opts, run = null) {
 }
 function buildShrine(done) {
   const f = document.createDocumentFragment();
+  markShrineSeen(shrineTab);
+  const news = shrineNews();
   const head = el("div", "shrine-head"), coins = el("span", "shrine-coins");
   coins.append(uiImg(D.ui.coin), el("b", "", state.coins));
   coins.title = t("statCoins");
   head.append(gameIcon("shrine", "shrine-head-pic"), el("h1", "shrine-title", t("shrineTitle")), coins);
+  if (shrineTab === "fair") head.appendChild(fairHelp()); // (the fair's rules: 12/16)
   const tabs = el("div", "shrine-tabs");
   for (const id of SHRINE_TABS) {
     const b = el("button", "shrine-tab" + (id === shrineTab ? " on" : ""), t("shrineTab_" + id));
     b.type = "button";
     b.setAttribute("aria-pressed", id === shrineTab ? "true" : "false");
-    const mark = id === "items" ? state.bags.length : id === "fair" && fairToday() && fairUnsold().length ? "!" : 0;
-    if (mark) b.appendChild(el("i", "shrine-tab-n", mark));
+    const mark = id === "items" ? news.bags || null : id === "fair" ? (news.fair ? "!" : null) : news[id] ? "" : null; // ("": a dot)
+    if (mark !== null) b.appendChild(el("i", "shrine-tab-n" + (mark === "" ? " dot" : ""), mark));
     b.onclick = () => { shrineTab = id; redrawShrine(); };
     tabs.appendChild(b);
   }
   const page = el("div", "shrine-page " + shrineTab);
   ({ offer: drawOfferPage, tools: drawToolsPage, items: drawItemsPage, fair: drawFairPage, figs: drawFigsPage })[shrineTab](page);
-  const close = el("button", "btn red big shrine-close", t("shrineClose"));
+  let close = el("button", "btn red big shrine-close", t("shrineClose"));
   close.type = "button";
   close.onclick = done;
+  if (shrineTab === "fair") close = fairFoot(done); // (关闭 and 换一批 / 下次再逛 / 查看收藏: 12/16)
   f.append(head, tabs, page, close);
+  renderShrineBtn();
+  // (back from a card opened on this page, a figurine's say: the page scrolled where it was)
+  const keep = shrineScrollKeep && shrineScrollKeep.tab === shrineTab ? shrineScrollKeep.top : 0;
+  shrineScrollKeep = null;
+  if (keep) setTimeout(() => { const pageEl = document.querySelector("#modal-card .shrine-page"); if (pageEl) pageEl.scrollTop = keep; }, 0);
   return f;
 }
 // a card's head (an icon and a title) and its row of buttons ([label, class, onClick, disabled])
@@ -3958,8 +4030,48 @@ function toolGotOpts(tools) {
     return f;
   } };
 }
+// how many times each magic tool has been used this game, counted from its log (the 供奉 page once every tool is owned): an
+// infusion, a failure the spoon gave back, a retry by the jar, a conversion, a juicer's rule-out
+function toolUseCounts() {
+  const n = Object.fromEntries(TOOLS.map(x => [x.id, 0]));
+  for (const l of state.log || []) {
+    if (!l) continue;
+    if (l.action === "infuse") n.infuser++;
+    else if (l.action === "cook" && l.spoon) n.spoon++;
+    else if (l.action === "jar_retry") n.jar++;
+    else if (l.action === "convert") n.converter++;
+    else if (l.action === "rule_out" && l.by === "juicer") n.juicer++;
+  }
+  return n;
+}
+// 供奉 with every tool owned (the user's picture of 12/16 evening): the God of Food (the bun from the shrine's picture) in the
+// middle with rays behind him, a gold ring through the five tools (the first one unlocked on top, then clockwise; their places
+// in style.css), each with how many times it has been used, 五件厨具已集齐 and what was offered in all
+function drawOfferDone(page) {
+  const ring = el("div", "offer-ring"), uses = toolUseCounts(), g = D.ui.shrineGod, god = el("div", "offer-god");
+  ring.append(el("i", "offer-oval"), el("i", "offer-rays"), el("i", "offer-cloud c1"), el("i", "offer-cloud c2"), el("i", "offer-cloud c3"));
+  for (let k = 0; k < 7; k++) ring.appendChild(fsStar("offer-spark s" + k));
+  const pic = uiImg(D.ui.shrine, "offer-god-pic");
+  pic.alt = t("shrineTitle");
+  if (g) {
+    const [x0, y0, x1] = g.box, bw = x1 - x0;
+    Object.assign(pic.style, { width: (g.size[0] / bw * 100).toFixed(2) + "%", left: (-x0 / bw * 100).toFixed(2) + "%", top: (-y0 / bw * 100).toFixed(2) + "%" });
+  }
+  god.appendChild(pic);
+  const given = el("span", "offer-done-given"), [a, b] = t("offerDoneGiven", { n: "\u0001" }).split("\u0001");
+  given.append(a, el("b", "", shrineGiven()), b || "");
+  ring.append(god, el("b", "offer-done-title", t("offerDoneTitle")), given);
+  TOOLS.forEach((x, i) => {
+    const w = toolWords(x.id), m = el("div", "offer-medal m" + i);
+    m.title = w.effect;
+    m.append(gameIcon(x.id, "offer-medal-pic"), el("b", "offer-medal-name", w.name), el("span", "offer-medal-n", t("offerDoneUses", { n: uses[x.id] || 0 })));
+    ring.appendChild(m);
+  });
+  page.appendChild(ring);
+}
 function drawOfferPage(page) {
   const given = shrineGiven(), next = nextTool();
+  if (!next) return drawOfferDone(page);
   const top = el("div", "offer-top"), side = el("div", "offer-side");
   side.appendChild(el("div", "offer-given", t("shrineGiven", { n: given })));
   if (next) {
@@ -3968,7 +4080,7 @@ function drawOfferPage(page) {
     fill.style.width = (Math.max(0, Math.min(1, (given - from) / (next.cost - from))) * 100).toFixed(1) + "%";
     bar.append(fill, el("span", "offer-bar-text", `${given} / ${next.cost}`));
     // (a tool not unlocked yet keeps its name and what it does hidden: the user, 12/15 night, "功效不显示，解锁之后再显示，
-    // 名字也隐藏"; the card that comes with it tells both)
+    // 名字也隐藏"; the card that comes with it tells both. Its line reads as a bag reward's never had, 12/16 "改成一样")
     const nx = el("div", "offer-next"), nw = el("div", "offer-next-words");
     nw.append(el("b", "", t("shrineNext", { name: t("toolHiddenName") })), el("span", "", t("toolHiddenEffect")));
     nx.append(gameIcon(next.id, "offer-next-icon"), nw);
@@ -3996,66 +4108,110 @@ function drawOfferPage(page) {
   }
   page.append(top, track, el("p", "shrine-note", t("shrineNote")));
 }
-// 厨具: each tool, what it does, locked (the total that unlocks it; its name and what it does stay hidden until then) or
-// how many uses are left today; the converter and the juicer are used from here, the others where they apply
+// 魔法厨具 (the user's reference picture, 12/16): a list; a tool: its picture, its name and one line of what it does, on
+// the right today's uses (green, "1/1") over how it is used (托盘使用 / 自动生效 / 失败时触发), or the uses and 使用, and ▼
+// that opens its whole rule under it. A tool not unlocked: ？？？, 拥有以后才会显示它的功效 and the offering that unlocks it.
+let toolOpen = null; // the tool whose whole rule is open
+const CARET_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-7 9z"/></svg>';
+function toolLine(x) {
+  return t("toolLine_" + x.id, { units: x.units || 2, n: econ("JUICER_EXCLUSION_LIMIT", 3) });
+}
 function drawToolsPage(page) {
+  const list = el("div", "tool-list");
   for (const x of TOOLS) {
-    const owned = toolOwned(x.id), w = toolWords(x.id);
-    const row = el("div", "tool-row" + (owned ? " owned" : " locked")), words = el("div", "tool-words"), side = el("div", "tool-side");
-    if (owned) words.append(el("b", "tool-name", w.name), el("span", "tool-effect", w.effect), el("span", "tool-rule", w.rule));
-    else words.append(el("b", "tool-name", t("toolHiddenName")), el("span", "tool-effect", t("toolHiddenEffect"))); // (hidden until unlocked)
-    if (!owned) side.appendChild(el("span", "tool-lock", t("toolLocked", { n: x.cost })));
+    const owned = toolOwned(x.id), w = toolWords(x.id), open = owned && toolOpen === x.id;
+    const row = el("div", "tool-row2" + (owned ? "" : " locked") + (open ? " open" : "")), main = el("div", "tool-main");
+    const words = el("div", "tool-words2");
+    words.append(el("b", "tool-name2", owned ? w.name : t("toolHiddenName")), el("span", "tool-line", owned ? toolLine(x) : t("toolHiddenEffect")));
+    const side = el("div", "tool-side2" + (owned && (x.id === "converter" || x.id === "juicer") ? " with-btn" : ""));
+    if (!owned) side.appendChild(el("span", "tool-lock2", t("toolLocked", { n: x.cost })));
     else {
-      if (x.uses > 0) side.appendChild(el("span", "tool-uses" + (toolLeft(x.id) ? "" : " out"), t("toolUsesLeft", { n: toolLeft(x.id), max: x.uses })));
+      if (x.uses > 0) side.appendChild(el("b", "tool-left" + (toolLeft(x.id) ? "" : " out"), `${toolLeft(x.id)}/${x.uses}`));
       if (x.id === "converter" || x.id === "juicer") {
-        const b = el("button", "btn red tool-use", t("toolUse"));
+        const b = el("button", "btn red tool-use2", t("toolUse"));
         b.type = "button";
         b.disabled = state.over || !toolLeft(x.id);
         b.onclick = () => x.id === "converter" ? showConverter() : showResearch("juicer");
         side.appendChild(b);
-      } else side.appendChild(el("span", "tool-how", t("toolHow_" + x.id)));
+      } else side.appendChild(el("span", "tool-mode", t("toolMode_" + x.id)));
     }
-    row.append(gameIcon(x.id, "tool-icon"), words, side);
-    page.appendChild(row);
+    main.append(gameIcon(x.id, "tool-pic"), words, side);
+    if (owned) {
+      const more = el("button", "tool-more");
+      more.type = "button";
+      more.innerHTML = CARET_SVG;
+      more.title = t(open ? "toolLess" : "toolMore");
+      more.setAttribute("aria-expanded", String(open));
+      more.onclick = () => { toolOpen = open ? null : x.id; keepShrineScroll(); redrawShrine(); };
+      main.appendChild(more);
+    } else main.appendChild(el("i", "tool-more-gap"));
+    row.appendChild(main);
+    if (open) row.appendChild(el("p", "tool-detail", `${w.effect} ${w.rule}`));
+    list.appendChild(row);
   }
+  page.appendChild(list);
 }
-// 道具: the bags waiting, then the six rewards with how many of each
+// 福袋道具 (the user's reference picture, 12/16): on the left the lucky bags (×N, 打开福袋 or how to get one) over a grid of
+// the six rewards (picture, name, ×N; the chosen one outlined in gold); on the right the chosen one large, what it does
+// (拥有以后才会显示它的功效 until had), a note, and its button (使用, or why not, short).
+let itemSel = null;
 function drawItemsPage(page) {
-  const n = state.bags.length, bag = el("div", "bag-row" + (n ? "" : " none")), bw = el("div", "bag-row-words");
-  bw.append(el("b", "", t("itemsBags", { n })), el("span", "", t(n ? "itemsBagsHow" : "itemsBagsNone")));
-  bag.append(gameIcon("bag", "bag-row-pic"), bw);
+  const n = state.bags.length, wrap = el("div", "items2"), left = el("div", "items2-left"), right = el("div", "items2-detail");
+  const bag = el("div", "bag-card2");
+  bag.append(gameIcon("bag", "bag-card2-pic"), el("b", "bag-card2-n", t("itemsBags", { n })), el("i", "bag-card2-sep"));
   if (n) {
-    const b = el("button", "btn red", t("itemsOpen"));
+    const b = el("button", "btn red bag-card2-open", t("itemsOpen"));
     b.type = "button";
     b.onclick = () => openBag(true);
     bag.appendChild(b);
-  }
-  page.appendChild(bag);
+  } else bag.appendChild(el("span", "bag-card2-how", t("itemsBagsNone")));
+  left.appendChild(bag);
+  if (!ITEM_IDS.includes(itemSel)) itemSel = ITEM_IDS.find(id => itemCount(id) > 0) || ITEM_IDS[0];
+  const grid = el("div", "items2-grid");
   for (const id of ITEM_IDS) {
-    const k = itemCount(id), known = itemKnown(id), w = itemWords(id), row = el("div", "item-row" + (k ? "" : " none"));
-    const words = el("div", "item-words"), side = el("div", "item-side");
-    words.append(el("b", "item-name", w.name), el("span", "item-effect", known ? w.effect : t("itemHiddenEffect")));
-    side.appendChild(el("b", "item-count", "×" + k));
-    if (!known) { /* (never had: no button and no how-to yet) */ }
-    else if (id === "seasonTicket") side.appendChild(el("span", "tool-how", t("itemHowSeason")));
+    const k = itemCount(id), cell = el("button", "item-cell" + (id === itemSel ? " on" : "") + (k ? "" : " none"));
+    cell.type = "button";
+    cell.setAttribute("aria-pressed", String(id === itemSel));
+    cell.append(gameIcon(id, "item-cell-pic"), el("b", "item-cell-name", itemWords(id).name), el("i", "item-cell-n", "×" + k));
+    cell.onclick = () => { itemSel = id; redrawShrine(); };
+    grid.appendChild(cell);
+  }
+  left.appendChild(grid);
+  const id = itemSel, k = itemCount(id), known = itemKnown(id), w = itemWords(id), pic = el("div", "item-big");
+  pic.appendChild(gameIcon(id, "item-big-pic"));
+  right.append(pic, el("h3", "item-big-name", w.name), el("p", "item-big-effect", known ? w.effect : t("itemHiddenEffect")));
+  const note = known ? itemNote(id) : "";
+  if (note) right.appendChild(el("p", "item-big-note", note));
+  if (known) {
+    if (id === "seasonTicket") right.appendChild(el("span", "item-big-how", t("itemHowSeason")));
     else {
       const why = k ? itemBlocked(id) : "";
-      const b = el("button", "btn red item-use", t("toolUse"));
+      const b = el("button", "btn red item-big-use", !k ? t("itemNoneYet") : why ? itemWhyShort(id) : t("toolUse"));
       b.type = "button";
       b.disabled = state.over || !k || !!why;
+      if (why) b.title = why;
       b.onclick = () => useItem(id);
-      side.appendChild(b);
-      if (why) side.appendChild(el("span", "item-why", why));
+      right.appendChild(b);
     }
-    row.append(gameIcon(id, "item-icon"), words, side);
-    page.appendChild(row);
   }
+  wrap.append(left, right);
+  page.appendChild(wrap);
+}
+// a reward's small note under what it does (the Recharge Ticket's "调味罐除外", only once the jar is owned: 12/16)
+function itemNote(id) { return id === "recharge" && toolOwned("jar") ? t("itemNote_recharge") : ""; }
+// why a reward can't be used now, short enough for its button
+function itemWhyShort(id) {
+  if (id === "recharge") return t("itemWhy_recharge");
+  if (id === "juice" || id === "lens") return t("itemWhy_research");
+  if (id === "stew") return t("itemWhy_stew");
+  if (id === "summon") return figsComplete() ? t("itemWhy_figsDone") : t("itemWhy_summon");
+  return itemBlocked(id);
 }
 // why a reward can't be used now ("" if it can; the sheet: "canceling or having no valid target consumes nothing")
 function itemBlocked(id) {
   if (id === "summon") return figsComplete() ? t("figsAllDone") : fairSummonPlan() ? "" : t("summonNoChange");
   if (id === "juice" || id === "lens") return researchFoods().length ? "" : t("researchNone");
-  if (id === "recharge") return rechargeTargets().length ? "" : t("rechargeNone");
+  if (id === "recharge") return rechargeTargets().length ? "" : rechargeNoneText();
   if (id === "stew") return stewFoods().length >= stewTypes() ? "" : t("stewNoFoods", { n: stewTypes(), q: qName(stewQ()) });
   return "";
 }
@@ -4353,10 +4509,12 @@ function doLens(run) {
 
 // ----- the Tool Recharge Ticket: one more use today for a tool used today (not the jar, which has no daily limit) -----
 function rechargeTargets() { return TOOLS.filter(x => x.uses > 0 && toolOwned(x.id) && toolUsed(x.id) > 0); }
+// "nothing to recharge", naming the jar only once it is owned (see itemWords)
+function rechargeNoneText() { return t(toolOwned("jar") ? "rechargeNone" : "rechargeNoneNoJar"); }
 function showRecharge() {
   fromShrine({ cardClass: "tool-card recharge-card", custom: done => {
     const f = document.createDocumentFragment(), list = rechargeTargets();
-    f.append(cardHead("recharge", itemWords("recharge").name), el("p", "tc-step", t(list.length ? "rechargePick" : "rechargeNone")));
+    f.append(cardHead("recharge", itemWords("recharge").name), el("p", "tc-step", list.length ? t("rechargePick") : rechargeNoneText()));
     for (const x of list) {
       const row = el("div", "tool-row owned"), w = toolWords(x.id), words = el("div", "tool-words"), b = el("button", "btn red", t("rechargeGo"));
       words.append(el("b", "tool-name", w.name), el("span", "tool-uses out", t("toolUsesLeft", { n: toolLeft(x.id), max: x.uses })));
@@ -4492,7 +4650,8 @@ function openBag(fromHub = false) {
   if (!bag || state.over || modalQueue.some(m => m.cardClass === "bag-card")) return;
   if (!Array.isArray(bag.options) || !bag.options.length) { bag.options = drawBagOptions(); saveGame(); }
   const run = { bag, choice: null };
-  const opts = { cardClass: "bag-card", custom: done => buildBag(done, run) };
+  // (closed outside the shrine: the tip on where the items wait, 12/16)
+  const opts = { cardClass: "bag-card", custom: done => buildBag(done, run), onClick: () => showTip("bag", SHRINE_TIP_AT) };
   if (fromHub) fromShrine(opts); else showModal(opts);
 }
 function buildBag(done, run) {
@@ -4565,7 +4724,19 @@ function figArt(f, cls = "", dark = false) {
     img.onerror = () => { if (img.dataset.plain) return; img.dataset.plain = "1"; img.src = artPath(look); };
     box.append(el("i", "fig-base"), img);
   };
-  if (f.art) { const img = uiImg(f.art, "fig-img"); img.onerror = standIn; box.appendChild(img); } else standIn();
+  if (f.art && dark) {
+    // (one not owned: a soft tan silhouette of its picture, the user's picture of 12/16)
+    const sil = el("i", "fig-sil"), url = `url("${artPath(f.art)}")`;
+    sil.style.webkitMaskImage = url;
+    sil.style.maskImage = url;
+    if (f.drop) sil.style.translate = `0 ${f.drop}%`;
+    box.appendChild(sil);
+  } else if (f.art) {
+    const img = uiImg(f.art, "fig-img");
+    img.onerror = standIn;
+    if (f.drop) img.style.translate = `0 ${f.drop}%`; // (its wooden base level with the others': data/game_data.js)
+    box.appendChild(img);
+  } else standIn();
   return box;
 }
 function figPrice(slot) {
@@ -4598,7 +4769,7 @@ function fairStock(kind) {
       }
     }
   }
-  fr.today = { day: state.day, kind, slots };
+  fr.today = { day: state.day, kind, slots, id: newId() }; // (id: the red dot tells one fair from the next)
   logAction("fair_open", { kind, slots: slots.map(s => s.kind + ":" + s.key).join("|") });
 }
 // the morning's roll (once a day from FAIR_FIRST_DAY, until the collection is complete): FAIR_CHANCE, or
@@ -4617,11 +4788,11 @@ function fairMorning() {
   if (!open) { fr.misses++; return false; }
   fr.misses = 0;
   fairStock("natural");
+  preloadFair();
   return true;
 }
-// What a summon ticket would do now: "open" a fair (none today), "rotate" today's unsold face-up figurines to other
-// classmates, "jay" (every classmate owned, Jay not on today's shelf: a fair of Jay alone), or null: nothing would change,
-// and then the ticket is not used.
+// What a summon ticket would do now: "open" a fair (none today; with every classmate owned, a fair of Jay alone), "rotate"
+// today's unsold face-up figurines to other classmates, or null: nothing would change, and then the ticket is not used.
 function fairRotation(today) {
   const open = today.slots.filter(s => s.kind === "fig" && !s.sold);
   const skip = today.slots.filter(s => s.kind === "fig" || (s.kind === "box" && !s.sold)).map(s => s.key);
@@ -4631,17 +4802,31 @@ function fairRotation(today) {
 function fairSummonPlan() {
   if (!state.fair || figsComplete()) return null;
   const today = fairToday();
-  if (!today) return "open";
-  if (classmatesDone()) return today.slots.some(s => s.kind === "jay") ? null : "jay";
+  if (!today) return "open"; // (every classmate collected: a fair of Jay alone, fairStock)
+  // (a fair open: only its unsold face-up figurines change, never the steamer, and nothing sold comes back: the brief of
+  // 12/16 evening; sold out, only the steamer left or no other classmate to bring: the ticket stays)
   return fairRotation(today).fresh.length ? "rotate" : null;
 }
+// a summon ticket used from its reward page: the fair's page then shows what it did
 function useSummon() {
   const plan = fairSummonPlan();
   if (!itemCount("summon") || !plan || state.over) return;
+  const before = fairToday() ? fairToday().slots.map(s => s.key) : [];
+  summonFair(plan);
+  const now = fairToday();
+  if (plan === "rotate" && now && fxOn() && !reducedMotion()) // (the fair's page shows the cloth rolling up on the new ones)
+    stallReveal = { stamp: fairStamp(now), changed: now.slots.map((s, i) => (s.key !== before[i] ? i : -1)).filter(i => i >= 0) };
+  shrineTab = "fair";
+  goModal(shrineOpts());
+}
+// what a summon ticket does (and saves): a fair opened (Jay's alone once every classmate is owned) or today's unsold face-up
+// figurines changed
+function summonFair(plan) {
   addItem("summon", -econ("ITEM_USE_COST", 1));
   if (plan === "rotate") {
     const today = fairToday(), { open, fresh } = fairRotation(today);
     open.forEach((s, i) => { if (fresh[i]) { s.key = fresh[i]; if (!state.fair.seen.includes(s.key)) state.fair.seen.push(s.key); } });
+    today.ver = (today.ver || 0) + 1; // (new figurines: new for the red dot too)
     logAction("fair_summon", { plan, slots: today.slots.map(s => s.kind + ":" + s.key + (s.sold ? ":sold" : "")).join("|") });
   } else {
     fairStock("summon");
@@ -4650,109 +4835,741 @@ function useSummon() {
   sfx.pop();
   toast(t(plan === "rotate" ? "fairRotated" : "fairSummoned"));
   render();
-  shrineTab = "fair";
-  goModal(shrineOpts());
+  saveGame();
 }
+// ----- a figurine bought (12/16, the team's brief): the steamer blind box opening, the result card, the class photo -----
+// Buying settles everything at once (the coins, the collection, the counter, the class photo) and saves; the cards only
+// show what was settled, so skipping, a click too many or a reload never charges or draws again. A face-up classmate opens
+// the result card at once; a mystery box, and Jay (alone in a steamer of his own once every classmate is owned: his name
+// and picture stay hidden until it opens), open the steamer first.
+// (a figurine's card up or waiting: nothing more is bought meanwhile)
+function figCardUp() { return modalQueue.some(m => m && typeof m.cardClass === "string" && m.cardClass.split(" ").includes("fig-card")); }
 function buyFig(i) {
   const today = fairToday(), slot = today && today.slots[i];
-  if (!slot || slot.sold || state.over || figOwned(slot.key)) return;
+  if (stallBusy || figCardUp() || !slot || slot.sold || state.over || figOwned(slot.key)) return;
   const price = figPrice(slot);
   if (state.coins < price) return;
+  const before = figsOwned().length;
   state.coins -= price;
   slot.sold = true;
   state.fair.owned.push(slot.key);
   if (!state.fair.seen.includes(slot.key)) state.fair.seen.push(slot.key);
+  // (the user, 12/16: a figurine bought goes on the counter while it has room; when it is full the player swaps by hand)
+  const shown = counterFigs();
+  if (shown.length < counterCap()) state.fair.display = [...shown, slot.key];
   const photo = figsComplete() && !state.fair.photo;
   if (photo) state.fair.photo = true;
   logAction("figurine", { kind: slot.kind, key: slot.key, price, owned: figsOwned().length });
+  saveGame();
   bumpCoins();
   render();
-  const reveal = slot.kind === "box", done = classmatesDone() && slot.kind !== "jay";
-  if (reveal || photo || done) {
-    setTimeout(() => sfx.fanfare(), 150);
-    fromShrine({ cardClass: "tool-card fig-got", custom: close => buildFigGot(close, slot, { reveal, done, photo }) });
-  } else { sfx.pop(); redrawShrine(); }
+  stallSold = { stamp: fairStamp(today), slot: i }; // (it leaves and its 已售 board drops when the fair shows again)
+  const card = () => fromShrine(figCardOpts({ key: slot.key, mode: "new", steamer: slot.kind !== "fig", before, after: figsOwned().length, photo,
+    classDone: slot.kind !== "jay" && classmatesDone() && !figsComplete() }));
+  // (the brief of 12/16 evening: the figurine or steamer hops on its stand first; meanwhile nothing else is bought)
+  const item = document.querySelector(`#modal-card .stall-place[data-i="${i}"] .stall-item`);
+  if (!item || !fxOn() || reducedMotion()) return card();
+  stallBusy = true;
+  item.classList.add("hop");
+  document.querySelectorAll("#modal-card .stall-buy, #modal-card .fair-summon").forEach(b => { b.disabled = true; });
+  setTimeout(() => { stallBusy = false; card(); }, 340);
 }
-// a box opened (who was in it), every classmate collected (the hidden one comes next), or Jay bought (the class photo)
-function buildFigGot(close, slot, how) {
-  const f = document.createDocumentFragment(), fig = figBy(slot.key);
-  f.appendChild(el("h1", "tc-title", t(how.photo ? "photoTitle" : how.reveal ? "boxOpened" : "figGotTitle")));
-  if (how.photo) f.append(classPhoto(), el("p", "tc-line", t("photoLine")));
-  else {
-    f.append(figArt(fig, "fig-big"), el("p", "fig-big-name", figName(fig)));
-    if (how.done) f.appendChild(el("p", "tc-line", t("figClassDone")));
+// a figurine's five lines (the user's, 12/16): the first is its own line, on the result card and its page, in the language's
+// quotation marks; the counter says one of the five
+function figLines(f) {
+  const v = (S.figQuotes && S.figQuotes[f.key]) || (LANGS.en.figQuotes && LANGS.en.figQuotes[f.key]);
+  return Array.isArray(v) ? v : v ? [v] : [];
+}
+function figLine(f) { return figLines(f)[0] || ""; }
+function figQuote(f) { const q = figLine(f); return q ? t("figQuoteFmt", { q }) : ""; }
+// a four-pointed gold star (drawn by the game)
+const FS_STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 0C12.9 7.6 16.4 11.1 24 12C16.4 12.9 12.9 16.4 12 24C11.1 16.4 7.6 12.9 0 12C7.6 11.1 11.1 7.6 12 0Z"/></svg>';
+function fsStar(cls = "fs-star") { const s = el("i", cls); s.innerHTML = FS_STAR; return s; }
+// pictures loaded (and decoded) before an animation uses them, so none blinks in; given up after ms
+function preloadArt(files, ms = 1200) {
+  const all = files.filter(Boolean).map(f => { const img = uiImg(f); return img.decode ? img.decode().catch(() => {}) : Promise.resolve(); });
+  return Promise.race([Promise.all(all), new Promise(r => setTimeout(r, ms))]);
+}
+function boxArt() { const b = D.ui.blindBox; return b && b.closed && b.base && b.lid ? b : null; }
+// o: { key, mode: "new" (just got: the title, the collection's count growing, 收下！) or "view" (from the collection: its
+// line, the counter, 关闭), steamer (open the steamer first), before / after (the count), photo (the whole set just
+// collected: the class photo's card comes next), classDone (every classmate collected: the hidden one comes next) }
+function figCardOpts(o) {
+  return { cardClass: "fig-card" + (o.mode === "view" ? " fig-view" : ""), custom: close => buildFigCard(close, o), fit: fitFigCard };
+}
+// The card is sized in screen pixels (--u, like the day's summary: 470 wide, the class photo's 780) and drawn smaller on a
+// narrow screen (a phone: as wide as it allows) or a short one (at most 86% of its height: the brief, no scroll bar and room
+// above and below), down to 55%.
+function fitFigCard() {
+  const card = $("modal-card"), m = $("modal");
+  if (!card.classList.contains("fig-card")) return;
+  card.style.removeProperty("--u");
+  const px = parseFloat(getComputedStyle($("stage")).getPropertyValue("--px")) || 1;
+  const wide = card.classList.contains("fig-photo-view") ? 780 : 470;
+  let u = Math.min(px, (m.clientWidth - 28 * px) / wide);
+  card.style.setProperty("--u", u.toFixed(4) + "px");
+  const room = m.clientHeight * .86, natural = card.offsetHeight;
+  if (natural > room) u = Math.max(px * .55, u * room / natural);
+  card.style.setProperty("--u", u.toFixed(4) + "px");
+}
+function buildFigCard(close, o) {
+  const fig = figBy(o.key), isNew = o.mode === "new", special = !!fig.hidden, bb = boxArt();
+  const steamer = isNew && !!o.steamer && !!bb && fxOn() && !reducedMotion();
+  const f = document.createDocumentFragment(), root = el("div", "fs" + (special ? " special" : ""));
+  const parts = { root };
+  const head = el("div", "fs-head");
+  if (isNew) {
+    const title = el("h1", "fs-title");
+    title.append(fsStar(), el("span", "", t(special ? "figShowHidden" : "figShowNew")), fsStar());
+    head.appendChild(title);
+    if (steamer) head.appendChild(parts.guess = el("p", "fs-guess", t("figShowGuess")));
   }
-  f.appendChild(cardButtons([[t("ok"), "red", close]]));
+  // the stage: gold rays and the shadow behind; the steamer's glow, its base, the figurine (between the base and the lid,
+  // shown only inside the opening while it rises), its lid, the whole steamer (with the light at its seam) on top; stars,
+  // steam and confetti over everything
+  const stage = el("div", "fs-stage"), rays = el("div", "fs-rays"), sparks = el("div", "fs-sparks"), shadow = el("i", "fs-shadow");
+  rays.appendChild(el("i"));
+  for (let i = 0; i < 5; i++) sparks.appendChild(fsStar("fs-spark s" + i));
+  const figwrap = el("div", "fs-figwrap"), figBox = el("div", "fs-fig");
+  figBox.appendChild(figArt(fig, "fs-fig-art"));
+  figwrap.appendChild(figBox);
+  stage.append(rays, shadow);
+  if (steamer) {
+    const back = el("i", "fs-backglow"), baseBox = el("div", "fs-box fs-base"), lidBox = el("div", "fs-box fs-lid");
+    const closedBox = el("div", "fs-box fs-closed"), shake = el("div", "fs-shake"), light = el("i", "fs-light"), seam = el("i", "fs-seam");
+    const steam = el("div", "fs-fx fs-steam"); // (the steam out of the open steamer goes behind the figurine)
+    baseBox.append(uiImg(bb.base), light);
+    lidBox.appendChild(uiImg(bb.lid));
+    shake.append(uiImg(bb.closed), seam);
+    closedBox.appendChild(shake);
+    stage.append(back, baseBox, steam, figwrap, lidBox, closedBox);
+    Object.assign(parts, { back, baseBox, lidBox, closedBox, shake, light, seam, steam });
+  } else stage.appendChild(figwrap);
+  const fx = el("div", "fs-fx");
+  stage.append(sparks, fx);
+  Object.assign(parts, { stage, rays, sparks, shadow, figwrap, figBox, fx });
+  const name = el("p", "fs-name");
+  name.appendChild(el("span", "fs-name-text", figName(fig)));
+  if (special) name.appendChild(el("i", "fs-tag", t("figHiddenTag")));
+  root.append(head, stage, name, el("p", "fs-quote", figQuote(fig)));
+  if (isNew) {
+    parts.prog = figProgress(o.before ?? figsOwned().length, o.after ?? figsOwned().length, figAll().length);
+    root.appendChild(parts.prog.node);
+    if (o.classDone) root.appendChild(el("p", "fs-note", t("figClassDone")));
+  } else if (!state.over && counterCap() > 0 && figOwned(o.key)) root.appendChild(figCounterBox(o));
+  const ok = el("button", "btn red fs-ok", isNew ? t(special ? "figShowLucky" : "figShowOk") : t("figClose"));
+  ok.type = "button";
+  root.appendChild(ok);
+  const run = { done: false, okAt: 0, timers: [], anims: [], parts };
+  ok.onclick = () => {
+    if (!run.done || performance.now() < run.okAt) return; // (never with the click that skipped the animation)
+    figShowStop(run);
+    if (isNew && o.photo) modalQueue.splice(1, 0, figAllOpts()); // (the whole set: the celebration comes next)
+    close();
+  };
+  if (steamer) {
+    root.appendChild(el("p", "fs-skip", t("figShowSkip")));
+    root.classList.add("anim", "intro");
+    root.addEventListener("pointerdown", () => { if (!run.done) figShowSkip(run); });
+    setTimeout(() => figShowPlay(run, o, special), 0); // (once the card is laid out)
+  } else if (isNew && fxOn() && !reducedMotion()) {
+    root.classList.add("pop", "intro");
+    setTimeout(() => { if (!run.done) figShowEnd(run, false); }, 40); // (laid out first, so the words fade in)
+  } else figShowEnd(run, true);
+  f.appendChild(root);
   return f;
 }
-// 庙会: today's shelf, or when the next one may come
-function drawFairPage(page) {
-  const today = fairToday(), plan = fairSummonPlan(), first = econ("FAIR_FIRST_DAY", 5);
-  if (!today) {
-    page.appendChild(el("p", "fair-none", figsComplete() ? t("figsAllDone") : state.day < first ? t("fairNotYet", { n: first }) : t("fairNone")));
-  } else {
-    const jay = today.slots.some(s => s.kind === "jay");
-    page.appendChild(el("p", "fair-line", t(jay ? "fairLineJay" : today.kind === "summon" ? "fairLineSummon" : "fairLine")));
-    const shelf = el("div", "fair-shelf");
-    today.slots.forEach((s, i) => {
-      const fig = figBy(s.key), cell = el("div", "fair-slot " + s.kind + (s.sold ? " sold" : ""));
-      if (s.kind === "box" && !s.sold) { const box = el("div", "fig-art box-art"); box.appendChild(gameIcon("box")); cell.appendChild(box); }
-      else cell.appendChild(figArt(fig));
-      // (the shelf names the figurines it shows, not owned yet too: the user, 12/16 "庙会货架上可以显示名字"; only the
-      // collection keeps ？？？ for those not owned)
-      cell.appendChild(el("b", "fair-name", s.kind === "box" && !s.sold ? t("fairBoxName") : figName(fig)));
-      if (s.kind === "jay") cell.appendChild(el("i", "fig-tag", t("figHiddenTag")));
-      if (s.kind === "box") cell.appendChild(el("span", "fair-sub", s.sold ? t("fairBoxWas") : t("fairBoxSub")));
-      const price = el("div", "fair-price");
-      price.append(uiImg(D.ui.coin), el("b", "", figPrice(s)));
-      const b = el("button", "btn " + (s.sold ? "cream" : "red") + " fair-buy", s.sold ? t("fairSold") : t("fairBuy"));
-      b.type = "button";
-      b.disabled = s.sold || state.over || state.coins < figPrice(s);
-      if (!s.sold && state.coins < figPrice(s)) b.title = t("fairPoor");
-      b.onclick = () => buyFig(i);
-      cell.append(price, b);
-      shelf.appendChild(cell);
-    });
-    page.appendChild(shelf);
-  }
-  if (itemCount("summon") && plan) {
-    const b = el("button", "btn gold fair-summon");
-    b.type = "button";
-    b.append(gameIcon("summon", "fair-summon-icon"), el("span", "", t("fairSummon_" + plan, { n: itemCount("summon") })));
-    b.onclick = useSummon;
-    page.appendChild(b);
-  }
-  page.appendChild(el("p", "shrine-note", t("fairRule", { n: first, a: Math.round(econ("FAIR_CHANCE", 0.2) * 100),
-    b: Math.round(econ("FAIR_CHANCE_ALL_UNLOCKED", 0.5) * 100), m: econ("FAIR_MISS_LIMIT", 3), g: econ("FAIR_GUARANTEE_DAY", 4) })));
+// "已收藏 3/11" and a bar, from n to `after` when go() runs
+function figProgress(n, after, total) {
+  const node = el("div", "fs-progress"), words = el("span", "fs-count"), num = el("b", "fs-num", String(n)), bar = el("i", "fs-bar"), fill = el("i", "fs-fill");
+  words.append(t("figShowCount") + " ", num, el("b", "fs-total", "/" + total));
+  bar.appendChild(fill);
+  node.append(words, bar);
+  const pct = k => (total ? Math.min(100, k / total * 100) : 0) + "%";
+  fill.style.width = pct(n);
+  return { node, go(instant) {
+    if (instant) { fill.style.transition = "none"; fill.style.width = pct(after); num.textContent = after; return; }
+    fill.style.width = pct(after);
+    if (after !== n) setTimeout(() => { if (!num.isConnected) return; num.textContent = after; num.classList.add("bump"); }, 600);
+  } };
 }
-// 手办: the collection, owned ones in colour and the others as black silhouettes; the hidden one is "?" until every
-// classmate is owned; the class photo once Jay is
+// the result: everything still to come shown (one after another, or at once when skipped or without motion)
+function figShowEnd(run, instant) {
+  const p = run.parts;
+  run.done = true;
+  p.root.classList.remove("anim");
+  p.root.classList.add("done", "landed");
+  if (instant) p.root.classList.add("skipped");
+  if (p.prog) p.prog.go(instant);
+  // (the button waits until it shows, and after a skip long enough that the skipping tap's click cannot close the card; a
+  // figurine's page has nothing to skip)
+  run.okAt = !p.prog ? 0 : performance.now() + (instant ? 350 : 420);
+}
+function figShowStop(run) {
+  run.timers.forEach(clearTimeout);
+  run.timers = [];
+  run.anims.forEach(a => { try { a.cancel(); } catch (e) {} });
+  run.anims = [];
+  for (const layer of [run.parts.fx, run.parts.steam]) if (layer) layer.innerHTML = "";
+}
+function figShowSkip(run) {
+  if (run.done) return;
+  figShowStop(run);
+  figShowEnd(run, true);
+}
+// The opening (the brief: about 2.4 s; Jay's longer): 1. the steamer drops in and bounces (0.4 s); 2. it shakes harder and
+// faster on its foot, steam and a growing gold light at its seam (0.75 s; Jay one shake more and a 0.4 s pause); 3. the
+// whole steamer becomes its base and lid (they match it), the lid flies off up and right, gold light from inside, steam,
+// stars and confetti (Jay: more, and a gold ring); 4. the figurine rises out of it from 55% to 110% and lands at 100%
+// (shown only above the steamer's front rim while inside), the base sinks and fades, rays and stars come; 5. the title,
+// name, line, count and button, one after another.
+function figShowPlay(run, o, special) {
+  const p = run.parts, root = p.root;
+  if (run.done || !root.isConnected) return;
+  const bb = boxArt();
+  preloadArt([bb.closed, bb.base, bb.lid, figBy(o.key).art]).then(() => {
+    if (run.done || !root.isConnected) return;
+    const u = parseFloat(getComputedStyle(root).getPropertyValue("--u")) || 1;
+    const A = (node, kf, opt) => { if (!node || !node.animate) return null; const a = node.animate(kf, { fill: "both", ...opt }); run.anims.push(a); return a; };
+    const at = (ms, fn) => run.timers.push(setTimeout(() => { if (!run.done && root.isConnected) fn(); }, ms));
+    const T2 = special ? 960 : 760, HOLD = special ? 400 : 0, T4 = special ? 700 : 560;
+    const t2 = 400, t3 = t2 + T2 + HOLD, t4 = t3 + 320, peak = t4 + Math.round(T4 * (special ? .5 : .56)), t5 = t4 + T4;
+    const box = { x: p.closedBox.offsetLeft, y: p.closedBox.offsetTop, w: p.closedBox.offsetWidth };
+    const bx = fx => box.x + box.w * fx, by = fy => box.y + box.w * fy; // a point of the steamer's frame, in the stage
+    root.classList.add("go");
+    // 1.
+    A(p.closedBox, [{ transform: `translateY(${-50 * u}px)`, opacity: 0, easing: "cubic-bezier(.55,0,.85,.45)" },
+      { transform: "translateY(0)", opacity: 1, offset: .62, easing: "cubic-bezier(.2,.7,.4,1)" },
+      { transform: `translateY(${-7 * u}px)`, offset: .82, easing: "cubic-bezier(.55,0,.85,.45)" }, { transform: "translateY(0)", opacity: 1 }], { duration: 400 });
+    A(p.shadow, [{ opacity: .1, transform: "scaleX(.5)" }, { opacity: 1, transform: "scaleX(1)", offset: .62 },
+      { opacity: .85, transform: "scaleX(.9)", offset: .82 }, { opacity: 1, transform: "scaleX(1)" }], { duration: 400 });
+    // 2.
+    const swing = special ? [0, -3, 3, -4, 4, -5, 5, -5, 5, -5.5, 5, -3, 0] : [0, -3, 3, -4, 4, -5, 5, -4.5, 3, 0];
+    const when = special ? [0, .12, .23, .33, .42, .51, .59, .67, .74, .81, .88, .94, 1] : [0, .16, .31, .44, .56, .66, .75, .84, .92, 1];
+    at(t2, () => {
+      A(p.shake, swing.map((d, i) => ({ transform: `rotate(${d}deg)`, offset: when[i] })), { duration: T2, easing: "ease-in-out", fill: "none" });
+      A(p.seam, [{ opacity: 0 }, { opacity: special ? 1 : .85 }], { duration: T2 + HOLD, easing: "ease-in" });
+      A(p.back, [{ opacity: 0, transform: "scale(.6)" }, { opacity: special ? 1 : .7, transform: "scale(1)" }], { duration: T2 + HOLD, easing: "ease-in" });
+    });
+    [.25, .5, .78].forEach(k => at(t2 + T2 * k, () => sfx.tick()));
+    for (let k = 0; k < (special ? 10 : 7); k++) at(t2 + 140 + k * ((T2 + HOLD - 200) / (special ? 10 : 7)), () =>
+      fsPuff(run, bx(.3 + Math.random() * .4), by(.6), 14 * u + Math.random() * 10 * u, 46 * u + Math.random() * 30 * u, 900, (Math.random() - .5) * 30 * u));
+    if (special) at(t2 + T2, () => A(p.shake, [{ transform: "rotate(0)" }, { transform: "rotate(-1deg)" }, { transform: "rotate(1deg)" },
+      { transform: "rotate(-1deg)" }, { transform: "rotate(0)" }], { duration: HOLD, fill: "none" }));
+    // 3.
+    at(t3, () => {
+      root.classList.add("open");
+      sfx.pop();
+      A(p.lidBox, [{ transform: "none", opacity: 1 }, { transform: `translate(${26 * u}px, ${-118 * u}px) rotate(15deg)`, opacity: 1, offset: .55 },
+        { transform: `translate(${64 * u}px, ${-152 * u}px) rotate(19deg)`, opacity: 0 }], { duration: 420, easing: "cubic-bezier(.2,.75,.35,1)" });
+      A(p.light, [{ opacity: 0, transform: "scaleY(.3)" }, { opacity: 1, transform: "scaleY(1)", offset: .35 }, { opacity: .9, transform: "scaleY(1)" }], { duration: 420 });
+      if (p.guess) A(p.guess, [{ opacity: 1 }, { opacity: 0 }], { duration: 220 });
+      for (let k = 0; k < (special ? 9 : 6); k++) fsPuff(run, bx(.32 + Math.random() * .36), by(.46), 20 * u + Math.random() * 14 * u, 80 * u + Math.random() * 50 * u, 750, (Math.random() - .5) * 70 * u, p.steam);
+      fsBurst(run, bx(.5), by(.48), special ? 13 : 6, special ? 22 : 11, special, u);
+      if (special) fsRing(run, bx(.5), by(.5), 70 * u);
+    });
+    // 4.
+    at(t4, () => {
+      root.classList.add("rise");
+      const up = [{ transform: `translateY(${56 * u}px) scale(.55)`, easing: "cubic-bezier(.15,.75,.35,1)" },
+        { transform: `translateY(${-84 * u}px) scale(1.1)`, offset: special ? .5 : .56, easing: "cubic-bezier(.55,0,.8,.4)" }];
+      A(p.figBox, special ? [...up, { transform: "translateY(0) scale(.98)", offset: .78, easing: "cubic-bezier(.2,.7,.4,1)" },
+        { transform: `translateY(${-12 * u}px) scale(1.01)`, offset: .89, easing: "cubic-bezier(.55,0,.8,.4)" }, { transform: "translateY(0) scale(1)" }]
+        : [...up, { transform: "translateY(0) scale(1)" }], { duration: T4 });
+    });
+    at(peak, () => {
+      root.classList.add("free"); // (out of the steamer: no more mask)
+      A(p.baseBox, [{ transform: "none", opacity: 1 }, { transform: `translateY(${26 * u}px)`, opacity: 0 }], { duration: 260, easing: "ease-in" });
+      A(p.back, [{ opacity: special ? 1 : .7 }, { opacity: 0 }], { duration: 300 });
+      A(p.rays, [{ opacity: 0, transform: "scale(.5)" }, { opacity: 1, transform: "scale(1)" }], { duration: 420, easing: "ease-out" });
+      A(p.sparks, [{ opacity: 0 }, { opacity: 1 }], { duration: 420 });
+      A(p.shadow, [{ transform: "scaleX(1)" }, { transform: "scaleX(.84)" }], { duration: 300 });
+      if (special) sfx.jackpot(); else sfx.fanfare();
+    });
+    // 5.
+    at(t5, () => {
+      figShowEnd(run, false);
+      run.timers.push(setTimeout(() => { if (root.isConnected) figShowStop(run); }, 1300));
+    });
+  });
+}
+// steam: a soft white puff rising from (x, y) and fading
+function fsPuff(run, x, y, size, rise, dur, drift, layer = run.parts.fx) {
+  const node = el("i", "fs-puff");
+  Object.assign(node.style, { left: x - size / 2 + "px", top: y - size / 2 + "px", width: size + "px", height: size + "px" });
+  layer.appendChild(node);
+  const a = node.animate([{ opacity: 0, transform: "translate(0, 0) scale(.5)" },
+    { opacity: .85, transform: `translate(${drift * .3}px, ${-rise * .3}px) scale(.9)`, offset: .25 },
+    { opacity: 0, transform: `translate(${drift}px, ${-rise}px) scale(1.7)` }], { duration: dur, easing: "ease-out" });
+  run.anims.push(a);
+  a.onfinish = () => node.remove();
+}
+// gold stars and paper confetti flying out of the steamer (Jay's: more, and a few colours besides red and gold)
+function fsBurst(run, x, y, stars, papers, special, u) {
+  const colours = special ? ["#D31332", "#F2B33D", "#FFD866", "#4CB4E7", "#6CC24A", "#F28AB2"] : ["#D31332", "#F2B33D", "#FFD866", "#E8473B"];
+  for (let i = 0; i < stars + papers; i++) {
+    const star = i < stars, node = star ? fsStar("fs-bit") : el("i", "fs-paper");
+    const size = star ? (11 + Math.random() * 11) * u : 0, ang = (-160 + Math.random() * 140) * Math.PI / 180;
+    const dist = (80 + Math.random() * 90) * u, dx = Math.cos(ang) * dist, dy = Math.sin(ang) * dist;
+    if (star) Object.assign(node.style, { width: size + "px", height: size + "px", left: x - size / 2 + "px", top: y - size / 2 + "px" });
+    else Object.assign(node.style, { width: 6 * u + "px", height: 10 * u + "px", left: x - 3 * u + "px", top: y - 5 * u + "px", background: colours[i % colours.length] });
+    run.parts.fx.appendChild(node);
+    const spin = (Math.random() < .5 ? -1 : 1) * (180 + Math.random() * 360);
+    const a = node.animate([{ opacity: 1, transform: "translate(0, 0) rotate(0deg) scale(.4)" },
+      { opacity: 1, transform: `translate(${dx}px, ${dy}px) rotate(${spin * .7}deg) scale(1)`, offset: .6 },
+      { opacity: 0, transform: `translate(${dx * 1.1}px, ${dy + (star ? 10 : 40) * u}px) rotate(${spin}deg) scale(${star ? .6 : 1})` }],
+      { duration: 900 + Math.random() * 300, easing: "cubic-bezier(.15,.7,.4,1)", delay: Math.random() * 80 });
+    run.anims.push(a);
+    a.onfinish = () => node.remove();
+  }
+}
+// Jay's soft gold ring spreading from the steamer
+function fsRing(run, x, y, r) {
+  const node = el("i", "fs-ring");
+  Object.assign(node.style, { left: x - r + "px", top: y - r + "px", width: 2 * r + "px", height: 2 * r + "px" });
+  run.parts.fx.appendChild(node);
+  const a = node.animate([{ opacity: .95, transform: "scale(.25)" }, { opacity: 0, transform: "scale(2.3)" }], { duration: 750, easing: "cubic-bezier(.2,.7,.4,1)" });
+  run.anims.push(a);
+  a.onfinish = () => node.remove();
+}
+// a figurine's page (from the collection): 摆上柜台 / 从柜台拿下, or, with the counter full, which one it replaces
+function figCounterBox(o) {
+  const box = el("div", "fs-counter"), list = counterFigs(), on = list.includes(o.key), redo = () => openNextModal();
+  if (o.swap && !on && list.length >= counterCap()) {
+    box.appendChild(el("p", "fs-counter-ask", t("figCounterSwap")));
+    const row = el("div", "fs-swap");
+    for (const k of list) {
+      const f = figBy(k), b = el("button", "fs-swap-btn");
+      b.type = "button";
+      b.append(figArt(f, "fs-swap-art"), el("span", "fs-swap-name", figName(f)));
+      b.onclick = () => { putOnCounter(o.key, k); o.swap = false; redo(); };
+      row.appendChild(b);
+    }
+    const no = el("button", "btn cream fs-counter-btn", t("cancel"));
+    no.type = "button";
+    no.onclick = () => { o.swap = false; redo(); };
+    box.append(row, no);
+  } else {
+    const b = el("button", "btn " + (on ? "cream" : "gold") + " fs-counter-btn", t(on ? "figCounterTake" : "figCounterPut"));
+    b.type = "button";
+    b.onclick = () => { if (on) takeOffCounter(o.key); else if (!putOnCounter(o.key)) o.swap = true; redo(); };
+    box.appendChild(b);
+  }
+  return box;
+}
+// The whole set (the brief: the first time only, after the last figurine's card): 全员到齐！, the class photo, stars and a
+// little confetti, 查看纪念合照 (the photo large; the collection's 查看合照 opens that view again)
+function figAllOpts(view = "all") {
+  const run = { view };
+  return { cardClass: "fig-card fig-all", custom: close => buildFigAll(close, run), fit: fitFigCard,
+    onClick: () => { if (!state.over && !modalQueue.length) modalQueue.unshift(shrineOpts()); } };
+}
+function buildFigAll(close, run) {
+  const f = document.createDocumentFragment(), root = el("div", "fs fs-all done landed skipped"), photo = run.view === "photo";
+  $("modal-card").classList.toggle("fig-photo-view", photo);
+  const title = el("h1", "fs-title");
+  title.append(fsStar(), el("span", "", t(photo ? "figPhotoTitle" : "figAllTitle")), fsStar());
+  if (photo) {
+    const b = el("button", "btn red fs-ok", t("figClose"));
+    b.type = "button";
+    b.onclick = close;
+    root.append(title, classPhoto(), b);
+  } else {
+    const sparks = el("div", "fs-sparks fs-all-sparks"), confetti = el("div", "fs-confetti");
+    for (let i = 0; i < 6; i++) sparks.appendChild(fsStar("fs-spark s" + i));
+    if (fxOn() && !reducedMotion()) {
+      const colours = ["#D31332", "#F2B33D", "#FFD866", "#E8473B"];
+      for (let i = 0; i < 16; i++) {
+        const c = el("i");
+        c.style.cssText = `--x:${4 + Math.random() * 92}%;--c:${colours[i % 4]};--d:${1.6 + Math.random() * 1.2}s;--w:${Math.random() * .6}s;`
+          + `--dx:${(Math.random() - .5) * 60}px;--r:${(Math.random() < .5 ? -1 : 1) * (240 + Math.random() * 300)}deg`;
+        confetti.appendChild(c);
+      }
+    }
+    const b = el("button", "btn red fs-ok", t("figAllPhoto"));
+    b.type = "button";
+    b.onclick = () => { run.view = "photo"; openNextModal(); };
+    const pic = el("div", "fs-all-photo");
+    pic.appendChild(classPhoto());
+    root.append(confetti, sparks, title, el("p", "fs-all-sub", t("figAllSub")), pic, b);
+  }
+  f.appendChild(root);
+  return f;
+}
+// 庙会 (12/16, the user's brief "重新设计食神神龛中的「庙会」页面": one temple fair stall instead of three cards). A wooden
+// stall under a red and yellow awning, a red lantern at each side, a warm spotlight on each place of one shared shelf. A
+// place: the figurine (a steamer for a mystery box or Jay's: what is inside never shows), its name, and one red button with
+// the coin, the price and 买下 (disabled, with 还差 N 金币, when coins are short; the figurine keeps its colours). Bought:
+// after its card, back on the fair, the place is empty, a red 已售 board drops in on its strings and swings still, its
+// light dims; a box's figurine never comes back to the shelf. All sold: the lights dim, the lanterns sway, 今日售罄！ drops
+// in the middle (once a batch). The first look at a fair: the awning unrolls, the lanterns light one after the other, the
+// figurines pop up 0.12 s apart (once a fair). 换一批 (a summon ticket): the awning's cloth comes down over the shelf, the
+// new batch is stocked behind it and saved, the cloth rolls up and the new figurines pop up. States: no fair yet (the
+// state line, the stall shut), open, partly sold, sold out, every figurine collected. The odds, the guarantee, the hours
+// and the collection's rules: the "?" by the coins. Nothing here changes a rule: only how it looks.
+// ----- the Temple Fair's stall (the team's brief and six pictures, 12/16 evening) -----
+// Laid out in the stall picture's own pixels (ui_fair_stall.png, 1536 x 1024: its drawing fills x 94-1440, y 63-961) and
+// drawn in cqw of the stall's box (a CSS container), so every piece keeps its place and scales with the stall; words keep
+// their own sizes. Back to front (the brief): the stall, the spotlights, the stands on the counter's top, the figurines and
+// the steamer, the 已售 boards, the names (on the counter's front edge) and the buttons (on its front panel), the lanterns
+// (in front of the posts), the awning (its rod over the posts' tops), the sold-out board. The places stand at 1/6, 1/2 and
+// 5/6 of the cloth behind them (fewer places: evenly spread).
+const STALL = { x: 94, y: 40, w: 1346, h: 921, cloth: [205, 1325], awning: [67, 40, 1400], lanterns: [150, 1384], lanternY: 262,
+  lanternW: 128, standTop: 652, standW: 270, fig: 350, steamer: 264, soldY: 286, soldW: 230, soldoutY: 300, soldoutW: 760,
+  nameY: 738, btnY: 846, curtain: [178, 250, 1178, 418], stripe: 189.2, stripeAt: 97.6 };
+let stallSold = null;   // { stamp, slot }: the place whose figurine leaves and whose 已售 board drops when the fair shows again
+let stallReveal = null; // { stamp, changed }: after 换一批 the cloth rolls up and only the changed places' figurines pop up
+let stallBusy = false;  // 换一批 under way, or a figurine's hop before its card: no second ticket, nothing else bought
+const sq = v => (v * 100 / STALL.w).toFixed(3) + "cqw"; // the stall's pixels -> cqw of its box
+function stallBox(cls, x, y, w, h) {
+  const d = el("div", "stall-box " + cls);
+  Object.assign(d.style, { left: sq(x - STALL.x), top: sq(y - STALL.y), width: sq(w) });
+  if (h !== undefined) d.style.height = sq(h);
+  return d;
+}
+// one of the fair's pictures (D.ui.fair[key]) in a box that is its drawing: the drawing's left edge at x, its top at y, w wide
+// (the stall's pixels); the picture inside runs over into its transparent margins
+function stallPic(key, x, y, w, cls = "") {
+  const a = D.ui.fair[key], [x0, y0, x1, y1] = a.box, bw = x1 - x0, bh = y1 - y0;
+  const box = stallBox("stall-pic" + (cls ? " " + cls : ""), x, y, w, w * bh / bw), img = uiImg(a.file);
+  img.alt = "";
+  img.draggable = false;
+  Object.assign(img.style, { left: (-x0 / bw * 100).toFixed(3) + "%", top: (-y0 / bh * 100).toFixed(3) + "%",
+    width: (a.size[0] / bw * 100).toFixed(3) + "%", height: (a.size[1] / bh * 100).toFixed(3) + "%" });
+  box.appendChild(img);
+  return box;
+}
+function stallPicH(key, w) { const b = D.ui.fair[key].box; return w * (b[3] - b[1]) / (b[2] - b[0]); }
+// words on a picture (its `text` box: the 已售 board's red middle, the sold-out board's cream one), added by the game in the
+// game's language (the boards carry no words)
+function stallPicText(box, key, cls, text) {
+  const a = D.ui.fair[key], [x0, y0, x1, y1] = a.box, [tx0, ty0, tx1, ty1] = a.text, bw = x1 - x0, bh = y1 - y0;
+  const words = el("span", cls, text);
+  Object.assign(words.style, { left: ((tx0 - x0) / bw * 100).toFixed(3) + "%", top: ((ty0 - y0) / bh * 100).toFixed(3) + "%",
+    width: ((tx1 - tx0) / bw * 100).toFixed(3) + "%", height: ((ty1 - ty0) / bh * 100).toFixed(3) + "%" });
+  box.appendChild(words);
+  return box;
+}
+function fairArtFiles() { return D.ui.fair ? Object.values(D.ui.fair).map(a => a.file) : []; }
+// the stall's pictures and today's figurines loaded early (the brief: nothing blinks in while it animates)
+function preloadFair() {
+  const td = fairToday();
+  preloadArt([...fairArtFiles(), ...(td ? td.slots.map(s => figBy(s.key) && figBy(s.key).art) : [])], 4000);
+}
+// 换一批's cloth: red and yellow stripes in line with the awning's, each with a round foot (drawn by the game: the brief asks
+// not to stretch the awning's picture)
+function curtainSvg() {
+  const [cx, , w, h] = STALL.curtain, sw = STALL.stripe, ry = 34, line = "#3A0C02";
+  let x = ((STALL.stripeAt - cx) % sw + sw) % sw - sw, k = Math.round((x + cx - STALL.stripeAt) / sw), body = "";
+  for (; x < w; x += sw, k++) {
+    const c = k % 2 ? "#FBC512" : "#EE2024", d = k % 2 ? "#E9A60C" : "#C8141B";
+    body += `<path d="M${x.toFixed(1)} -4H${(x + sw).toFixed(1)}V${h - ry - 6}A${sw / 2} ${ry} 0 0 1 ${x.toFixed(1)} ${h - ry - 6}Z" fill="${c}" stroke="${line}" stroke-width="6"/>`
+      + `<path d="M${(x + 8).toFixed(1)} ${h - ry - 40}H${(x + sw - 8).toFixed(1)}V${h - ry - 12}A${sw / 2 - 8} ${ry - 8} 0 0 1 ${(x + 8).toFixed(1)} ${h - ry - 12}Z" fill="${d}" opacity=".55"/>`;
+  }
+  return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">${body}</svg>`;
+}
+const CAL_SVG = n => `<svg viewBox="0 0 40 40" aria-hidden="true"><rect x="4" y="7" width="32" height="29" rx="5" fill="#FFF8EC" stroke="#6E421D" stroke-width="2.5"/>`
+  + `<path d="M4 15h32V12a5 5 0 0 0-5-5H9a5 5 0 0 0-5 5z" fill="#E0443A" stroke="#6E421D" stroke-width="2.5"/>`
+  + `<path d="M13 4v7M27 4v7" stroke="#6E421D" stroke-width="3" stroke-linecap="round"/>`
+  + `<text x="20" y="32" text-anchor="middle" font-family="Baloo 2, sans-serif" font-weight="800" font-size="16" fill="#4A2A12">${n}</text></svg>`;
+const LANTERN_SVG = '<svg viewBox="0 0 60 104" aria-hidden="true"><path d="M30 0v12" stroke="#6E421D" stroke-width="2.5"/>'
+  + '<rect x="18" y="11" width="24" height="9" rx="3" fill="#E2A63A" stroke="#6E421D" stroke-width="2"/>'
+  + '<ellipse cx="30" cy="48" rx="27" ry="30" fill="#D6332B" stroke="#7A1610" stroke-width="2.5"/>'
+  + '<path d="M30 18c-10 8-10 52 0 60M30 18c10 8 10 52 0 60M16 24c-6 12-6 36 0 48M44 24c6 12 6 36 0 48" fill="none" stroke="#9E1F1A" stroke-width="2"/>'
+  + '<ellipse cx="22" cy="36" rx="5" ry="9" fill="#FF8A6E" opacity=".55"/>'
+  + '<rect x="18" y="76" width="24" height="9" rx="3" fill="#E2A63A" stroke="#6E421D" stroke-width="2"/>'
+  + '<path d="M26 85h8l2 16h-12z" fill="#F2C14E" stroke="#B8801C" stroke-width="1.5"/></svg>';
+// the line over a stall with no fair (the brief's words, 12/16 evening): before the first day, a normal day without one,
+// the day before the guarantee
+function fairStateText() {
+  const first = econ("FAIR_FIRST_DAY", 5), g = econ("FAIR_GUARANTEE_DAY", econ("FAIR_MISS_LIMIT", 3) + 1);
+  if (state.day < first) return t("fairStateEarly", { n: first });
+  return state.fair.misses >= g - 1 ? t("fairStateSure") : t("fairStateNone"); // (the morning after g - 1 misses in a row is sure)
+}
+// the page's five states (the brief): no fair yet (the stall shut: the awning rolled up, the lanterns out, the steamer and the
+// collection so far), open, partly sold, sold out, every figurine collected
+function drawFairPage(page) {
+  const today = fairToday(), done = figsComplete(), stamp = today ? fairStamp(today) : "", motion = fxOn() && !reducedMotion();
+  const open = !!today && !done, soldOut = open && today.slots.length > 0 && today.slots.every(s => s.sold);
+  // (the line over the stall: 明早收摊 while a fair is open, the user's picture and the brief; none once every figurine is
+  // collected: the stall says it)
+  if (!done) page.appendChild(el("p", "fair-state" + (today ? " open" : ""), today ? t("fairCloseTomorrow") : fairStateText()));
+  const stall = el("div", "stall " + (done ? "lit done" : open ? "lit" + (soldOut ? " soldout" : "") : "shut"));
+  stall.appendChild(stallPic("stall", 94, 63, STALL.w, "stall-body"));
+  const drop = open && stallSold && stallSold.stamp === stamp ? stallSold.slot : -1;
+  if (open) stallSold = null;
+  const fresh = open && stallReveal && stallReveal.stamp === stamp && motion ? stallReveal.changed : null;
+  stallReveal = null;
+  const showOut = soldOut && !today.soldOutShown && motion; // (the sold-out show: once a batch)
+  if (soldOut && !today.soldOutShown) { today.soldOutShown = true; saveGame(); }
+  if (open) {
+    const n = today.slots.length, [c0, c1] = STALL.cloth, st = D.ui.fair.stand;
+    const surf = STALL.standTop + (st.face - st.box[1]) * STALL.standW / (st.box[2] - st.box[0]); // (the stands' top faces)
+    today.slots.forEach((s, i) => {
+      const cx = c0 + (c1 - c0) * (2 * i + 1) / (2 * n), fig = figBy(s.key), hid = s.kind === "box" || s.kind === "jay";
+      const leaving = i === drop && s.sold && motion, k = fresh ? fresh.indexOf(i) : -1;
+      const place = el("div", "stall-place " + s.kind + (s.sold ? " sold" : "") + (leaving ? " drop" : "") + (k >= 0 ? " fresh" : ""));
+      place.dataset.i = i;
+      place.style.setProperty("--i", i);
+      if (k >= 0) place.style.setProperty("--k", k);
+      place.append(stallBox("stall-spot", cx - 200, 284, 400, surf + 12 - 284), stallPic("stand", cx - STALL.standW / 2, STALL.standTop, STALL.standW, "stall-stand"));
+      if (!s.sold || leaving) {
+        // the figurine on its own wooden base on the stand (its base's foot at 99% of its picture), or the steamer
+        place.appendChild(stallBox("stall-shadow", cx - (hid ? 118 : 100), surf - 15, hid ? 236 : 200, 36));
+        let item;
+        if (hid) {
+          item = stallPic("steamer", cx - STALL.steamer / 2, surf + 8 - stallPicH("steamer", STALL.steamer), STALL.steamer, "stall-item steamer");
+          for (let t2 = 0; t2 < 4; t2++) item.appendChild(fsStar("stall-twinkle t" + t2));
+        } else {
+          item = stallBox("stall-item", cx - STALL.fig / 2, surf + 14 - .99 * STALL.fig, STALL.fig, STALL.fig);
+          item.appendChild(figArt(fig));
+        }
+        place.appendChild(item);
+      }
+      if (s.sold && !(soldOut && !showOut)) {
+        const board = stallPic("sold", cx - STALL.soldW / 2, STALL.soldY, STALL.soldW, "stall-board");
+        place.appendChild(stallPicText(board, "sold", "stall-board-text", t("fairSold")));
+      }
+      // (the shelf names the figurines it shows: the user, 12/16 "庙会货架上可以显示名字"; a steamer's stays hidden until it
+      // opens, Jay's too; a sold place keeps its name, until the fair is sold out)
+      if (!(soldOut && !showOut)) {
+        const name = stallBox("stall-name", cx - 180, STALL.nameY, 360);
+        name.textContent = hid ? t("fairBoxName") : figName(fig);
+        if (hid) name.title = t(s.kind === "jay" ? "fairJaySub" : "fairBoxSub");
+        place.appendChild(name);
+      }
+      if (!s.sold) {
+        const price = figPrice(s), short = Math.max(0, price - state.coins), act = stallBox("stall-act", cx - 185, STALL.btnY, 370);
+        const b = el("button", "btn red stall-buy" + (short ? " short" : ""));
+        b.type = "button";
+        if (short) b.textContent = t("fairNeed", { n: short }); // (not enough coins: 还差 X 金币 on a greyed button, the figurine in colour)
+        else b.append(uiImg(D.ui.coin, "stall-coin"), el("b", "stall-price", price), el("span", "stall-buy-word", t("fairBuy")));
+        b.disabled = state.over || short > 0 || stallBusy;
+        b.onclick = () => buyFig(i);
+        act.appendChild(b);
+        place.appendChild(act);
+      }
+      stall.appendChild(place);
+    });
+    if (soldOut) {
+      const w = STALL.soldoutW, h = stallPicH("soldout", w), x = STALL.x + STALL.w / 2 - w / 2;
+      stall.appendChild(stallPicText(stallPic("soldout", x, STALL.soldoutY, w, "stall-soldout"), "soldout", "stall-soldout-text", t("fairSoldOutTitle")));
+      const line = stallBox("stall-soldout-line", STALL.x, STALL.soldoutY + h + 16, STALL.w);
+      line.appendChild(el("span", "", t("fairSoldOutLine")));
+      stall.appendChild(line);
+      if (showOut) stall.classList.add("soldout-go", ...(drop >= 0 ? ["late"] : []));
+    }
+    const curtain = stallBox("stall-curtain-wrap", ...STALL.curtain), cloth = el("div", "stall-curtain");
+    cloth.innerHTML = curtainSvg();
+    curtain.appendChild(cloth);
+    stall.appendChild(curtain);
+    if (fresh) stall.classList.add("reveal");
+  } else if (done) {
+    // every figurine collected (the brief's fifth state): 全员到齐！ under the lit stall, no more summons
+    const box = stallBox("stall-done", STALL.cloth[0], 330, STALL.cloth[1] - STALL.cloth[0]);
+    box.append(el("b", "stall-done-title", t("fairDoneTitle")), el("span", "stall-done-line", t("fairDoneLine", { n: figAll().length })));
+    for (let t2 = 0; t2 < 5; t2++) box.appendChild(fsStar("stall-twinkle d" + t2));
+    stall.appendChild(box);
+  } else {
+    const bb = boxArt();
+    if (bb) stall.appendChild(stallPic("steamer", STALL.x + STALL.w / 2 - 125, 596 - stallPicH("steamer", 250), 250, "stall-shut-pic"));
+    const pr = stallBox("stall-progress", STALL.x, STALL.btnY, STALL.w);
+    pr.appendChild(figProgress(figsOwned().length, figsOwned().length, figAll().length).node);
+    stall.appendChild(pr);
+  }
+  // the lanterns in front of the posts, lit with a warm glow while the stall is open; the awning (rolled up when shut)
+  STALL.lanterns.forEach((cx, k) => {
+    const side = k ? "r" : "l";
+    if (open || done) stall.appendChild(stallBox("stall-glow " + side, cx - 130, 235, 260, 260));
+    stall.appendChild(stallPic("lantern", cx - STALL.lanternW / 2, STALL.lanternY, STALL.lanternW, "stall-lantern " + side));
+  });
+  stall.appendChild(stallPic("awning", STALL.awning[0], STALL.awning[1], STALL.awning[2], "stall-awning"));
+  page.appendChild(stall);
+  // the opening, once a fair (natural or summoned): after its pictures are decoded (nothing blinks in), the stall rises, the
+  // awning unrolls, the lanterns light, the stands, figurines and spotlights come one after another; the buttons wait for it
+  if (open && !today.introShown) {
+    today.introShown = true;
+    saveGame();
+    if (motion && !fresh) {
+      stall.classList.add("intro-wait");
+      const imgs = [...stall.querySelectorAll("img")];
+      Promise.race([Promise.all(imgs.map(img => img.decode ? img.decode().catch(() => {}) : 0)), new Promise(r => setTimeout(r, 900))]).then(() => {
+        if (!stall.isConnected) return;
+        stall.classList.remove("intro-wait");
+        stall.classList.add("intro", "wait");
+        setTimeout(() => stall.classList.remove("wait"), 950);
+      });
+    }
+  }
+  if (!open) preloadFair(); // (ready for the fair to come)
+}
+// the fair's foot (the brief's table, 12/16 evening): 关闭, and on its right 召唤庙会 / 换一批 ×N with the summon ticket's
+// picture while a ticket would do something, or 查看收藏 once every figurine is collected; sold out: only 下次再逛, whatever
+// tickets there are (a ticket never restocks); one button alone stands in the middle
+function fairFoot(done) {
+  const foot = el("div", "shrine-foot fair-foot"), today = fairToday(), all = figsComplete();
+  const btn = (label, cls, fn) => { const b = el("button", "btn " + cls, label); b.type = "button"; b.onclick = fn; return b; };
+  if (!all && today && today.slots.length && today.slots.every(s => s.sold)) {
+    foot.appendChild(btn(t("fairNextTime"), "red shrine-close2", done));
+    return foot;
+  }
+  const close = btn(t("shrineClose"), "cream shrine-close2", done);
+  foot.appendChild(close);
+  const plan = fairSummonPlan(), tickets = itemCount("summon");
+  let right = null;
+  if (all) right = btn(t("fairSeeFigs"), "gold shrine-foot-btn", () => { shrineTab = "figs"; redrawShrine(); });
+  else if (tickets && plan) {
+    right = el("button", "btn gold shrine-foot-btn fair-summon");
+    right.type = "button";
+    right.append(gameIcon("summon", "fair-summon-icon"), el("span", "", t("fairSummon_" + plan, { n: tickets })));
+    right.onclick = stallRefresh;
+    right.disabled = stallBusy || state.over;
+  }
+  if (right) foot.appendChild(right); else close.className = "btn red shrine-close2";
+  return foot;
+}
+// the "?" by the coins on the fair's page: when a fair comes (from the game's settings), what figurines are for, what a
+// summon ticket can do (the brief's rules bubble)
+function fairHelp() {
+  const wrap = el("span", "fair-help-wrap"), help = el("button", "fair-help", "?"), rules = el("div", "fair-rules");
+  help.type = "button";
+  help.title = t("fairRulesBtn");
+  help.setAttribute("aria-label", t("fairRulesBtn"));
+  help.setAttribute("aria-expanded", "false");
+  rules.hidden = true;
+  // (the user's picture of 12/16: a bubble from the "?", 庙会什么时候开？, a calendar, a basket of food and a lantern before
+  // each case, its chance in red, then what the figurines are for and, the brief of 12/16 evening, what a ticket can do)
+  const v = { n: econ("FAIR_FIRST_DAY", 5), a: Math.round(econ("FAIR_CHANCE", 0.2) * 100), b: Math.round(econ("FAIR_CHANCE_ALL_UNLOCKED", 0.5) * 100),
+    m: econ("FAIR_MISS_LIMIT", 3), g: econ("FAIR_GUARANTEE_DAY", 4) };
+  rules.appendChild(el("h3", "fair-rules-title", t("fairHelpTitle")));
+  const icon = kind => {
+    const box = el("span", "fair-rules-icon");
+    if (kind === "cal") box.innerHTML = CAL_SVG(v.n);
+    else if (kind === "lantern") box.innerHTML = LANTERN_SVG;
+    else { const img = uiImg((D.ui.sumIcons || {}).restock || ""); img.alt = ""; box.appendChild(img); }
+    return box;
+  };
+  for (const [kind, k] of [["cal", 1], ["basket", 2], ["lantern", 3]]) {
+    const row = el("div", "fair-rules-row");
+    row.append(icon(kind), el("span", "fair-rules-when", t("fairHelpWhen" + k, v)), el("i", "fair-rules-sep"), el("b", "fair-rules-chance", t("fairHelpChance" + k, v)));
+    rules.appendChild(row);
+  }
+  const note = el("p", "fair-rules-note");
+  t("fairHelpNote").split("\n").forEach((line, i) => { if (i) note.appendChild(el("br")); note.append(line); });
+  rules.appendChild(note);
+  const ticket = el("p", "fair-rules-ticket");
+  ticket.append(gameIcon("summon", "fair-rules-ticket-pic"), el("span", "", t("fairHelpTicket")));
+  rules.appendChild(ticket);
+  const shut = () => { rules.hidden = true; help.setAttribute("aria-expanded", "false"); document.removeEventListener("pointerdown", away, true); };
+  const away = e => { if (!wrap.isConnected) return document.removeEventListener("pointerdown", away, true); if (!wrap.contains(e.target)) shut(); };
+  help.onclick = e => {
+    e.stopPropagation();
+    if (!rules.hidden) return shut();
+    rules.hidden = false;
+    help.setAttribute("aria-expanded", "true");
+    document.addEventListener("pointerdown", away, true); // (a tap anywhere else closes it)
+  };
+  wrap.append(help, rules);
+  return wrap;
+}
+// 换一批 (a summon ticket while a fair is open: only its unsold face-up figurines change): the cloth comes down from under the
+// awning, the ticket is used and the new figurines saved (and loaded) behind it, then it rolls up and only the changed places'
+// figurines pop up, the sold boards and the steamer as they were. A summon with no fair opens one (its opening plays).
+function stallRefresh() {
+  const plan = fairSummonPlan();
+  if (stallBusy || state.over || !itemCount("summon") || !plan) return;
+  stallBusy = true;
+  const stall = document.querySelector("#modal-card .stall");
+  const cloth = plan === "rotate" && !!stall && fxOn() && !reducedMotion();
+  document.querySelectorAll("#modal-card .fair-summon, #modal-card .stall-buy").forEach(b => { b.disabled = true; });
+  const go = () => {
+    const before = fairToday() ? fairToday().slots.map(s => s.key) : [];
+    summonFair(plan); // (saves)
+    const now = fairToday(), changed = plan === "rotate" && now ? now.slots.map((s, i) => (s.key !== before[i] ? i : -1)).filter(i => i >= 0) : [];
+    const show = () => {
+      if (cloth && now) stallReveal = { stamp: fairStamp(now), changed };
+      redrawShrine();
+      setTimeout(() => { stallBusy = false; const b = document.querySelector("#modal-card .fair-summon"); if (b) b.disabled = state.over; },
+        cloth ? 700 + Math.max(0, changed.length - 1) * 120 : 0);
+    };
+    if (cloth && changed.length) preloadArt(changed.map(i => (figBy(now.slots[i].key) || {}).art), 350).then(show);
+    else show();
+  };
+  if (cloth) { stall.classList.add("curtain"); setTimeout(go, 300); } else go();
+}
+let shrineScrollKeep = null; // { tab, top }: where the shrine's page was scrolled, kept while a card opened from it is up
+function keepShrineScroll() {
+  const pageEl = document.querySelector("#modal-card .shrine-page");
+  shrineScrollKeep = pageEl ? { tab: shrineTab, top: pageEl.scrollTop } : null;
+}
+// 手办收藏 (the user's reference picture, 12/16): the counter's shelf (柜台展示 n/3, 点手办，摆上柜台; three wooden stands, a
+// gold + on an empty one), 已收藏 n/11 with a bar and its percent, the cards (6 + 5; one not owned is a soft silhouette with
+// no name, the hidden one "?"), 集齐 11 款，解锁全员合照, the class photo's button once it is unlocked
 function drawFigsPage(page) {
-  page.appendChild(figGrid(figsOwned(), classmatesDone()));
+  if (counterCap() > 0) page.appendChild(counterRow());
+  page.appendChild(figGrid(figsOwned(), { open: true }));
   if (state.fair.photo) {
     const b = el("button", "btn gold figs-photo", t("figsPhoto"));
     b.type = "button";
-    b.onclick = () => fromShrine({ cardClass: "tool-card fig-got", custom: close => {
-      const f = document.createDocumentFragment();
-      f.append(el("h1", "tc-title", t("photoTitle")), classPhoto(), cardButtons([[t("ok"), "red", close]]));
-      return f;
-    } });
+    b.onclick = () => { keepShrineScroll(); fromShrine(figAllOpts("photo")); };
     page.appendChild(b);
-  }
-  page.appendChild(el("p", "shrine-note", t("figsNote", { n: econ("COUNTER_FIGURINES", 3) })));
+  } else page.appendChild(el("p", "figs-foot", t("figsFoot", { n: figAll().length })));
 }
-function figGrid(owned, revealHidden) {
-  const box = el("div", "figs-wrap"), all = figAll();
-  box.appendChild(el("p", "figs-count", t("figsCount", { n: owned.filter(k => figBy(k)).length, total: all.length })));
+// the counter's shelf on the collection page: its stands in order, each figurine with ‹ (left), × (off) and › (right)
+function counterRow() {
+  const list = counterFigs(), cap = counterCap(), box = el("div", "counter-row2"), head = el("div", "counter-row2-head");
+  const title = el("b", "counter-row2-title", t("figCounterTitle") + " ");
+  title.appendChild(el("span", "counter-row2-n", `${list.length}/${cap}`));
+  head.append(title, el("span", "counter-row2-sub", t("figCounterSub")));
+  const shelf = el("div", "counter-shelf");
+  for (let i = 0; i < cap; i++) {
+    const k = list[i], spot = el("div", "counter-spot" + (k ? " full" : ""));
+    spot.appendChild(el("i", "counter-disc"));
+    if (!k) { spot.appendChild(el("i", "counter-plus", "+")); shelf.appendChild(spot); continue; }
+    const f = figBy(k), btns = el("div", "counter-spot-btns");
+    const mk = (label, title, act, off) => {
+      const b = el("button", "counter-slot-btn", label);
+      b.type = "button";
+      b.title = title;
+      b.setAttribute("aria-label", `${title}: ${figName(f)}`);
+      b.disabled = off || state.over;
+      b.onclick = () => { if (act()) { keepShrineScroll(); redrawShrine(); } };
+      return b;
+    };
+    btns.append(mk("‹", t("figCounterLeft"), () => moveOnCounter(k, -1), i === 0), mk("×", t("figCounterOff"), () => takeOffCounter(k), false),
+      mk("›", t("figCounterRight"), () => moveOnCounter(k, 1), i === list.length - 1));
+    spot.append(figArt(f, "counter-spot-art"), btns);
+    spot.title = figName(f);
+    shelf.appendChild(spot);
+  }
+  box.append(head, el("i", "counter-row2-sep"), shelf);
+  return box;
+}
+// opts.open: a click on an owned figurine opens its page. The cards are one size, six in the first row and five in the
+// second, so every base and name lines up (the brief of 12/16).
+function figGrid(owned, opts = {}) {
+  const box = el("div", "figs-wrap"), all = figAll(), n = owned.filter(k => figBy(k)).length, pct = all.length ? Math.round(n / all.length * 100) : 0;
+  const count = el("div", "figs-count2"), bar = el("i", "figs-bar"), fill = el("i", "figs-fill");
+  fill.style.width = pct + "%";
+  bar.append(fill, el("span", "figs-pct", pct + "%"));
+  count.append(el("b", "figs-count-words", t("figsCount", { n, total: all.length })), bar);
+  box.appendChild(count);
   const grid = el("div", "figs-grid");
   for (const f of all) {
-    const have = owned.includes(f.key), anon = f.hidden && !have && !revealHidden;
-    const cell = el("div", "fig-cell" + (have ? " have" : "") + (f.hidden ? " hidden-design" : ""));
-    if (anon) { const q = el("div", "fig-art anon"); q.append(el("i", "fig-base"), el("b", "fig-q", "?")); cell.appendChild(q); }
+    const have = owned.includes(f.key), anon = f.hidden && !have, open = !!opts.open && have;
+    const cell = el(open ? "button" : "div", "fig-cell" + (have ? " have" : "") + (f.hidden ? " hidden-design" : ""));
+    if (anon) { const q = el("div", "fig-art anon"); q.appendChild(el("b", "fig-q", "?")); cell.appendChild(q); }
     else cell.appendChild(figArt(f, "", !have));
-    // the name only once it is owned, "？？？" before (the user, 12/16: "手办也不显示名字打问号", as the locked tools)
-    cell.appendChild(el("span", "fig-name", have ? figName(f) : t("figHiddenName")));
+    // (a name only once owned; the user's picture of 12/16 shows none on the others, the soft silhouette alone)
+    // (one not owned keeps an empty name line, so every card is one size)
+    cell.appendChild(el("span", "fig-name" + (have ? "" : " blank"), have ? figName(f) : "\u00a0"));
+    if (!have) cell.setAttribute("aria-label", t("figHiddenName"));
     if (f.hidden) cell.appendChild(el("i", "fig-tag", t("figHiddenTag")));
+    if (open) {
+      cell.type = "button";
+      cell.title = figName(f);
+      cell.onclick = () => { keepShrineScroll(); fromShrine(figCardOpts({ key: f.key, mode: "view" })); };
+    }
     grid.appendChild(cell);
   }
   box.appendChild(grid);
@@ -4780,46 +5597,158 @@ function classPhoto() {
   box.appendChild(people);
   return box;
 }
-// The restaurant counter: the COUNTER_FIGURINES figurines bought last stand on the countertop (oldest on the left); a
-// click opens the collection.
+// The restaurant counter (the user, 12/16): up to COUNTER_FIGURINES figurines the player chose, in their order; one bought
+// goes up by itself while there is room, and the collection page swaps and orders them. A tap makes one hop and say its line
+// in a bubble for 2.5 s (the brief of 12/16): one bubble at a time, a tap while it hops changes nothing, the bubble never
+// takes a click.
+function counterCap() { return Math.max(0, econ("COUNTER_FIGURINES", 3)); }
+function counterFigs(fr = state && state.fair) {
+  const own = figsOwned(fr);
+  return [...new Set(((fr && fr.display) || []).filter(k => own.includes(k)))].slice(0, counterCap());
+}
+function setCounter(list, what) {
+  state.fair.display = list;
+  logAction("counter_figs", { ...what, now: list.join("|") });
+  renderCounterFigs();
+  saveGame();
+  return true;
+}
+// put one on the counter: in the next free place, or in the place of `out`
+function putOnCounter(key, out = null) {
+  const list = counterFigs();
+  if (state.over || !figOwned(key) || list.includes(key)) return false;
+  if (out) { const i = list.indexOf(out); if (i < 0) return false; list[i] = key; }
+  else if (list.length < counterCap()) list.push(key);
+  else return false;
+  return setCounter(list, { put: key, out: out || "" });
+}
+function takeOffCounter(key) {
+  const list = counterFigs();
+  if (state.over || !list.includes(key)) return false;
+  return setCounter(list.filter(k => k !== key), { off: key });
+}
+function moveOnCounter(key, dir) {
+  const list = counterFigs(), i = list.indexOf(key), j = i + dir;
+  if (state.over || i < 0 || j < 0 || j >= list.length) return false;
+  [list[i], list[j]] = [list[j], list[i]];
+  return setCounter(list, { moved: key, dir });
+}
 function renderCounterFigs() {
   let shelf = $("counter-figs");
-  const n = Math.max(0, econ("COUNTER_FIGURINES", 3)), recent = state && !state.over && n ? figsOwned().slice(-n) : [];
-  if (!recent.length) { if (shelf) shelf.remove(); return; }
+  const shown = state && !state.over ? counterFigs() : [];
+  if (!shown.length) { if (shelf) shelf.remove(); hideFigBubble(); return; }
   if (!shelf) {
-    shelf = el("button", "counter-figs");
+    shelf = el("div", "counter-figs");
     shelf.id = "counter-figs";
-    shelf.type = "button";
-    shelf.onclick = () => showShrine("figs");
     $("scene").appendChild(shelf);
   }
-  const key = recent.join("|") + "|" + lang;
+  const key = shown.join("|") + "|" + lang;
   if (shelf.dataset.key !== key) {
     shelf.dataset.key = key;
     shelf.innerHTML = "";
-    for (const k of recent) shelf.appendChild(figArt(figBy(k), "counter-fig"));
-    shelf.title = t("counterFigsTitle");
-    shelf.setAttribute("aria-label", t("counterFigsTitle"));
+    hideFigBubble();
+    for (const k of shown) {
+      const f = figBy(k), b = el("button", "counter-fig-btn");
+      b.type = "button";
+      b.dataset.key = k;
+      b.title = t("counterFigsTitle", { name: figName(f) });
+      b.setAttribute("aria-label", b.title);
+      b.appendChild(figArt(f, "counter-fig"));
+      b.onclick = () => figSay(b, k);
+      shelf.appendChild(b);
+    }
   }
-  // (on the countertop: by the door on the computer, at the left end on a phone, which has no door)
-  shelf.style.top = (sceneUi("counterTopY") ?? 66) + "%";
+  // (standing on the countertop: by the door on the computer, at the left end on a phone, which has no door)
+  shelf.style.top = (sceneUi("figurineStandY") ?? sceneUi("counterTopY") ?? 66) + "%";
   shelf.style.left = (portrait ? 1.5 : Math.max(1, doorX() + 6.5)) + "%";
+  if ($("modal").classList.contains("hidden")) showTip("counterFigs", [["#counter-figs .counter-fig-btn", "right"]]); // (12/16)
 }
-// The top bar's shrine button: "庙会" on it while today's fair has something left, the bags waiting as a number
+let figBubble = null; // { node, timer }
+let figTalk = null; // a pair's little talk under way: { timers }
+const figLastLine = {}; // the line each figurine said last (never the same twice in a row)
+function hideFigBubble() {
+  if (figTalk) { figTalk.timers.forEach(clearTimeout); figTalk = null; }
+  if (!figBubble) return;
+  clearTimeout(figBubble.timer);
+  figBubble.node.remove();
+  figBubble = null;
+}
+function figHop(btn) {
+  const art = btn.querySelector(".fig-art");
+  if (!art || !art.animate || !fxOn() || reducedMotion()) return;
+  btn.classList.add("hop");
+  const a = art.animate([{ transform: "translateY(0)", easing: "cubic-bezier(.2,.7,.4,1)" }, { transform: "translateY(-9px)", offset: .38, easing: "cubic-bezier(.55,0,.8,.45)" },
+    { transform: "translateY(0)", offset: .7, easing: "cubic-bezier(.2,.7,.4,1)" }, { transform: "translateY(-2.5px)", offset: .85, easing: "ease-in" },
+    { transform: "translateY(0)" }], { duration: 480 });
+  a.onfinish = a.oncancel = () => btn.classList.remove("hop");
+}
+// A tap (the user, 12/16): a hop and one of its five lines (never the one it said last); with a partner of its pair on the
+// counter too, figurinePairChance of the time their little talk instead, one bubble after the other. No bubble while a
+// first-time tip is up (two bubbles at once), none while a talk goes on, no hop on a hop.
+function figSay(btn, key) {
+  if (figTalk || btn.classList.contains("hop")) return;
+  figHop(btn);
+  if (tipActive) return;
+  const on = counterFigs(), pairs = (S.figPairs || LANGS.en.figPairs || []).filter(x => (x.a === key && on.includes(x.b)) || (x.b === key && on.includes(x.a)));
+  if (pairs.length && Math.random() < (D.figurinePairChance ?? .3)) return figPairTalk(pick(pairs));
+  const lines = figLines(figBy(key)), fresh = lines.filter(l => l !== figLastLine[key]);
+  const line = pick(fresh.length ? fresh : lines);
+  figLastLine[key] = line;
+  showFigBubble(btn, line);
+}
+function figPairTalk(pair) {
+  const btnOf = k => document.querySelector(`#counter-figs .counter-fig-btn[data-key="${k}"]`), a = btnOf(pair.a), b = btnOf(pair.b);
+  if (!a || !b) return;
+  hideFigBubble();
+  if (!a.classList.contains("hop")) figHop(a);
+  showFigBubble(a, pair.la, 2200);
+  const talk = { timers: [] };
+  talk.timers.push(setTimeout(() => { if (figTalk !== talk || !b.isConnected) return; figTalk = null; figHop(b); showFigBubble(b, pair.lb); figTalk = talk; }, 2400));
+  talk.timers.push(setTimeout(() => { if (figTalk === talk) figTalk = null; }, 2400 + 2800));
+  figTalk = talk;
+  logAction("figurine_talk", { a: pair.a, b: pair.b });
+}
+// the bubble right over the figurine (under it only when there is no room above), its tail pointing at it, kept inside the
+// scene, as wide as its words (two lines at most); it floats up as it comes and fades after ms
+function showFigBubble(btn, text, ms = 2500) {
+  const talk = figTalk;
+  figTalk = null; // (hideFigBubble must not end the talk that is showing this line)
+  hideFigBubble();
+  figTalk = talk;
+  const scene = $("scene"), node = el("div", "fig-bubble", text);
+  scene.appendChild(node);
+  // (the scene's own scale on screen, whatever scales it: the stage, a panel)
+  const sr = scene.getBoundingClientRect(), br = btn.getBoundingClientRect(), s = sr.width / scene.offsetWidth || stageScale || 1;
+  const cx = (br.left + br.width / 2 - sr.left) / s, top = (br.top - sr.top) / s, bottom = (br.bottom - sr.top) / s;
+  const w = node.offsetWidth, h = node.offsetHeight, room = 8, gap = 9;
+  const left = Math.max(room, Math.min(scene.clientWidth - w - room, cx - w / 2)), up = top - h - gap >= room;
+  node.style.left = left + "px";
+  node.style.top = (up ? top - h - gap : bottom + gap) + "px";
+  node.style.setProperty("--tail", Math.max(14, Math.min(w - 14, cx - left)) + "px");
+  node.classList.add(up ? "up" : "down");
+  const me = { node, timer: 0 };
+  me.timer = setTimeout(() => {
+    node.classList.add("out");
+    me.timer = setTimeout(() => { if (figBubble !== me) return node.remove(); node.remove(); figBubble = null; }, 300);
+  }, ms);
+  figBubble = me;
+}
 // The shrine has two buttons: its picture where the kitchen's chalkboard was (the computer; the user, 12/15 night) and a
-// small one in the top bar (a phone, which has no chalkboard; style.css shows one or the other). Both show "庙会" while
-// today's fair has something left, else the number of lucky bags waiting.
+// small one in the top bar (a phone, which has no chalkboard; style.css shows one or the other). Both show the red dot of
+// what is new (12/16): "庙会" for today's fair not seen yet, else the number of new lucky bags, else a dot.
 function renderShrineBtn() {
-  const fair = !!fairToday() && fairUnsold().length > 0, bags = state.bags.length;
+  // (12/16: only what is new, see shrineNews: "庙会" for today's fair, the number of new lucky bags, else a dot)
+  const n = shrineNews(), fair = n.fair, mark = fair ? t("shrineFairTag") : n.bags ? String(n.bags) : n.tools || n.figs ? "" : null;
   for (const [id, label, tagId] of [["shrine-btn", "shrine-label", "shrine-tag"], ["shrine-spot", "shrine-spot-label", "shrine-spot-tag"]]) {
     const btn = $(id);
     if (!btn) continue;
     $(label).textContent = t(id === "shrine-spot" ? "shrineSpot" : "shrineBtn");
     btn.title = t("shrineBtnTitle");
     const tag = $(tagId);
-    tag.textContent = fair ? t("shrineFairTag") : bags ? String(bags) : "";
-    tag.hidden = !fair && !bags;
+    tag.textContent = mark || "";
+    tag.hidden = mark === null;
     tag.classList.toggle("fair", fair);
+    tag.classList.toggle("dot", mark === "");
     btn.classList.toggle("fair", fair);
   }
 }
@@ -6493,11 +7422,11 @@ function init() {
   $("cook-btn").addEventListener("click", cook);
   $("wok").addEventListener("click", e => { if (cookAnim && !e.target.closest(".pot-slot")) cookAnim.finish(); });
   $("recipe-btn").addEventListener("click", () => showRecipeBook());
-  // the God of Food's shrine (12/15): on the Temple Fair's page while today's fair has something left, else on the lucky
-  // bags' while some wait, else where it was last left
+  // the God of Food's shrine (12/15): on the page with something new (12/16, the user: "红点应该直接跳转"), else where it
+  // was last left (showShrine)
   for (const id of ["shrine-btn", "shrine-spot"]) if ($(id)) $(id).addEventListener("click", () => {
     if (busyNow() || !state || state.over) return;
-    showShrine(fairToday() && fairUnsold().length ? "fair" : state.bags.length ? "items" : undefined);
+    showShrine();
   });
   $("price-list-btn").addEventListener("click", () => showPriceList());
   $("home-btn").addEventListener("click", goHome);
@@ -6752,13 +7681,22 @@ function buildHowTo() {
     const pg = pages[howPage];
     page.innerHTML = "";
     page.scrollTop = 0;
-    page.appendChild(el("h2", "how-head", pg.tab));
+    page.classList.toggle("hero", !!pg.head);
+    // (the shrine's page, the user's reference picture of 12/16: its picture and a big red title over a line, no heading)
+    const fill = s => String(s).replaceAll("{day}", econ("FAIR_FIRST_DAY", 5)).replaceAll("{figs}", figAll().length);
+    if (pg.head) {
+      const hero = el("div", "how-hero"), top = el("div", "how-hero-top"), sub = el("p", "how-hero-sub");
+      top.append(howIcon(pg.head.icon), el("h2", "how-hero-title", pg.head.title));
+      boldParts(sub, fill(pg.head.sub));
+      hero.append(top, sub);
+      page.appendChild(hero);
+    } else page.appendChild(el("h2", "how-head", pg.tab));
     for (const it of pg.items) {
       const row = el("div", "how-row"), words = el("div", "how-words");
       words.appendChild(el("h3", "how-title", it.title));
       for (const line of it.lines) {
         const p = el("p", "how-text" + (line.c ? " " + line.c : ""));
-        boldParts(p, line.t ?? line);
+        boldParts(p, fill(line.t ?? line));
         words.appendChild(p);
       }
       row.append(howIcon(it.icon), words);
@@ -6775,9 +7713,14 @@ function buildHowTo() {
   all.append(el("h1", "how-main", t("howToPlay")), wrap, back);
   return all;
 }
-function boldParts(node, text) { // "**88**" in the words: a bold 88; a "★" is drawn as the slips' star (the user, 12/12 night)
-  String(text).split(/\*\*(.+?)\*\*/).forEach((part, i) => {
-    if (i % 2) node.appendChild(starred(el("b"), part, "how-pen-star")); else starred(node, part, "how-pen-star");
+// "**88**" in the words: a bold 88; "==福袋==" gold and "!!红点!!" red (the shrine's page, 12/16); a "★" is drawn as the
+// slips' star (the user, 12/12 night)
+function boldParts(node, text) {
+  String(text).split(/(\*\*.+?\*\*|==.+?==|!!.+?!!)/).forEach(part => {
+    if (!part) return;
+    const m = part.match(/^(\*\*|==|!!)(.+)\1$/);
+    if (!m) { starred(node, part, "how-pen-star"); return; }
+    node.appendChild(starred(m[1] === "**" ? el("b") : el("span", m[1] === "==" ? "how-gold" : "how-red"), m[2], "how-pen-star"));
   });
 }
 // Words with every "★" drawn as the slips' pen star, the game's own star (the user, 12/12 night: "星星的那个黑字用我们游戏里
@@ -6805,6 +7748,11 @@ function howIcon(kind) {
     box.append(pair, arrow, one);
   };
   if (kind === "goal" || kind === "book") box.appendChild(icon("newDish"));
+  // (12/16, the shrine's page: the shrine, a coin for the offerings, the lucky bag, the fair's steamer)
+  else if (kind === "shrine") box.appendChild(pic(D.ui.shrine));
+  else if (kind === "offer") box.appendChild(pic(D.ui.coin));
+  else if (kind === "bag") box.appendChild(pic(D.ui.luckyBag));
+  else if (kind === "fair") box.appendChild(pic((D.ui.blindBox || {}).closed || ""));
   else if (kind === "market" || kind === "keep") box.appendChild(icon("restock"));
   else if (kind === "serve") box.appendChild(icon("served"));
   else if (kind === "swap") box.appendChild(icon("swap"));

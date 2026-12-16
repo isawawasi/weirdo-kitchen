@@ -452,7 +452,13 @@ window.STRINGS_ZH = {
       { icon: "season", title: "试试调味", lines: ["选中做好的菜，点击“调味”，确认后掷骰。", "弹窗会预告成功售价，每道菜最多调味 **2** 次。"] },
       { icon: "dice", title: "骰子决定结果", lines: [{ c: "good", t: "3、4、5、6：调味成功，菜品售价提高。" }, { c: "bad", t: "1、2：调味失败，菜品损毁。" }] },
       { icon: "closing", title: "打烊前的准备", lines: ["当天 **5** 位客人接待完后，仍可购买食材、做菜或合成。", "准备好后，点击纸条上的“下一天”。"] },
-      { icon: "keep", title: "留食材，不留成品", lines: ["未售出的菜品会被丢弃，未使用的食材保留。", "次日市场重新进货，开门前购买是原价。"] }] }
+      { icon: "keep", title: "留食材，不留成品", lines: ["未售出的菜品会被丢弃，未使用的食材保留。", "次日市场重新进货，开门前购买是原价。"] }] },
+    // (12/16，用户："怎么玩里面…把厨神、供奉、庙会、道具也加进去，但是在没有揭晓前是不显示具体内容的"；文字和排版照用户的参考图：
+    // 顶上神龛图和大字“食神神龛”，下面一句，再三行。==…== 是金色的字，!!…!! 是红色的字，{day} 是庙会的第一天，{figs} 是手办款数)
+    { tab: "食神与庙会", head: { icon: "shrine", title: "食神神龛", sub: "出现!!红点!!时，记得来看看！" }, items: [
+      { icon: "offer", title: "供奉食神", lines: ["累计供奉金币，解锁神秘==魔法厨具==。"] },
+      { icon: "bag", title: "试吃委托", lines: ["解锁全部食材后，完成委托获得==福袋==。", "三种神秘道具任选其一！"] },
+      { icon: "fair", title: "庙会收藏", lines: ["第 **{day}** 天起，庙会随机开张。", "集齐 **{figs}** 款手办，解锁==全员合照==！"] }] }
   ],
 
   // 试吃委托（用户 12/13 晚的规格 "Tasting Request V1"；12/14 按团队的 Commission 表）：全部食材解锁后的第二天起，
@@ -515,16 +521,30 @@ window.STRINGS_ZH = {
   shrineGive: "供奉 {n}",
   shrineFill: "补足 {n}",
   shrineAll: "五件魔法厨具都请到了！",
+  offerDoneTitle: "五件厨具已集齐",
+  offerDoneGiven: "累计供奉 {n} 金币",
+  offerDoneUses: "{n}次",
   shrineNote: "供奉的金币不算销售额。累计够了就得到下一件魔法厨具，本局一直有效。",
   toolGotTitle: "食神赐你魔法厨具！",
   toolHiddenName: "？？？", // (a tool not unlocked yet: its name and what it does are hidden: 12/15 night)
-  toolHiddenEffect: "供奉够了才揭晓它的本事",
+  toolHiddenEffect: "拥有以后才会显示它的功效", // (12/16, the user: "改成一样" as the bag rewards' itemHiddenEffect)
   toolLocked: "供奉满 {n} 金币",
   toolUsesLeft: "今天还能用 {n}/{max} 次",
   toolUse: "使用",
   toolHow_infuser: "在托盘点一道菜，再点“加风味”",
   toolHow_spoon: "自动生效",
   toolHow_jar: "调味失败时会问你",
+  // 魔法厨具页（用户 12/16 的参考图）：一句话说明（图上的文字）、怎么用、▼ 展开整条规则
+  toolLine_infuser: "为一道菜添加一种口味",
+  toolLine_spoon: "首次尝试新搭配失败，返还食材",
+  toolLine_jar: "调味失败后，可花金币重掷",
+  toolLine_converter: "{units} 份相同的一星食材，换 1 份自选食材",
+  toolLine_juicer: "消耗 {units} 份一星食材，排除最多 {n} 组错误搭配",
+  toolMode_infuser: "托盘使用",
+  toolMode_spoon: "自动生效",
+  toolMode_jar: "失败时触发",
+  toolMore: "展开说明",
+  toolLess: "收起说明",
   toolTexts: {
     infuser: { name: "风味注入器", effect: "给托盘里的一道菜多加一种已解锁的口味，原有口味保留。",
       rule: "每天 {uses} 次，每次 {fee} 金币。每道菜只能加一种口味。只改这一份菜：食材、星级和售价不变，顾客想吃的食材仍按真实食材算。" },
@@ -540,7 +560,7 @@ window.STRINGS_ZH = {
   itemTexts: {
     juice: { name: "灵感果汁", effect: "为一种还有菜没发现的食材，免费排除最多 {n} 个没试过的错误搭配。" },
     lens: { name: "菜谱放大镜", effect: "选一种食材，看一眼它的一道未发现菜长什么样（不显示菜名、价格和另一种食材）。" },
-    recharge: { name: "厨具充能券", effect: "给今天用完次数的一件魔法厨具恢复 1 次（当天有效，调味罐不用充能）。" },
+    recharge: { name: "厨具充能券", effect: "为今天已用完次数的厨具恢复 1 次使用机会。" }, // (12/16，用户参考图上的文字；“调味罐除外”另起一行)
     summon: { name: "庙会召唤券", effect: "今天没有庙会就开一场；有的话，把没卖掉的手办换一批。" },
     stew: { name: "神秘炖锅券", effect: "放进 {types} 种不同的{q}食材，一次验证它们之间最多 {n} 个新搭配，结果记进菜谱（不出菜）。" },
     seasonTicket: { name: "幸运调味券", effect: "调味前使用，这次调味必定成功（照样占一次调味次数）。" }
@@ -551,10 +571,19 @@ window.STRINGS_ZH = {
   itemsBagsNone: "完成试吃委托就能得到福袋。",
   itemsOpen: "打开福袋",
   itemHowSeason: "调味时使用",
+  // 福袋道具页（用户 12/16 的参考图）：右边说明下的小字、按钮上简短的“为什么现在用不了”
+  itemNote_recharge: "调味罐除外",
+  itemWhy_recharge: "暂无可充能厨具",
+  itemWhy_research: "没有要发现的菜了",
+  itemWhy_stew: "食材柜里的食材不够",
+  itemWhy_summon: "现在用了也没变化",
+  itemWhy_figsDone: "手办已经集齐",
+  itemNoneYet: "还没有",
   figsAllDone: "手办已经全部集齐了！",
-  summonNoChange: "现在用了也不会有变化",
+  summonNoChange: "现在没有可以更换的明面手办",
   researchNone: "没有还要发现的菜了",
   rechargeNone: "今天还没有用完次数的厨具（调味罐不用充能）。",
+  rechargeNoneNoJar: "今天还没有用完次数的厨具。", // (12/16: the jar is named only once it is owned)
   stewNoFoods: "食材柜里要有 {n} 种不同的{q}食材",
   infuseBtn: "加风味",
   infuseBtnTitle: "风味注入器：给这道菜多加一种口味（{fee} 金币）",
@@ -619,34 +648,99 @@ window.STRINGS_ZH = {
   bagLater: "稍后再开",
   bagMore: "还有 {n} 个福袋",
   fairOpenToast: "今天有庙会！到食神神龛逛逛吧。",
-  fairNotYet: "庙会从第 {n} 天开始。",
-  fairNone: "今天没有庙会。",
-  fairLine: "庙会开张了！今天就这几样，开到明天早上。",
-  fairLineSummon: "召唤来的庙会，开到明天早上。",
-  fairLineJay: "同学们都集齐了……神秘的隐藏款出现了！",
-  fairBoxName: "神秘盲盒",
+  // 庙会页按状态说的话（用户 12/16 给的文案）；概率和保底这些规则放进右上角的“？”
+  fairStateEarly: "第{n}天起，庙会就有机会开张啦！",
+  fairStateNone: "今天摊主没来，明天再来看看吧！",
+  fairStateSure: "明天庙会一定开张！",
+  fairRulesBtn: "庙会规则",
+  fairBoxName: "蒸笼盲盒",
   fairBoxSub: "里面是另一位同学",
-  fairBoxWas: "盲盒开出的",
+  fairJaySub: "最后一位，会是谁呢？", // (集齐同学后，隐藏款装在蒸笼里卖，揭晓前不显示名字和图：12/16)
   fairBuy: "买下",
   fairSold: "已售",
   fairPoor: "金币不够",
-  fairSummon_open: "用召唤券开庙会 ×{n}",
-  fairSummon_rotate: "用召唤券换一批 ×{n}",
-  fairSummon_jay: "用召唤券召唤隐藏款 ×{n}",
+  fairSummon_open: "召唤庙会",
+  fairSummon_rotate: "换一批 ×{n}",
+  // 庙会摆摊（用户 12/16 的“重新设计庙会页面”）：还差多少金币、售罄木牌、底部按钮、明早收摊
+  fairNeed: "还差 {n} 金币",
+  fairSoldOutTitle: "今日售罄！",
+  fairSoldOutLine: "今天生意真好，连最后一个都被带走啦！",
+  fairNextTime: "下次再逛",
+  fairSeeFigs: "查看收藏",
+  fairCloseTomorrow: "明早收摊",
+  // 庙会的“？”（用户 12/16 的参考图）：庙会什么时候开
+  fairHelpTitle: "庙会什么时候开？",
+  fairHelpWhen1: "第 {n} 天起",
+  fairHelpChance1: "每天早上 {a}%",
+  fairHelpWhen2: "食材全部解锁后",
+  fairHelpChance2: "每天早上 {b}%",
+  fairHelpWhen3: "连续 {m} 天没有开张",
+  fairHelpChance3: "第 {g} 天必开",
+  fairHelpNote: "手办仅供收藏。\n这次没买到，以后还有机会遇见。",
+  fairHelpTicket: "召唤券只能更换未售出的明面手办，不能更换盲盒或补充已售商品。",
+  fairDoneTitle: "全员到齐！",
+  fairDoneLine: "{n} 款手办，全部收入囊中！",
   fairSummoned: "庙会开张了！",
   fairRotated: "庙会换了一批货！",
-  fairRule: "第 {n} 天起，每天早上有 {a}% 的机会开庙会，食材全部解锁后是 {b}%；连续 {m} 天没开，第 {g} 天一定开。手办只供收藏，没卖掉的以后还可能再来。",
   figsCount: "已收藏 {n}/{total}",
   figHiddenName: "？？？",
   figHiddenTag: "隐藏款",
   figsPhoto: "查看合照",
-  figsNote: "最近收的 {n} 个手办会摆在柜台上。集齐全部手办解锁一张合照。",
-  counterFigsTitle: "柜台上的手办：点一下看收藏",
-  boxOpened: "盲盒开出了……",
-  figGotTitle: "收下新手办！",
+  figsNote: "柜台上最多摆 {n} 个手办：新买的有空位就自动摆上，摆满了就点手办来换。集齐全部手办解锁一张合照。",
+  counterFigsTitle: "{name}：点一下听听它说什么",
   figClassDone: "同学手办全部集齐！下一次庙会会出现隐藏款。",
   photoTitle: "今天全员到齐！",
-  photoLine: "手办全部集齐，解锁了这张合照。",
+  // 手办盲盒的开箱、获得结果、收藏详情、柜台摆放和全员到齐（团队 12/16 的需求；台词是团队的定稿，不随机替换）
+  figShowGuess: "猜猜蒸出了什么？",
+  figShowNew: "新手办入手！",
+  figShowHidden: "居然是隐藏款！",
+  figShowOk: "收下！",
+  figShowLucky: "太幸运了！",
+  figShowSkip: "点击跳过",
+  figShowCount: "已收藏",
+  figClose: "关闭",
+  figQuoteFmt: "「{q}」",
+  // 每个手办 5 句台词（用户 12/16 给的，一字不改）：第一句是代表台词，开盲盒的结果卡片和手办卡片固定用它；柜台上点一下随机说
+  // 一句，不连着重复。figPairs：两个特定手办同时摆在柜台上，点其中一个有 30% 的机会两人对话（a 先说 la，b 再说 lb）。
+  figQuotes: {
+    boke: ["我没哭，是我自己辣到自己了。", "别切了，我真的会哭。", "我的内心有很多层。", "今天也要坚强一点。", "你怎么比洋葱还让人感动？"],
+    feier: ["三分靠天赋，七分靠咖啡。", "先来一杯，再投个三分！", "今天也是满杯状态！", "没有咖啡，拒绝开机。", "老板，接球！"],
+    fonda: ["我的魅力，需要点时间适应。", "闻不惯？那是你没福气。", "我可是水果之王！", "离近点，别害羞。", "外表带刺，内心很甜。"],
+    jessie: ["今天也不想卷，虽然已经卷好了。", "再睡五分钟……", "别叫我，我在入味。", "躺平也是一种生活。", "打烊了记得叫我。"],
+    junyu: ["我说了只放一点点啊！", "这下彻底清醒了。", "我的后劲可大了。", "鼻子通了，世界亮了。", "别小看这一小坨！"],
+    max: ["有人负责上火，我负责降温。", "冷静一点，来片我。", "今天也要保持清新。", "我才不是牙膏味！", "离辣椒远一点，谢谢。"],
+    sicheng: ["没想到吧，我才是珍珠。", "社交电量不足，先合上了。", "今天不太想开壳。", "我的安全感来自这层壳。", "外面的世界好吵。"],
+    ty: ["这么多手，怎么还是抢不过你？", "我突然有个大胆的想法！", "每只手都想点一道菜。", "老板，别炒我鱿鱼！", "要不要试试更怪的？"],
+    xiaolong: ["就这？我还能再辣一点！", "今天也燃起来了！", "微辣是我最后的妥协。", "谁说小个子不够辣？", "薄荷呢？快救我！"],
+    yuchen_wang: ["抱紧我的核心竞争力。", "别催，我还没熟。", "昨天没熟，今天过熟。", "我的内心很充实。", "这个核不能给你！"],
+    jay: ["等等，我怎么也被装进盲盒了？", "怎么又是我来收拾残局？", "今天能准时下班吗？", "你知道我收了多少盘子吗？", "都变成手办了还要上班？"]
+  },
+  figPairs: [
+    { a: "xiaolong", b: "max", la: "我快烧起来了！", lb: "早就跟你说少吃点辣。" },
+    { a: "boke", b: "junyu", la: "你怎么也哭了？", lb: "还不是因为你！" },
+    { a: "jessie", b: "feier", la: "让我再睡一会儿。", lb: "要不来杯咖啡？" },
+    { a: "fonda", b: "sicheng", la: "你怎么把壳关上了？", lb: "你自己心里有数。" },
+    { a: "ty", b: "jay", la: "我来帮你端盘子！", lb: "终于有人懂我了！" },
+    { a: "yuchen_wang", b: "jessie", la: "你今天有什么计划？", lb: "陪你一起躺着。" },
+    { a: "max", b: "junyu", la: "我们都是绿色的耶！", lb: "但我比你刺激多了。" },
+    { a: "feier", b: "yuchen_wang", la: "这个球借我投一下？", lb: "那是我的核！" }
+  ],
+  figAllTitle: "全员到齐！",
+  figAllSub: "怪味餐厅，一个都不能少！",
+  figAllPhoto: "查看纪念合照",
+  figPhotoTitle: "全员纪念合照",
+  // 柜台摆放（用户 12/16）：最多 3 个，新买的有空位自动摆上，满了手动换，可以随时调顺序
+  figCounterTitle: "柜台展示",
+  figCounterEmpty: "空位",
+  figCounterPut: "摆上柜台",
+  figCounterTake: "从柜台拿下",
+  figCounterSwap: "柜台摆满了，换下哪一个？",
+  figCounterLeft: "往左挪",
+  figCounterRight: "往右挪",
+  figCounterOff: "从柜台拿下",
+  figCounterBadge: "柜台",
+  figCounterSub: "点手办，摆上柜台", // (手办收藏页，用户 12/16 的参考图)
+  figsFoot: "集齐 {n} 款，解锁全员合照",
   ruledOutStamp: "已排除 ✗",
   exploreRuledOut: "灵感排除了：",
   exploreLens: "放大镜看到过：",
@@ -673,6 +767,16 @@ window.STRINGS_ZH = {
     critic:  { title: "美食家来了！", paras: ["他们的预算和完美匹配都更高。", "菜里有忌口食材，|或口味和指定食材都没对上，|就会被拒收噢。", "做不出来？\n点订单上的 ↻ 换一位客人。"] },
     closing: { title: "打烊时间", icon: "basket", paras: ["最后一位客人走了，|还不会马上到下一天。", "可以去市场多囤些食材|（价格还是贵 {pct}%），|也能接着做菜、合成。", "做好的菜留不到明天，|开门前 Jay 会收走。", "准备好了，|就点纸条上的「下一天」。"] },
     dishMerge: { title: "合成菜", icon: "star", paras: ["两份一样的菜|（同一道菜、同样星级）|可以合成：|在托盘里把一份拖到另一份上，|变成多一颗 ★ 的一份菜，|调味加价会保留，|调味次数重新算。"] },
-    swap:    { title: "换客人", icon: "swap", paras: ["谁都卖不了？\n点客人身上的 ↻ 换一位新客人：|新客人的口味和想吃的食材|都不会跟原来一样。", "每天第一次免费，|之后每次更贵。"] }
+    swap:    { title: "换客人", icon: "swap", paras: ["谁都卖不了？\n点客人身上的 ↻ 换一位新客人：|新客人的口味和想吃的食材|都不会跟原来一样。", "每天第一次免费，|之后每次更贵。"] },
+    // (12/16，用户要求把新功能也加进第一次遇到时的提示；“庙会来了！”由 AI 起草，不写手办的名字；其余几条是用户 12/16 晚上给的文案)
+    // (食神神龛：用户 12/16 晚上给的文案，一字不改；“\n”是原文的换行，“|”只标可以换行的地方)
+    shrine:  { title: "食神神龛", icon: "shrine", paras: ["食神喜欢金币，也喜欢送礼！\n累计供奉金币，|就能获得神秘魔法厨具。", "福袋、庙会和手办收藏|都在这里噢！"] },
+    fair:    { title: "庙会来了！", icon: "fair", paras: ["今天有庙会，|到食神神龛的「庙会」|逛逛吧！", "明牌手办看得到是谁，|蒸笼盲盒|要打开才知道。", "庙会开到明天早上。"] },
+    // (试吃委托：用户 12/16 晚上给的文案，一字不改；“|”只标可以换行的地方)
+    tasting: { title: "试吃委托", icon: "tasting", paras: ["用客人指定的食材，|做一道新菜！", "端给这位客人，|就能获得一个福袋。"] },
+    // (福袋道具：用户 12/16 晚上给的文案，一字不改；“\n”是原文的换行，“|”只标可以换行的地方)
+    bag:     { title: "福袋道具", icon: "bag", paras: ["暂时用不上？先存起来吧！\n随时可以在「食神神龛」中|查看和使用。", "至于道具有什么妙用，|拿到就知道啦！"] },
+    // (柜台上的手办：用户 12/16 给的文案，一字不改；“|”只标可以换行的地方)
+    counterFigs: { title: "柜台上的手办", icon: "figure", paras: ["柜台最多可以展示 |3 个手办。", "点一点，|听听它们的专属台词！", "在「手办收藏」中|可以更换展示的手办。"] }
   }
 };
