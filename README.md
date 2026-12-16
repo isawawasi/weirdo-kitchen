@@ -1703,3 +1703,7 @@ cells show too (until now the pantry showed "…" alone).
   page's ring and counts, the three tips' words), test_shrine 101, test_tasting 64, test_smooth 35, all passing in both
   languages, and test_figs and test_shrine on the one-file build too. The animations were checked frame by frame on the
   computer's layout; the phone (upright and sideways) as still pictures.
+- The user, the same night: "已售牌子不要放在顶上". The 已售 board now hangs just over the empty stand (its foot 40px of the
+  stall's picture above the stand), on a cord from under the awning (drawn by the game, into the board's knot); it drops
+  from behind the awning and swings from the cord's top, inside a box that hides what is above it (`.stall-board-wrap`).
+  test_figs 116 checks (one more: the board's place).

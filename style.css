@@ -3108,7 +3108,11 @@ html[lang="en"] .offer-medal-n { font-size: 19px; }
 .stall-item.hop { animation: stall-hop .34s ease-out; }
 @keyframes stall-hop { 0% { translate: 0 0; scale: 1; } 30% { translate: 0 -5%; scale: 1.03 .98; } 62% { translate: 0 0; scale: 1.04 .95; } 100% { translate: 0 0; scale: 1; } }
 /* the 已售 board (its words by the game), hanging from under the awning */
-.stall-board { z-index: 6; transform-origin: 50% 0; }
+/* (just over the empty stand, on a cord from under the awning: the user, 12/16 night) */
+.stall-board-wrap { z-index: 6; overflow: hidden; pointer-events: none; }
+.stall-board { position: absolute; inset: 0; transform-origin: 50% 0; }
+.stall-board-cord { position: absolute; left: calc(50% - .22cqw); top: 0; width: .44cqw; border-radius: .22cqw;
+  background: linear-gradient(90deg, #4A0C04, #B5121A 30%, #E0443A 55%, #8E0E10 80%, #4A0C04); }
 .stall-board-text { position: absolute; display: grid; place-items: center; font: 800 max(3.3cqw, 22px)/1 var(--display); letter-spacing: .12em;
   text-indent: .12em; color: #FFE7A3; text-shadow: 0 .2cqw 0 #6B0A0A; white-space: nowrap; }
 /* the names on the counter's front edge, the buttons on its front panel */
@@ -3187,7 +3191,7 @@ html[lang="en"] .offer-medal-n { font-size: 19px; }
 .stall-place.drop .stall-board { animation: stall-drop .3s .15s cubic-bezier(.3, .7, .4, 1) both, stall-swing .62s .45s ease-in-out both; }
 .stall-place.drop .stall-spot { animation: stall-dim .4s .15s ease both; }
 @keyframes stall-leave { to { opacity: 0; scale: .85; translate: 0 -1cqw; } }
-@keyframes stall-drop { from { translate: 0 -135%; } }
+@keyframes stall-drop { from { translate: 0 -100%; } } /* (from behind the awning: the box hides what is above it) */
 @keyframes stall-swing { 25% { rotate: 5deg; } 55% { rotate: -4deg; } 80% { rotate: 2deg; } 100% { rotate: 0deg; } }
 @keyframes stall-dim { from { opacity: 1; } }
 /* sold out (once a batch, about 1 s): the lights dim, the lanterns sway, the small boards fade, the big board drops in */
@@ -3195,9 +3199,8 @@ html[lang="en"] .offer-medal-n { font-size: 19px; }
 .stall.soldout-go.late { --t0: .65s; }
 .stall.soldout-go .stall-spot { animation: stall-dim-out .55s var(--t0) ease both; }
 .stall.soldout-go .stall-lantern { animation: stall-lantern 4.2s ease-in-out infinite, stall-shake .8s var(--t0) ease-in-out; }
-.stall.soldout-go .stall-board { animation: stall-fade-out .22s calc(var(--t0) + .3s) ease both; }
-.stall.soldout-go .stall-place.drop .stall-board { animation: stall-drop .3s .15s cubic-bezier(.3, .7, .4, 1) both, stall-swing .5s .45s ease-in-out both,
-  stall-fade-out .22s calc(var(--t0) + .3s) ease both; }
+.stall.soldout-go .stall-board-wrap { animation: stall-fade-out .22s calc(var(--t0) + .3s) ease both; }
+.stall.soldout-go .stall-place.drop .stall-board { animation: stall-drop .3s .15s cubic-bezier(.3, .7, .4, 1) both, stall-swing .5s .45s ease-in-out both; }
 .stall.soldout-go .stall-name { animation: stall-fade-out .25s var(--t0) ease both; }
 .stall.soldout-go .stall-soldout { animation: stall-sign .5s calc(var(--t0) + .42s) cubic-bezier(.3, .7, .4, 1) both; }
 .stall.soldout-go .stall-soldout-line { animation: fs-fade .25s calc(var(--t0) + .8s) ease both; }

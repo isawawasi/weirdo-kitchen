@@ -5215,7 +5215,7 @@ function buildFigAll(close, run) {
 // (in front of the posts), the awning (its rod over the posts' tops), the sold-out board. The places stand at 1/6, 1/2 and
 // 5/6 of the cloth behind them (fewer places: evenly spread).
 const STALL = { x: 94, y: 40, w: 1346, h: 921, cloth: [205, 1325], awning: [67, 40, 1400], lanterns: [150, 1384], lanternY: 262,
-  lanternW: 128, standTop: 652, standW: 270, fig: 350, steamer: 264, soldY: 286, soldW: 230, soldoutY: 300, soldoutW: 760,
+  lanternW: 128, standTop: 652, standW: 270, fig: 350, steamer: 264, soldW: 240, soldBottom: 612, cordTop: 215, soldoutY: 300, soldoutW: 760,
   nameY: 738, btnY: 846, curtain: [178, 250, 1178, 418], stripe: 189.2, stripeAt: 97.6 };
 let stallSold = null;   // { stamp, slot }: the place whose figurine leaves and whose 已售 board drops when the fair shows again
 let stallReveal = null; // { stamp, changed }: after 换一批 the cloth rolls up and only the changed places' figurines pop up
@@ -5327,8 +5327,16 @@ function drawFairPage(page) {
         place.appendChild(item);
       }
       if (s.sold && !(soldOut && !showOut)) {
-        const board = stallPic("sold", cx - STALL.soldW / 2, STALL.soldY, STALL.soldW, "stall-board");
-        place.appendChild(stallPicText(board, "sold", "stall-board-text", t("fairSold")));
+        // the 已售 board hangs just over the empty stand, on a cord from under the awning (the user, 12/16 night: "已售牌子不要放在
+        // 顶上"); it drops and swings from the cord's top, inside a box that hides what is above it (behind the awning)
+        const bw = STALL.soldW, bh = stallPicH("sold", bw), top = STALL.soldBottom - bh, pad = 70;
+        const wrap = stallBox("stall-board-wrap", cx - bw / 2 - pad, STALL.cordTop, bw + 2 * pad, STALL.soldBottom + 24 - STALL.cordTop);
+        const swing = el("div", "stall-board"), cord = el("i", "stall-board-cord"), pic = stallPic("sold", 0, 0, bw);
+        cord.style.height = sq(top - STALL.cordTop + 14); // (into the board's knot)
+        Object.assign(pic.style, { left: sq(pad), top: sq(top - STALL.cordTop) });
+        swing.append(cord, stallPicText(pic, "sold", "stall-board-text", t("fairSold")));
+        wrap.appendChild(swing);
+        place.appendChild(wrap);
       }
       // (the shelf names the figurines it shows: the user, 12/16 "庙会货架上可以显示名字"; a steamer's stays hidden until it
       // opens, Jay's too; a sold place keeps its name, until the fair is sold out)
