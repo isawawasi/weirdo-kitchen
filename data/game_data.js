@@ -48,6 +48,17 @@ window.GAME_DATA = {
     // the top bar, the tray's "Can complete tasting" tag, the serve picker, the reward picker). (ui_tasting_slip.png, the
     // request card's paper in the spec, is no longer used: the request is a card of its own since the user's pictures.)
     tastingIcon: "icon_tasting.png",
+    // The team's sheet of 12/15 (js/game.js, the shrine section): the God of Food's shrine (where the kitchen's chalkboard
+    // was, and its window), the lucky bag a tasting request gives, and the mystery stew's pot.
+    shrine: "ui_shrine.png",
+    luckyBag: "ui_lucky_bag.png",
+    mysteryStew: "ui_mystery_stew.png",
+    // the five magic tools and the bag rewards (the team's pictures, 12/15; a missing one falls back to an icon the game
+    // draws). The summon ticket takes the God of Food's blessing (item_blessing.png: the reward the sheet had before it).
+    toolArt: { infuser: "tool_flavor_smoker.png", spoon: "tool_tasting_spoon.png", jar: "tool_seasoning_jar.png",
+      converter: "tool_converter.png", juicer: "tool_juicer.png" },
+    itemArt: { juice: "item_juice.png", lens: "item_lens.png", recharge: "item_recharge.png", summon: "item_blessing.png",
+      stew: "ui_mystery_stew.png", seasonTicket: "item_lucky_die.png" },
     // UI brief v7 (14.16): the serve picker's paper and the payment card after serving, a blank menu sheet drawn as a
     // 9-slice (missing: the wooden frame's own board colour instead)
     menuPaper: "ui_menu_paper.png",
@@ -181,6 +192,19 @@ window.GAME_DATA = {
   // ui.cover he is seen through [left, top, right, bottom] in % of the screen; every = seconds between rides.
   // null = no Jay on the cover.
   coverJay: { window: [85.2, 33.6, 92.2, 42.6], every: 12 },
+
+  // The Temple Fair's figurines (the team's sheet of 12/15, tab 04_Temple_Fair: the fair is in the God of Food's shrine), in
+  // their order on the collection shelf: the classmates (regular designs, FIGURINE_REGULAR_DESIGNS = 10; key = their picture
+  // name, customer_<key>.png) and Jay, the hidden one (hidden: true; HIDDEN_DESIGNS = 1), who is never on a regular shelf or
+  // in a mystery box. name = the name shown (else the classmate's name); art = the figurine's picture in art/ (all eleven
+  // drawn by the team, 12/15; one without art would show the classmate's cover pose on a wooden base instead).
+  figurines: [
+    { key: "boke", art: "figure_boke.png" }, { key: "feier", art: "figure_feier.png" }, { key: "fonda", art: "figure_fonda.png" },
+    { key: "jessie", art: "figure_jessie.png" }, { key: "junyu", art: "figure_junyu.png" }, { key: "max", art: "figure_max.png" },
+    { key: "sicheng", art: "figure_sicheng.png" }, { key: "ty", art: "figure_ty.png" }, { key: "xiaolong", art: "figure_xiaolong.png" },
+    { key: "yuchen_wang", art: "figure_yuchen.png" },
+    { key: "jay", name: "Jay", art: "figure_jay.png", hidden: true }
+  ],
 
   counterSlotsFallback: 3, // only used if COUNTER_CAPACITY is missing from the Economy sheet
 

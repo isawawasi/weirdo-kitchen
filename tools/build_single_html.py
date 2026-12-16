@@ -41,6 +41,14 @@ SIZE_UI = {"ui_wok.png": 560, "ui_awning.png": 800, "ui_cardback.png": 420, "ui_
            "ui_dish_tray.png": 900, "ui_chalkboard.png": 420,
            "ui_price_tag.png": 360,  # 14.4: the market's price tags, shown about 115 wide (a 9-slice)
            "ui_menu_paper.png": 900,  # UI brief v7 (14.16): the serve picker's and the payment card's paper (a 9-slice)
+           # the God of Food's shrine (12/15): the shrine (shown up to 220 tall), the lucky bag and the stew pot (up to 110),
+           # Jay's figurine (up to 220 in a card)
+           "ui_shrine.png": 400, "ui_lucky_bag.png": 240, "ui_mystery_stew.png": 200,
+           # the figurines (shown up to 220 in a card) and the tools' and rewards' pictures (shown up to 72)
+           **{f"figure_{k}.png": 400 for k in ("boke", "feier", "fonda", "jessie", "junyu", "max", "sicheng", "ty", "xiaolong",
+                                                "yuchen", "jay")},
+           **{f"tool_{k}.png": 160 for k in ("flavor_smoker", "tasting_spoon", "seasoning_jar", "converter", "juicer")},
+           **{f"item_{k}.png": 160 for k in ("juice", "lens", "recharge", "blessing", "lucky_die")},
            # the day's summary (the user's brief of 12/12): stat icons, shown 18-28 screen px
            **{f"icon_{k}.png": 96 for k in ("served", "perfect", "new_dish", "half_paid", "season_success", "season_fail",
                                             "swap", "discard", "restock", "unlock")}}

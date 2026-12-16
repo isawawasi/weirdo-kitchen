@@ -5,10 +5,12 @@ Run after every edit to either spreadsheet (from the weirdo_kitchen_demo folder)
 
 Reads (one folder up from weirdo_kitchen_demo):
   Weirdo_Kitchen_Final_Menu.xlsx  -> sheets Ingredients, Tastes, Recipes
-  Weirdo_Kitchen_Economy.xlsx     -> sheet Economy (Key / Value)
+  Weirdo_Kitchen_Economy.xlsx     -> sheet Economy (Key / Value), and since 12/15 its numbered tabs
+                                     01_Magic_Kitchenware, 02_Lucky_Bags, 03_Mystery_Stew, 04_Temple_Fair
+                                     (read by their row labels: SHRINE_*, LUCKY_BAG_*, STEW_*, FAIR_* / FIGURINE_* keys)
 Writes:
   data/menu.js     ingredients, tastes, dishes (base prices from DISH_BASE_PRICE_nn)
-  data/economy.js  every Economy key and value
+  data/economy.js  every Economy key and value, and the numbered tabs' keys
 
 It also checks the rules and prints any problems:
   - every dish uses two known, different ingredients; each pair makes at most one dish
@@ -78,6 +80,153 @@ def read_sheets(path):
 def number(v):
     f = float(v)
     return int(f) if f == int(f) else f
+
+
+# ---------- the numbered tabs of the 12/15 sheet: the shrine's tools, lucky bags, mystery stew, Jay's shop ----------
+# These four tabs are laid out for people (a title, a table, notes), not as Key / Value rows, so their rows are found by
+# the words in column B (or, for the two tables, in their name column) and turned into Economy keys of their own. A row
+# the sheet no longer has is reported, and the game then uses its own default (js/game.js econ(key, fallback)).
+
+def read_grid(path):
+    """Return {sheet name: {row number: {column letters: cached value}}}."""
+    z = zipfile.ZipFile(path)
+    shared = []
+    if "xl/sharedStrings.xml" in z.namelist():
+        for si in ET.fromstring(z.read("xl/sharedStrings.xml")).findall("m:si", NS):
+            shared.append("".join(t.text or "" for t in si.iter("{%s}t" % NS["m"])))
+    wb = ET.fromstring(z.read("xl/workbook.xml"))
+    rels = ET.fromstring(z.read("xl/_rels/workbook.xml.rels"))
+    target = {r.get("Id"): r.get("Target") for r in rels}
+    grid = {}
+    for sheet in wb.find("m:sheets", NS):
+        t = target[sheet.get("{%s}id" % NS["r"])].lstrip("/")
+        t = t if t.startswith("xl/") else "xl/" + t
+        rows = {}
+        for c in ET.fromstring(z.read(t)).iter("{%s}c" % NS["m"]):
+            v, is_ = c.find("m:v", NS), c.find("m:is", NS)
+            if c.get("t") == "s" and v is not None:
+                val = shared[int(v.text)]
+            elif c.get("t") == "inlineStr" and is_ is not None:
+                val = "".join(x.text or "" for x in is_.iter("{%s}t" % NS["m"]))
+            else:
+                val = v.text if v is not None else ""
+            m = re.match(r"([A-Z]+)(\d+)", c.get("r"))
+            rows.setdefault(int(m.group(2)), {})[m.group(1)] = (val or "").strip()
+        grid[sheet.get("name")] = rows
+    return grid
+
+
+WORD_VALUES = {"unlimited": 0, "disabled": 0, "enabled": 1, "none": 0}  # (0 uses a day = no daily limit)
+TOOL_IDS = {"flavor infuser": "INFUSER", "magic tasting spoon": "SPOON", "lucky seasoning jar": "JAR",
+            "ingredient converter": "CONVERTER", "inspiration juicer": "JUICER"}
+BAG_IDS = {"inspiration juice": "JUICE", "recipe lens": "LENS", "tool recharge ticket": "RECHARGE",
+           "temple fair summon ticket": "SUMMON", "mystery shop summon ticket": "SUMMON",  # (renamed in the second 12/15 sheet)
+           "mystery stew ticket": "STEW", "lucky seasoning ticket": "SEASON_TICKET"}
+TAB_SETTINGS = {
+    "Magic_Kitchenware": {"shrine opens": "SHRINE_OPEN_DAY", "infuser tastes added": "INFUSER_TASTES_PER_USE",
+                          "jar price increase": "JAR_FEE_STEP", "converter input stars": "CONVERTER_INPUT_STARS",
+                          "converter output": "CONVERTER_OUTPUT_UNITS", "converter output stars": "CONVERTER_OUTPUT_STARS",
+                          "juicer input stars": "JUICER_INPUT_STARS", "juicer exclusion limit": "JUICER_EXCLUSION_LIMIT"},
+    "Lucky_Bags": {"bags per commission": "LUCKY_BAGS_PER_COMMISSION", "candidate limit": "LUCKY_BAG_OPTIONS",
+                   "choices per bag": "LUCKY_BAG_CHOICES", "juice ingredient cost": "JUICE_INGREDIENT_UNITS",
+                   "ticket success rate": "SEASON_TICKET_SUCCESS", "items consumed per use": "ITEM_USE_COST",
+                   "recharge target limit": "RECHARGE_TARGET_LIMIT"},
+    "Mystery_Stew": {"required ticket": "STEW_TICKETS", "required ingredient types": "STEW_INGREDIENT_TYPES",
+                     "quantity per ingredient": "STEW_UNITS_PER_TYPE", "required ingredient stars": "STEW_INGREDIENT_STARS",
+                     "maximum pairings": "STEW_MAX_PAIRS", "maximum new recipes": "STEW_MAX_NEW_RECIPES",
+                     "additional coin cost": "STEW_COIN_COST", "spoon refund": "STEW_SPOON_REFUND",
+                     "sellable dish output": "STEW_DISH_OUTPUT", "minimum unknown pairs": "STEW_MIN_UNKNOWN_PAIRS"},
+    # (the first 12/15 sheet's 04_Mystery_Shop, Jay's shop at closing time, became this Temple Fair the same night)
+    "Temple_Fair": {"first eligible day": "FAIR_FIRST_DAY", "before all ingredients unlock": "FAIR_CHANCE",
+                    "all ingredients unlocked": "FAIR_CHANCE_ALL_UNLOCKED", "consecutive misses": "FAIR_MISS_LIMIT",
+                    "guaranteed appearance": "FAIR_GUARANTEE_DAY", "regular figurine designs": "FIGURINE_REGULAR_DESIGNS",
+                    "temple fair summon ticket": "FAIR_SUMMON_EFFECT", "face-up display limit": "FAIR_FACE_UP",
+                    "regular figurine": "FIGURINE_PRICE", "mystery figurine box limit": "FAIR_BOX_LIMIT",
+                    "minimum missing classmates": "FAIR_BOX_MIN_MISSING", "box discount": "FAIR_BOX_DISCOUNT",
+                    "mystery figurine box": "FAIR_BOX_PRICE", "hidden price multiplier": "HIDDEN_PRICE_MULTIPLIER",
+                    "hidden figurine": "HIDDEN_FIGURINE_PRICE", "hidden designs": "HIDDEN_DESIGNS",
+                    "full collection": "FIGURINE_COLLECTION_SIZE", "restaurant counter": "COUNTER_FIGURINES"},
+}
+
+
+def cell_value(v):
+    """A number, or a word the sheet uses for one ("Unlimited", "Disabled"), else None."""
+    if v is None or v == "":
+        return None
+    if v.strip().lower() in WORD_VALUES:
+        return WORD_VALUES[v.strip().lower()]
+    try:
+        return number(v)
+    except ValueError:
+        return None
+
+
+def letters(i):
+    s = ""
+    while i:
+        i, r = divmod(i - 1, 26)
+        s = chr(65 + r) + s
+    return s
+
+
+def numbered_tab_params(path, notes):
+    """Economy keys from the four numbered tabs (an empty dict for a sheet without them)."""
+    grid, out = read_grid(path), {}
+    tab = lambda suffix: next((rows for name, rows in grid.items() if name.lower().endswith(suffix.lower())), None)
+    # the two tables: a header row naming the columns, one row per tool / reward
+    def table(rows, name_head, ids, columns, prefix):
+        head = next((r for r, cells in sorted(rows.items())
+                     if any(v.lower().startswith(name_head) for v in cells.values())), None)
+        if head is None:
+            notes.append(f"no '{name_head}' table")
+            return
+        cols = {v.lower().replace("\n", " "): c for c, v in rows[head].items()}
+        name_col = next(c for v, c in cols.items() if v.startswith(name_head))
+        found = set()
+        for r in sorted(rows):
+            if r <= head:
+                continue
+            key = ids.get(rows[r].get(name_col, "").lower())
+            if not key:
+                continue
+            found.add(key)
+            for head_words, suffix in columns:
+                col = next((c for v, c in cols.items() if v.startswith(head_words)), None)
+                val = cell_value(rows[r].get(col, "")) if col else None
+                if val is None:
+                    notes.append(f"{prefix}{key}: no '{head_words}' value")
+                else:
+                    out[f"{prefix}{key}_{suffix}"] = val
+        for key in sorted(set(ids.values()) - found):
+            notes.append(f"{prefix}{key}: not in the sheet")
+    tools = tab("Magic_Kitchenware")
+    if tools is not None:
+        table(tools, "magic kitchenware", TOOL_IDS, [("order", "ORDER"), ("cumulative", "COST"), ("uses per day", "USES"),
+              ("coins per use", "FEE"), ("ingredient units", "UNITS")], "SHRINE_")
+    bags = tab("Lucky_Bags")
+    if bags is not None:
+        table(bags, "reward", BAG_IDS, [("base weight", "WEIGHT"), ("quantity", "QUANTITY")], "LUCKY_BAG_")
+    # the settings: the words in column B, the value in the first cell after it
+    for suffix, labels in TAB_SETTINGS.items():
+        rows = tab(suffix)
+        if rows is None:
+            continue
+        found = {}
+        for r, cells in rows.items():
+            label = re.split(r"\s[\u2013\u2014-]\s", cells.get("B", "").lower())[0].strip()
+            key = labels.get(label)
+            if not key:
+                continue
+            for i in range(3, 8):
+                val = cell_value(cells.get(letters(i), ""))
+                if val is not None:
+                    found[key] = val
+                    break
+        out.update(found)
+        for label, key in labels.items():
+            if key not in found:
+                notes.append(f"{suffix}: no row '{label}' ({key})")
+    return out
 
 
 def color_for(name):
@@ -225,6 +374,11 @@ def main():
     econ_rows = read_sheets(ECON_XLSX)["Economy"]
     econ = {r["Key"].strip(): number(r["Value"]) for r in econ_rows if r.get("Key", "").strip()}
     problems = []
+    # the shrine's tools, lucky bags, mystery stew and Jay's shop (the 12/15 sheet's numbered tabs)
+    tab_notes = []
+    tab_params = numbered_tab_params(ECON_XLSX, tab_notes)
+    for k, v in tab_params.items():
+        econ.setdefault(k, v)
 
     tastes = [{"id": r["Taste"], "name": r["Taste"], "nameZh": r["Taste (ZH)"]}
               for r in menu["Tastes"] if r.get("Taste")]
@@ -315,6 +469,9 @@ def main():
           f"{len(tastes)} tastes, {len(recipes)} dishes")
     print(f"Wrote data/economy.js: {len(econ)} values; pool = {len(start)} starting + {pool_unlocks} random, "
           f"unlocks at {thresholds}")
+    print(f"Shrine, lucky bags, stew and Temple Fair: {len(tab_params)} values from the numbered tabs")
+    for n in tab_notes:
+        print("  numbered tabs: " + n + " (the game uses its default)")
     mi, md, un = art_report(ingredients, recipes, {k: v["nameZh"] for k, v in ingredients.items()},
                             have_art, unused_art)
     print(f"Art: missing {mi} ingredient and {md} dish images, {un} image(s) match no name "

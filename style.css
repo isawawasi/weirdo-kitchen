@@ -1560,6 +1560,10 @@ html[lang^="zh"] .tip-line .seg { white-space: nowrap; }
   padding: 0 22px; margin-bottom: 5px; }
 #stage.framed:not(.portrait) #tray-detail .dish-facts { gap: 3px; padding-top: 2px; }
 #stage.framed:not(.portrait) #tray-detail .facts-head { flex-wrap: wrap; gap: 8px; }
+/* (12/16) a long name wrapped in two keeps its foods after its last word, not on a third line: with its tastes on a
+   line of their own (an added taste makes three chips) it still fits under the kitchen's top */
+#stage.framed:not(.portrait) #tray-detail .facts-head { display: block; }
+#stage.framed:not(.portrait) #tray-detail .facts-head .facts-ings { margin-left: 8px; vertical-align: -4px; }
 #stage.framed:not(.portrait) #tray-detail .dname { font-size: 20.5px; line-height: 1.2; }
 #stage.framed:not(.portrait) #tray-detail .facts-ings .art { width: 21px; height: 21px; }
 #stage.framed:not(.portrait) #tray-detail .price-line { font-family: var(--body); font-size: 16px; font-weight: 800; color: #5A3416; }
@@ -2878,3 +2882,368 @@ html[lang="en"] #stage.portrait .tray-dish .dish-tasting { font-size: 11px; } /*
 #stage.portrait.land .toffer-rule { margin: 10px 0 10px; }
 #stage.portrait.land #modal .toffer-btns { margin-top: 14px; }
 
+
+/* ---------- the God of Food's shrine (the team's sheet of 12/15; js/game.js, the shrine section) ---------- */
+/* the top bar's button: the shrine's picture and "食神" (the picture alone on a phone, where the row is full); a red tag
+   with "庙会" while today's Temple Fair has something left, or the number of lucky bags waiting */
+.btn.shrine-btn { flex: none; position: relative; display: inline-flex; align-items: center; gap: 6px; height: 50px; padding: 0 14px 0 6px;
+  border-radius: 14px; font-size: 20px; color: var(--wood-deep); background: linear-gradient(180deg, #FCE5A0, #F1C459);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), 0 3px 0 #B07812, 0 0 14px rgba(247, 207, 107, .35); }
+.btn.shrine-btn:active:not(:disabled) { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .6), 0 1px 0 #B07812; }
+.btn.shrine-btn img { width: 40px; height: 44px; margin: -6px 0 -4px; object-fit: contain; }
+.btn.shrine-btn.bump { animation: bump .5s; }
+.shrine-tag { position: absolute; top: -11px; right: -12px; min-width: 24px; padding: 2px 8px; border-radius: 999px; background: var(--red);
+  color: #FFF7E8; font: 800 14px/18px var(--display); text-align: center; box-shadow: 0 0 0 2px #FFF3D6, 0 2px 4px rgba(0, 0, 0, .3); }
+.shrine-tag[hidden] { display: none; }
+.shrine-tag.fair { animation: fair-tag 1.6s ease-in-out infinite; }
+@keyframes fair-tag { 50% { transform: scale(1.14); } }
+#stage.portrait .btn.shrine-btn { height: 50px; padding: 0 8px; }
+#stage.portrait .btn.shrine-btn img { width: 42px; height: 46px; }
+#stage.portrait #shrine-label { display: none; }
+#stage.portrait .shrine-tag { font-size: 16px; line-height: 20px; }
+#stage.portrait .btn.shrine-btn::after { content: ""; position: absolute; inset: -7px -4px; } /* (a finger's reach, as the other buttons) */
+
+/* the cards: cream with a gold edge, like the tasting request's; buttons keep their own spacing */
+#stage #modal .modal-card:is(.shrine-card, .tool-card, .bag-card) { width: min(980px, calc(100% - 40px)); max-height: calc(100% - 40px);
+  padding: 18px 26px 20px; display: flex; flex-direction: column; gap: 10px; text-align: left; overflow: hidden;
+  border: 3px solid #F0B04A; border-radius: 26px; background: var(--grain), #FFF6E6;
+  box-shadow: 0 24px 60px rgba(30, 14, 4, .45), inset 0 0 0 3px rgba(255, 255, 255, .5); }
+#stage #modal .modal-card:is(.tool-card, .bag-card) { width: min(780px, calc(100% - 40px)); overflow-y: auto; }
+#stage #modal :is(.shrine-card, .tool-card, .bag-card) .btn { margin: 0; }
+.game-icon { display: inline-block; flex: none; }
+.game-icon svg { display: block; width: 100%; height: 100%; }
+img.game-icon { object-fit: contain; }
+
+/* the shrine: its picture, the title, the coins; five tabs; the page (it scrolls); 关闭 */
+.shrine-head { display: flex; align-items: center; gap: 12px; }
+.shrine-head-pic { width: 54px; height: 64px; }
+.modal-card h1.shrine-title { flex: 1; margin: 0; font-size: 40px; }
+.shrine-coins { display: inline-flex; align-items: center; gap: 6px; padding: 4px 14px 4px 6px; border-radius: 999px; background: #FFF0D2;
+  font: 800 24px/1 var(--display); color: #8A4B08; }
+.shrine-coins img { width: 30px; height: 30px; }
+.shrine-tabs { align-self: center; display: flex; gap: 4px; padding: 4px; border-radius: 999px; background: rgba(160, 110, 50, .16); }
+.shrine-tab { position: relative; border: 0; border-radius: 999px; padding: 9px 18px; cursor: pointer; background: none; color: #6B4A2A;
+  font: 800 18px/1.1 var(--body); white-space: nowrap; }
+.shrine-tab.on { background: #FFFBF1; color: var(--red); box-shadow: 0 2px 6px rgba(52, 30, 14, .18); }
+.shrine-tab:focus-visible { outline: 3px solid var(--gold); outline-offset: 2px; }
+.shrine-tab-n { position: absolute; top: -7px; right: -3px; min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--red);
+  color: #fff; font: normal 800 12px/18px var(--display); }
+.shrine-page { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 4px 4px 6px; }
+.modal-card .btn.shrine-close { align-self: center; padding: 10px 52px; font-size: 24px; }
+.shrine-note { margin: 2px 0 0; font-size: 15px; font-weight: 700; line-height: 1.45; color: #8A6A4A; text-wrap: pretty; }
+
+/* 供奉: the shrine's picture beside what is offered, the bar to the next tool, that tool, the buttons; the five tools */
+.offer-top { display: flex; align-items: center; gap: 22px; }
+.offer-pic { width: 170px; height: 220px; filter: drop-shadow(0 6px 10px rgba(80, 30, 10, .25)); }
+.offer-side { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.offer-given { font: 800 28px/1.1 var(--display); color: #3A2410; }
+.offer-bar { position: relative; height: 26px; border-radius: 13px; background: #EBD9B6; box-shadow: inset 0 2px 4px rgba(80, 40, 10, .25); overflow: hidden; }
+.offer-fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 13px; background: linear-gradient(90deg, var(--gold), var(--gold-light));
+  box-shadow: 0 0 10px rgba(247, 207, 107, .6); transition: width .5s cubic-bezier(.3, 1.4, .5, 1); }
+.offer-bar-text { position: absolute; inset: 0; display: grid; place-items: center; font: 800 16px/1 var(--display); color: #5A3416; }
+.offer-need { font-size: 17px; font-weight: 800; color: #955600; }
+.offer-next { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: 14px; background: #FFF0D2; }
+.offer-next-icon { width: 54px; height: 54px; }
+.offer-next-words { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.offer-next-words b { font: 800 20px/1.2 var(--display); color: #3A2410; }
+.offer-next-words span { font-size: 15px; font-weight: 700; line-height: 1.35; color: #6B4A2A; }
+.offer-btns { display: flex; flex-wrap: wrap; gap: 10px; }
+#stage #modal .offer-btns .btn { font-size: 20px; padding: 10px 22px; }
+.offer-all { font: 800 26px/1.3 var(--display); color: #2B7A36; }
+.offer-track { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.offer-step { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 8px 4px; border-radius: 14px; background: #F3E6CC;
+  text-align: center; filter: grayscale(.75); opacity: .7; }
+.offer-step.got { filter: none; opacity: 1; background: #FFF3C8; box-shadow: inset 0 0 0 2px #E9B35A; }
+.offer-step.next { filter: grayscale(.2); opacity: .95; outline: 2px dashed #D99A1E; outline-offset: -2px; }
+.offer-step-icon { width: 44px; height: 44px; }
+.offer-step-name { font-size: 14px; font-weight: 800; line-height: 1.15; color: #5A3A1A; }
+.offer-step-cost { font: 800 16px/1 var(--display); color: #8A4B08; }
+.offer-step.got .offer-step-cost::before { content: "✓ "; color: #2B7A36; }
+
+/* 魔法厨具, 福袋道具 (and the recharge ticket's card): a row each, its icon, its words, and on the right its state or button */
+:is(.tool-row, .item-row, .bag-row) { display: flex; align-items: center; gap: 14px; padding: 10px 14px; border-radius: 16px; background: #FFFBF1;
+  box-shadow: 0 2px 6px rgba(52, 30, 14, .1), inset 0 0 0 1.5px #EBD3A8; }
+.tool-row.locked { background: #F3E9D6; box-shadow: none; }
+.tool-row.locked .tool-icon { filter: grayscale(.9) opacity(.55); }
+:is(.tool-icon, .item-icon) { width: 56px; height: 56px; }
+:is(.tool-words, .item-words, .bag-row-words) { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+:is(.tool-name, .item-name) , .bag-row-words b { font: 800 20px/1.2 var(--display); color: #3A2410; }
+:is(.tool-effect, .item-effect), .bag-row-words span { font-size: 15px; font-weight: 700; line-height: 1.35; color: #5A3A1A; }
+.tool-rule { font-size: 13.5px; font-weight: 600; line-height: 1.35; color: #8A6A4A; }
+:is(.tool-side, .item-side) { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; max-width: 210px; text-align: right; }
+.tool-lock { font-size: 15px; font-weight: 800; color: #8A6A4A; white-space: nowrap; }
+.tool-uses { font-size: 15px; font-weight: 800; color: #2B7A36; white-space: nowrap; }
+.tool-uses.out { color: #9E2A1E; }
+.tool-how { font-size: 14px; font-weight: 700; line-height: 1.3; color: #955600; }
+#stage #modal :is(.tool-use, .item-use, .tool-row .btn, .bag-row .btn) { font-size: 18px; padding: 9px 22px; white-space: nowrap; }
+.item-row.none { opacity: .62; }
+.item-count { font: 800 22px/1 var(--display); color: #8A4B08; }
+.item-why { font-size: 13px; font-weight: 700; line-height: 1.3; color: #9E2A1E; }
+.bag-row { background: #FFF3C8; box-shadow: inset 0 0 0 2px #E9B35A; }
+.bag-row.none { background: #F6EBD3; box-shadow: none; }
+.bag-row-pic { width: 64px; height: 64px; }
+
+/* 庙会: today's shelf on a wooden board, a card per figurine (the mystery box and Jay's too); the summon ticket */
+.fair-none { margin: 14px 0 4px; text-align: center; font: 800 26px/1.3 var(--display); color: #6B4A2A; }
+.fair-line { margin: 0; text-align: center; font: 800 20px/1.3 var(--display); color: #8A4B08; }
+.fair-shelf { display: flex; flex-wrap: wrap; justify-content: center; gap: 16px; padding: 14px 12px 20px; border-radius: 18px;
+  background: linear-gradient(180deg, #EDC08A 0 calc(100% - 16px), #B9773F calc(100% - 16px)); box-shadow: inset 0 0 0 3px #A56A34; }
+.fair-slot { position: relative; width: 196px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 8px 12px;
+  border-radius: 16px; background: #FFF8EA; box-shadow: 0 4px 10px rgba(52, 30, 14, .25); }
+.fair-slot.jay { background: linear-gradient(#FFF3C8, #FCE5A0); box-shadow: 0 0 0 2.5px #D99A1E, 0 4px 14px rgba(52, 30, 14, .3); }
+.fair-slot.sold { opacity: .72; }
+.fair-slot .fig-art { width: 150px; height: 150px; }
+.fair-name { font: 800 20px/1.2 var(--display); color: #3A2410; text-align: center; }
+.fair-sub { font-size: 13px; font-weight: 700; color: #8A6A4A; }
+.fair-price { display: inline-flex; align-items: center; gap: 4px; font: 800 22px/1 var(--display); color: #8A4B08; }
+.fair-price img { width: 24px; height: 24px; }
+#stage #modal .fair-buy { font-size: 18px; padding: 8px 28px; }
+#stage #modal .fair-summon { align-self: center; display: inline-flex; align-items: center; gap: 8px; font-size: 18px; padding: 8px 18px 8px 10px; }
+.fair-summon-icon { width: 34px; height: 34px; }
+.fig-tag { display: inline-block; padding: 1px 9px; border-radius: 999px; background: #6E421D; color: #FCE5A0; font: normal 800 12px/18px var(--display); }
+
+/* a figurine: its own picture, or (not drawn yet) the classmate's cover pose on a wooden base; dark = a black silhouette */
+.fig-art { position: relative; width: 120px; height: 120px; display: flex; align-items: flex-end; justify-content: center; flex: none; }
+.fig-art .fig-img { width: 100%; height: 100%; object-fit: contain; }
+.fig-art.stand-in .fig-base { position: absolute; left: 13%; right: 13%; bottom: 3%; height: 13%; border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 35%, #CF9257, #8A5632 72%); box-shadow: 0 3px 0 #5A361E, 0 6px 8px rgba(40, 14, 4, .3); }
+.fig-art.stand-in .fig-pose { position: relative; height: 88%; width: auto; max-width: 100%; margin-bottom: 9%; object-fit: contain; }
+.fig-art.dark img { filter: brightness(0) opacity(.8); }
+.fig-art.dark .fig-base { filter: brightness(.3); }
+.fig-art.anon { align-items: center; }
+.fig-art.anon .fig-q { position: relative; margin-bottom: 14%; font: 800 58px/1 var(--display); color: #3A2410; opacity: .82; }
+.fig-art.box-art { align-items: center; }
+.fig-art.box-art .game-icon { width: 80%; height: 80%; animation: box-wiggle 2.4s ease-in-out infinite; }
+@keyframes box-wiggle { 0%, 70%, 100% { transform: none; } 76% { transform: rotate(-6deg); } 84% { transform: rotate(5deg); } 92% { transform: rotate(-3deg); } }
+
+/* 手办收藏: the count, a grid of every design (6 across), the class photo's button */
+.figs-wrap { display: flex; flex-direction: column; gap: 10px; }
+.figs-count { margin: 0; text-align: center; font: 800 22px/1.2 var(--display); color: #8A4B08; }
+.figs-grid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
+.fig-cell { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 4px; border-radius: 14px; background: #F3E6CC; }
+.fig-cell.have { background: #FFFBF1; box-shadow: inset 0 0 0 2px #E9B35A; }
+.fig-cell .fig-art { width: 100px; height: 100px; }
+.fig-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 800; color: #5A3A1A; }
+.fig-cell:not(.have) .fig-name { color: #9A8164; }
+#stage #modal .figs-photo { align-self: center; font-size: 18px; padding: 10px 26px; }
+
+/* the cards of the tools and the bag rewards: an icon and a title, steps, foods to pick, buttons */
+.tc-head { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.tc-icon { width: 52px; height: 52px; }
+.modal-card h1.tc-title { margin: 0; font-size: 36px; text-align: center; }
+.tc-step { margin: 2px 0 0; font-size: 17px; font-weight: 800; color: #5A3A1A; }
+.tc-line { margin: 0; text-align: center; font: 800 19px/1.35 var(--display); color: #3A2410; }
+.tc-note { margin: 0; text-align: center; font-size: 14.5px; font-weight: 700; color: #8A6A4A; }
+.tc-warn { margin: 0; font-size: 15px; font-weight: 800; color: #9E2A1E; }
+.tc-foods { display: grid; grid-template-columns: repeat(auto-fill, minmax(86px, 1fr)); gap: 6px; max-height: 250px; overflow-y: auto; padding: 2px; }
+.tc-foods.small { grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); max-height: 180px; }
+.tc-food { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; padding: 6px 2px 4px;
+  border: 2px solid transparent; border-radius: 12px; background: #FFFBF1; cursor: pointer; font: 700 14px/1.15 var(--body); color: #4A2A12; }
+.tc-food .art { width: 50px; height: 50px; }
+.tc-food-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tc-food:hover:not(:disabled) { background: #FFEFC9; }
+.tc-food.on { border-color: #D99A1E; background: #FFE7A8; box-shadow: 0 0 0 3px rgba(241, 196, 89, .45); }
+.tc-food:disabled { opacity: .42; cursor: default; }
+.tc-food-n { position: absolute; top: 3px; right: 5px; font: normal 800 12px/1 var(--display); color: #8A4B08; }
+.tc-feed { display: flex; justify-content: center; gap: 12px; }
+.tc-slot { width: 72px; height: 72px; display: grid; place-items: center; border: 2px dashed #D9B27A; border-radius: 14px; background: #FFFBF1; cursor: pointer; }
+.tc-slot.full { border-style: solid; border-color: #D99A1E; }
+.tc-slot .art { width: 54px; height: 54px; }
+.tc-slot:disabled { cursor: default; }
+.tc-btns { display: flex; justify-content: center; gap: 14px; margin-top: 4px; }
+#stage #modal .tc-btns .btn.big { font-size: 22px; padding: 11px 30px; }
+.tc-pairs { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
+.tc-pair { display: inline-flex; align-items: center; gap: 4px; padding: 4px 12px 4px 6px; border-radius: 12px; background: #F3E6CC;
+  font-size: 15px; font-weight: 800; color: #6B4A2A; }
+.tc-pair .art { width: 32px; height: 32px; }
+.tc-plus { font-weight: 800; color: #8A6A4A; }
+.tc-pair-name { text-decoration: line-through; }
+.tc-x { margin-left: 2px; color: #9E2A1E; }
+.tool-got-box { display: flex; align-items: center; gap: 14px; padding: 12px 16px; border-radius: 16px; background: #FFF3C8; box-shadow: inset 0 0 0 2px #E9B35A; }
+.tool-got-icon { width: 72px; height: 72px; }
+.tool-got-words { display: flex; flex-direction: column; gap: 3px; }
+.tool-got-words b { font: 800 24px/1.2 var(--display); color: #3A2410; }
+.tool-got-words span { font-size: 16px; font-weight: 700; line-height: 1.4; color: #5A3A1A; }
+.tool-got-words .tool-got-rule { font-size: 14px; color: #8A6A4A; }
+/* the infuser: the dish and its tastes, then the tastes to add as coloured pills */
+.infuse-top { display: flex; align-items: center; justify-content: center; gap: 16px; }
+.infuse-top .art { width: 100px; height: 100px; }
+.infuse-words { display: flex; flex-direction: column; gap: 4px; }
+.infuse-name { font: 800 24px/1.2 var(--display); color: #3A2410; }
+.infuse-label { font-size: 14px; font-weight: 700; color: #8A6A4A; }
+.infuse-tastes { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; }
+.infuse-taste { border: 0; border-radius: 999px; padding: 9px 24px; cursor: pointer; font: 800 20px/1 var(--display); color: #fff;
+  background: var(--c); opacity: .72; box-shadow: 0 3px 0 rgba(0, 0, 0, .2); text-shadow: 0 1px 1px rgba(0, 0, 0, .25); }
+.infuse-taste:hover { opacity: .9; }
+.infuse-taste.on { opacity: 1; box-shadow: 0 0 0 3px #FFF6E6, 0 0 0 6px var(--c), 0 3px 0 rgba(0, 0, 0, .2); }
+/* the jar: the dish waiting, greyed, beside the question and the fee */
+.jar-top { display: flex; align-items: center; justify-content: center; gap: 18px; }
+.jar-dish { width: 110px; height: 110px; filter: grayscale(.55); }
+.jar-words { display: flex; flex-direction: column; gap: 4px; }
+.jar-words b { font: 800 24px/1.25 var(--display); color: #3A2410; }
+.jar-words span { font-size: 17px; font-weight: 700; color: #5A3A1A; }
+/* the lens: the dish's picture alone (never its name) */
+.lens-card .lens-art { align-self: center; width: 200px; height: 200px; filter: drop-shadow(0 6px 10px rgba(40, 14, 4, .25)); }
+.explore-lens .lens-art { width: 58px; height: 58px; }
+/* the stew's results: a row per pair, a new dish in green */
+.stew-results { display: flex; flex-direction: column; gap: 8px; }
+.stew-res { display: flex; align-items: center; gap: 14px; padding: 8px 14px; border-radius: 14px; background: #F3E6CC; }
+.stew-res.new { background: #E4F5DC; box-shadow: inset 0 0 0 2px #7BC67E; }
+.stew-pair { display: inline-flex; align-items: center; gap: 4px; }
+.stew-pair .art { width: 44px; height: 44px; }
+.stew-what { display: inline-flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 800; color: #6B4A2A; }
+.stew-what .art { width: 52px; height: 52px; }
+.stew-res.new .stew-what b { font-size: 19px; color: #2B7A36; }
+/* the lucky bag: its picture, three rewards to pick from, 稍后再开 | 收下 */
+.bag-head { display: flex; flex-direction: column; align-items: center; gap: 2px; }
+.bag-pic { width: 110px; height: 110px; animation: bag-pop .5s cubic-bezier(.3, 1.5, .5, 1); }
+@keyframes bag-pop { from { transform: scale(.6) rotate(-8deg); } }
+.bag-sub { margin: 0; font-size: 17px; font-weight: 800; color: #955600; }
+.bag-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.bag-option { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 10px 12px;
+  border: 2.5px solid #EBD3A8; border-radius: 18px; background: #FFFBF1; cursor: pointer; text-align: center; color: #3A2410; font-family: var(--body); }
+.bag-option:hover { background: #FFF3D8; }
+.bag-option.on { border-color: #D99A1E; background: #FFE7A8; box-shadow: 0 0 0 4px rgba(241, 196, 89, .45); }
+.bag-option-icon { width: 70px; height: 70px; }
+.bag-option-words { display: flex; flex-direction: column; align-items: inherit; gap: 6px; }
+.bag-option-name { font: 800 19px/1.2 var(--display); }
+.bag-option-effect { font-size: 14px; font-weight: 700; line-height: 1.35; color: #5A3A1A; }
+.bag-option-have { position: absolute; top: 6px; right: 9px; font: normal 800 12px/1 var(--body); color: #8A6A4A; }
+.bag-more { margin: 0; text-align: center; font-size: 15px; font-weight: 800; color: #8A5A1E; }
+/* a figurine bought (out of the box, the last classmate) and the class photo */
+.fig-got .fig-big { align-self: center; width: 220px; height: 220px; animation: bag-pop .5s cubic-bezier(.3, 1.5, .5, 1); }
+.fig-big-name { margin: 0; text-align: center; font: 800 28px/1.2 var(--display); color: #3A2410; }
+.class-photo { position: relative; flex: none; width: 100%; aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden; background: #3E2414;
+  box-shadow: 0 0 0 4px #FFF8EC, 0 0 0 6px #E9B35A, 0 6px 14px rgba(40, 14, 4, .3); }
+.class-photo-bg { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.class-photo-people { position: absolute; inset: 0; }
+.class-photo-person { position: absolute; transform: translateX(-50%); }
+.class-photo-person img { display: block; height: 100%; width: auto; }
+.class-photo-person img.flip { transform: scaleX(-1); }
+.class-photo .class-photo-jay { position: absolute; right: 1.5%; bottom: 1%; z-index: 30; width: 24%; height: 44%; }
+.fig-got .class-photo { align-self: center; width: 700px; max-width: 100%; }
+.memo-page .class-photo { margin-top: 6px; }
+
+/* the restaurant counter: the newest figurines standing on the countertop (js/game.js renderCounterFigs) */
+.counter-figs { position: absolute; z-index: 3; display: flex; align-items: flex-end; gap: 0; padding: 0; border: 0; background: none;
+  cursor: pointer; transform: translateY(-96%); }
+.counter-figs .counter-fig { width: 62px; height: 74px; transition: transform .15s; }
+.counter-figs:hover .counter-fig { transform: translateY(-4px); }
+.counter-figs:focus-visible { outline: 3px solid var(--gold-light); outline-offset: 2px; border-radius: 10px; }
+#stage.portrait .counter-figs .counter-fig { width: 54px; height: 64px; }
+
+/* the tray: a taste the infuser added, as a small chip at the plate's foot; a dish waiting for the jar, greyed */
+.tray-dish .dish-extra { position: absolute; z-index: 2; left: -4px; top: 0; display: flex; flex-direction: column; gap: 2px; pointer-events: none; }
+.tray-dish .dish-extra .taste-chip { font-size: 11px; padding: 0 6px; line-height: 16px; box-shadow: 0 0 0 1.5px #FFF8EC; }
+.tray-dish .dish-extra .taste-chip::before { content: "+"; }
+.tray-dish.jar-wait { filter: grayscale(.8) opacity(.6); }
+.dish-facts .chips .taste-chip.added { box-shadow: 0 0 0 1.5px #FFF8EC, 0 0 0 3px #D99A1E; }
+.dish-facts .chips .taste-chip.added::before { content: "+"; }
+/* "＋加风味" after the dish's tastes in the line over the tray */
+.infuse-btn { display: inline-flex; align-items: center; gap: 3px; align-self: flex-start; margin: 2px 0 0; padding: 2px 10px 2px 3px; border: 0; border-radius: 999px;
+  background: linear-gradient(#FCE5A0, #F1C459); box-shadow: 0 0 0 1.5px #B07812; cursor: pointer; vertical-align: middle;
+  font: 800 13px/18px var(--display); color: #4A2A12; white-space: nowrap; }
+.infuse-btn:hover:not(:disabled) { filter: brightness(1.06); }
+.infuse-btn:disabled { filter: grayscale(.7) opacity(.55); cursor: not-allowed; }
+.infuse-btn-icon { width: 20px; height: 20px; }
+.season-col .infuse-btn { align-self: center; margin: 0; } /* (under the Season button, 12/16) */
+/* the picked dish's tastes go on a line of their own when they don't fit beside the price (with an added one, three
+   chips ran under the Season button on a phone) */
+#tray-detail .price-line { flex-wrap: wrap; row-gap: 3px; }
+#tray-detail .price-line .chips { flex-wrap: wrap; }
+#stage.portrait .infuse-btn { font-size: 16px; line-height: 22px; padding: 2px 12px 2px 4px; }
+#stage.portrait .infuse-btn-icon { width: 24px; height: 24px; }
+/* the seasoning popup: the jar's note, and the lucky ticket's button */
+.season-jar-note { margin: 4px 0 0; font-size: 15px; font-weight: 700; color: #955600; }
+#stage #modal .season-ticket-btn { display: inline-flex; align-items: center; gap: 8px; margin: 10px auto 0; padding: 8px 18px 8px 10px; font-size: 18px; }
+.season-ticket-icon { width: 34px; height: 34px; }
+/* the recipe book: pairs a juice ruled out (struck through), and the lens's pictures */
+.pair-chip.out { box-shadow: none; background: #EFE3CC; color: #8A6A4A; }
+.pair-chip.out .pair-name { text-decoration: line-through; }
+.tried-chip.out { background: #EFE3CC; color: #9A8164; }
+
+/* the phone: larger words for its smaller stage, the cards as wide as it, the grids narrower */
+#stage.portrait #modal .modal-card:is(.shrine-card, .tool-card, .bag-card) { width: 100%; padding: 16px 16px 18px; }
+#stage.portrait .shrine-head-pic { width: 50px; height: 58px; }
+#stage.portrait .modal-card h1.shrine-title { font-size: 38px; }
+#stage.portrait .shrine-coins { font-size: 26px; }
+#stage.portrait .shrine-tabs { align-self: stretch; justify-content: space-between; }
+#stage.portrait .shrine-tab { flex: 1 1 0; padding: 10px 4px; font-size: 19px; }
+#stage.portrait .shrine-note { font-size: 18px; }
+#stage.portrait .offer-top { gap: 14px; }
+#stage.portrait .offer-pic { width: 130px; height: 170px; }
+#stage.portrait .offer-given { font-size: 30px; }
+#stage.portrait .offer-need, #stage.portrait .offer-next-words span { font-size: 18px; }
+#stage.portrait .offer-next-words b { font-size: 22px; }
+#stage.portrait #modal .offer-btns .btn { font-size: 22px; padding: 11px 18px; }
+#stage.portrait .offer-track { gap: 5px; }
+#stage.portrait .offer-step-name { font-size: 15px; }
+#stage.portrait :is(.tool-row, .item-row, .bag-row) { gap: 10px; padding: 10px; }
+#stage.portrait :is(.tool-icon, .item-icon) { width: 52px; height: 52px; }
+#stage.portrait :is(.tool-name, .item-name), #stage.portrait .bag-row-words b { font-size: 22px; }
+#stage.portrait :is(.tool-effect, .item-effect), #stage.portrait .bag-row-words span { font-size: 17.5px; }
+#stage.portrait .tool-rule { font-size: 16px; }
+#stage.portrait :is(.tool-side, .item-side) { max-width: 150px; }
+#stage.portrait :is(.tool-lock, .tool-uses, .tool-how) { font-size: 16.5px; white-space: normal; }
+#stage.portrait #modal :is(.tool-use, .item-use, .tool-row .btn, .bag-row .btn) { font-size: 20px; padding: 10px 16px; }
+#stage.portrait .fair-shelf { gap: 10px; padding: 12px 8px 18px; }
+#stage.portrait .fair-slot { width: 196px; }
+#stage.portrait .fair-name { font-size: 22px; }
+#stage.portrait .fair-line, #stage.portrait .tc-line { font-size: 21px; }
+#stage.portrait .figs-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+#stage.portrait .fig-cell .fig-art { width: 110px; height: 110px; }
+#stage.portrait .fig-name { font-size: 17px; }
+#stage.portrait .modal-card h1.tc-title { font-size: 36px; }
+#stage.portrait :is(.tc-step, .tc-warn) { font-size: 19px; }
+#stage.portrait .tc-note { font-size: 17px; }
+#stage.portrait .tc-foods { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); max-height: 300px; }
+#stage.portrait .tc-food { font-size: 17px; }
+#stage.portrait .tc-food .art { width: 58px; height: 58px; }
+#stage.portrait .bag-options { grid-template-columns: 1fr; gap: 8px; }
+#stage.portrait .bag-option { flex-direction: row; align-items: center; text-align: left; padding: 10px 14px; gap: 12px; }
+#stage.portrait .bag-option-words { align-items: flex-start; gap: 3px; }
+#stage.portrait .bag-option-icon { width: 60px; height: 60px; }
+#stage.portrait .bag-option-name { font-size: 22px; }
+#stage.portrait .bag-option-effect { font-size: 17px; }
+#stage.portrait .bag-sub { font-size: 20px; }
+#stage.portrait #modal .tc-btns .btn.big { font-size: 24px; padding: 12px 22px; }
+#stage.portrait .stew-what { font-size: 19px; }
+#stage.portrait .jar-words span, #stage.portrait .tool-got-words span { font-size: 19px; }
+#stage.portrait.land .figs-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+#stage.portrait.land .bag-options { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+#stage.portrait.land .bag-option { flex-direction: column; text-align: center; }
+#stage.portrait.land .bag-option-words { align-items: center; }
+
+/* the shrine where the kitchen's chalkboard was (the user, 12/15 night: "食神的位置是代替原来菜板右边的那个小画板"): its
+   picture fills the chalkboard's spot, a gold plaque under it; on the computer the top bar's small button is not needed
+   (a phone has no chalkboard: the top bar's button stays there) */
+#stage:not(.portrait) .btn.shrine-btn { display: none; }
+#stage #today-area, #stage.framed #today-area { width: 150px; padding: 0; gap: 0; border-radius: 0; background: none;
+  justify-content: flex-end; align-items: stretch; }
+.shrine-spot { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
+  padding: 0; border: 0; background: none; cursor: pointer; }
+/* Bigger (the user, 12/16: "这个食神神龛可以再大一点 这个比例"): the shrine is as tall as the kitchen row (the stove's height),
+   in its own proportions. ui_shrine.png has clear margins around the drawing (15.2% above, 14.8% below, 16% at each
+   side), so the picture is drawn 1/0.70 = 142.9% of its box's height and 21.1% below it: the drawing itself fills the
+   box, from the roof's top to the legs' feet (the margins only go past it, and never take a click). */
+.shrine-spot-pic { position: relative; flex: 1; min-height: 0; align-self: stretch; margin-bottom: -7px; }
+.shrine-spot-pic img { position: absolute; left: 50%; bottom: -21.1%; height: 142.9%; width: auto; max-width: none; translate: calc(-50% - 4px) 0;
+  pointer-events: none; filter: drop-shadow(0 6px 8px rgba(60, 20, 6, .35)); transition: transform .15s; }
+.shrine-spot:hover img { transform: translateY(-3px) scale(1.03); }
+.shrine-spot-label { position: relative; padding: 2px 14px; border-radius: 999px; background: linear-gradient(#FCE5A0, #F1C459);
+  box-shadow: 0 0 0 1.5px #B07812, 0 2px 4px rgba(0, 0, 0, .25); font: 800 17px/22px var(--display); color: #4A2A12; white-space: nowrap; }
+.shrine-spot .shrine-tag { top: 2px; right: 4px; }
+.shrine-spot.fair img { animation: shrine-glow 2s ease-in-out infinite; }
+@keyframes shrine-glow { 50% { filter: drop-shadow(0 0 14px rgba(255, 206, 84, .95)); } }
+.shrine-spot.bump img { animation: shrine-bump .5s; }
+@keyframes shrine-bump { 40% { transform: scale(1.1); } } /* (the small buttons' 1.35 is too much for something this big) */
+/* the desktop kitchen row's full height (260, the stove's foot = the plaque's foot). The spot keeps its 150px (a
+   narrower tray wrapped a picked dish's name and pushed its facts out of the top): the drawing, 0.727 of its height
+   wide (about 179), reaches some 15px into the room on either side, where nothing else is. */
+#stage.framed:not(.portrait) #today-area { align-self: stretch; height: auto; margin-bottom: 0; }
+.shrine-spot:focus-visible { outline: 3px solid var(--gold-light); outline-offset: 3px; border-radius: 12px; }
+
+/* a pile with a food in the wok and more left (the user, 12/15 night: "其他星级的拿了 也需要留在原地 有这个锅里的标记"): the
+   same 锅里 mark as a pile whose last food is in the wok, at the food's foot, the food not faded */
+.stack .wok-mark.part { top: auto; bottom: 28px; transform: translateX(-50%); }
+#stage.framed .stack .wok-mark.part { top: calc(var(--cub) * .84); bottom: auto; transform: translate(-50%, -50%); }

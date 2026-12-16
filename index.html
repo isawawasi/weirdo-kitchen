@@ -39,6 +39,10 @@
           <span id="coin-num"></span>
         </div>
       </div>
+      <!-- the God of Food's shrine (the team's sheet of 12/15; js/game.js showShrine): offerings and the magic tools, the
+           lucky bags' rewards, the Temple Fair and the figurine collection. "庙会" shows on it while today's fair has
+           something left, the number of lucky bags waiting otherwise. -->
+      <button class="btn shrine-btn" id="shrine-btn" type="button"><img id="shrine-icon" alt=""><span id="shrine-label"></span><b class="shrine-tag" id="shrine-tag" hidden></b></button>
       <!-- the middle (the user's reference picture, 12/13): one panel for the next unlock, left to right: the food it
            brings (picture and name), the new recipes this stage needs (a cell each, lit as they are found; left out when
            the stage needs none) and Total Sales against the stage's threshold (a gold bar); every food unlocked: "✓ All
@@ -174,10 +178,12 @@
         </div>
         <div id="tray-detail"></div>
       </div>
-      <!-- the day on a chalkboard (UI brief v6); the recipe book is the one button next to Cook! -->
+      <!-- (until 12/15 night the day on a chalkboard, UI brief v6) -->
       <div id="today-area">
-        <h2 id="today-title"></h2>
-        <div id="today-stats"></div>
+        <!-- the God of Food's shrine (the team's sheet of 12/15) stands where the day's chalkboard was (the user, 12/15
+             night: "这个食神的位置是代替原来菜板右边的那个小画板"); a click opens it (js/game.js showShrine). A phone has no
+             chalkboard: there the top bar's small shrine button stands in (style.css). -->
+        <button class="shrine-spot" id="shrine-spot" type="button"><span class="shrine-spot-pic"><img id="shrine-spot-img" alt=""></span><span class="shrine-spot-label" id="shrine-spot-label"></span><b class="shrine-tag" id="shrine-spot-tag" hidden></b></button>
       </div>
       <!-- Push-Your-Luck Seasoning: big die over the kitchen while it rolls. -->
       <div id="season-overlay" class="hidden">

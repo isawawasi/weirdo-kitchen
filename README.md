@@ -1384,3 +1384,137 @@ The user, with a phone screenshot of a Regular who wants 重口 and likes 香菜
 - The slip's other stamps are unchanged (上菜 ✓, 八折卖出 / 七折卖出, 再做1份合成 / 合成后上菜, 查看菜品).
 - Checked: the tasting page has 64 checks (2 new: 半价上菜 with a request to complete and without one), passing; the sheet
   page's 35 pass; a desktop screenshot of both slips.
+
+## The God of Food's shrine, lucky bags, mystery stew and the Temple Fair (12/15 night)
+The team's Economy sheet of 12/15 ("Weirdo_Kitchen_Economy_Commission_Updated (1).xlsx", the user: "加新功能"; 5,152
+simulation runs), then its second version the same night ("(2)", "Quick Update – Figurine Collection": Jay's Mystery Shop
+became the Temple Fair inside the shrine). The second one is now ../Weirdo_Kitchen_Economy.xlsx (the 12/14 one kept as
+Weirdo_Kitchen_Economy_old_2026-12-14_commission.xlsx). Its Economy tab changed one key (TASTING_MARKET_UNITS ->
+TASTING_LUCKY_BAGS_PER_COMPLETION = 1); its four numbered tabs are new.
+- tools/build_data.py reads the numbered tabs too, by the words in their rows (they are not Key / Value tables), into
+  data/economy.js: SHRINE_<TOOL>_COST / _USES / _FEE / _UNITS / _ORDER, LUCKY_BAG_<REWARD>_WEIGHT / _QUANTITY, STEW_*,
+  FAIR_*, FIGURINE_*, HIDDEN_*, COUNTER_FIGURINES and the settings rows (80 values). A row the sheet loses is reported and
+  the game uses its own default.
+- 食神神龛 (the top bar's 食神 button, beside the coins; the picture alone on a phone): five pages.
+  - 供奉: coins offered 1, 5 or "补足" (what is missing to the next tool) at a time; Total Sales Earned untouched; at 12 / 35
+    / 75 / 125 / 185 the five magic tools unlock in order, for the rest of the game, each with a card. Once all five are
+    unlocked the shrine takes no more coins (my call: there is nothing left to give).
+  - 魔法厨具: Flavor Infuser (风味注入器: "加风味" under the picked dish's tastes on the tray; one more unlocked taste, 3
+    coins, once a day; only that dish: foods, stars and price stay, a liked food must really be in it; orders, refusals and
+    the payment read the added taste; a dish can take more than one over days or with a recharge; a merged dish keeps
+    them, my call). Magic Tasting Spoon (魔法试味勺: the day's first failed pair never tried before gives both foods back,
+    stars kept, the failure still recorded; a pair ruled out by a juice counts as known). Lucky Seasoning Jar (幸运调味罐:
+    a failed seasoning roll waits on the tray, greyed, with a card: pay 3, then 6, 9, 12... to roll again with no attempt
+    used, or let it go; too few coins and only letting go is left; a game closed meanwhile asks again when continued).
+    Ingredient Converter (食材转换器: two identical 1★ foods for one 1★ unlocked food of your choice, once a day). Inspiration
+    Juicer (灵感榨汁机: pick a food with recipes still to find and put in two 1★ foods; up to 3 wrong pairs never tried are
+    ruled out, partners of the final clue's tastes first; nothing is used when none qualifies). Daily uses come back each
+    morning.
+  - 福袋道具: each completed tasting request gives a lucky bag (instead of the 12/14 sheet's food for tomorrow's market,
+    which is gone, with its picker, the market's 指定进货 tag and the top bar's 明日指定进货): a card right after the serve,
+    three different rewards drawn by weight (drawn the first time the bag is shown and saved, so a reload never draws them
+    again), keep one; 稍后再开 lets it wait (the top bar says 福袋待开 ×N; the day no longer waits for it). The rewards stack
+    here: Inspiration Juice (the juicer's ruling-out, free), Recipe Lens (the picture of a dish still to find with a food
+    you pick, never its name, price or other food; kept under that food in the recipe book's 待探索), Tool Recharge Ticket
+    (one more use today for a tool used up today; not the jar), Temple Fair Summon Ticket, Mystery Stew Ticket (three
+    different 1★ foods test their up to 3 pairs not found, failed or ruled out; found recipes count at once, as if cooked,
+    with no dish and the first-sale reward kept for a real sale; the failed ones are recorded; nothing used when no pair is
+    new; the last recipe wins there and then) and Lucky Seasoning Ticket (a button in the seasoning popup: that attempt
+    succeeds for sure, still one of the two). A reward that can never be used again (the summon ticket once the collection
+    is complete) is left out of new bags.
+  - 庙会: from day 5 a roll each morning, 20% (50% when every food is unlocked that morning); after 3 misses in a row the
+    4th morning opens one for sure; a summoned fair changes neither the odds nor the count. A fair lasts until the next
+    morning: up to 2 classmate figurines face up (never-seen first, 20 coins), and with 3 or more classmates still missing a
+    mystery box (16) with another one inside (drawn with the shelf, never a face-up one, opened on purchase); sold slots are
+    marked and never refilled. Once all 10 classmates are owned, every later fair offers only Jay, the hidden figurine (44);
+    buying him completes the collection, unlocks the class photo and stops the fairs. The summon ticket opens a fair, or
+    gives today's unsold face-up figurines other classmates, or (every classmate owned) calls Jay alone; when it would
+    change nothing it is not used. Purchases are no offerings and no sales.
+  - 手办收藏: owned figurines in colour, the others as black silhouettes, Jay a "?" until every classmate is owned; the class
+    photo (the cover's room and classmates, with Jay's figurine in front) once he is. The three bought last stand on the
+    restaurant counter (by the door; at the left end on a phone); a click opens the collection.
+- Figurine art: only Jay's exists (art/figure_jay.png). Until a classmate's figurine is drawn, their cover pose stands on a
+  wooden base drawn by the game (data/game_data.js `figurines`: add `art: "figure_<name>.png"` to a classmate's entry when
+  it exists). The shrine, the bag and the stew pot are the team's pictures (ui_shrine.png, ui_lucky_bag.png,
+  ui_mystery_stew.png); the tools' and the other rewards' icons are drawn by the game. The figurine rules are not settled
+  (the user: "手办机制待定").
+- Kept: a won game keeps its collection (厨房回忆 has a third tab, 手办收藏). The recipe book lists the pairs ruled out
+  apart from the failed ones (失败记录's 灵感排除, and 灵感排除了 under a food in 待探索), and the wok marks such a pair 已排除.
+  Discoveries made in the stew count in the day's summary and the clear's records.
+- Saves: the new fields are saved; an older save turns a reward still to pick, or a food picked for a market not yet
+  opened, into a lucky bag, and its first fair check is the next morning.
+- Not done: no tutorial tips or 怎么玩 text for the new parts (their copy is the user's); character budgets stay deleted
+  (PORTRAIT_BUDGET_ENABLED in the sheet is still not read).
+- Checked: a new test page (77 checks: the sheet's numbers, offerings, every tool and reward, the stew, the fair's morning
+  rolls, shelves, box, Jay, summons, the photo, saves), the tasting page (63 checks, its reward checks now about the bags)
+  and the sheet page (35), in Chinese and English; screenshots of every new card on desktop, in English and on a 390x844
+  phone.
+
+## The shrine where the chalkboard was; tasting requests take only recipes found after accepting (12/15 late night)
+The user, with two screenshots (the recipe book on a request's food, "不显示没卖过的", and the request card): "这个食神的位置是代替
+原来菜板右边的那个小画板噢，还有就是已经做过但是没卖出去的菜 不要算作新菜了 必须是接了委托之后新的菜才行".
+- The shrine's picture stands where the kitchen's "today" chalkboard was (right of the tray, 150 x 192), a gold 食神神龛 plaque
+  under it, "庙会" / the bags' number on it, a glow while today's fair has something left; a click opens it. The chalkboard
+  (the day, coins earned today, customers left) is gone: the day and the customers left are in the top bar, the day's
+  takings in its summary (keys chalkDay / chalkCoins / chalkLeft / todayCoins removed). On the computer the top bar's small
+  shrine button is hidden; a phone has no chalkboard (it was never shown there), so it keeps the top bar's button.
+- Tasting requests: only a recipe found after the request was accepted (cooked, or found in the mystery stew, which then
+  needs a real dish) and not sold since completes it (`tastingQualifies` checks `qualifyingRecipeIds` again, the V1 rule of
+  12/13; from 12/14 to now any recipe never sold counted, as the team's sheet says). A request's theme now comes from a
+  recipe not found yet that can be made now at the customer's stars (owned food and today's market, today's coins); a dish
+  already on the tray no longer gives one. The card says 我想吃一道你还没做过的含有…的新菜！ again (EN: a new dish you've
+  never made), the top bar 试吃委托：新的〈…〉料理. The rules doc lists this as a difference from the sheet.
+- Fonts: the Chinese subsets are fetched in batches of 300 characters (tools/fetch_fonts.py): with about 830 characters in
+  one request Google Fonts ignored the text and sent the whole font in some 100 slices, which the old script wrote over
+  one file. Now three files per font (zcool-kuaile-game-1..3, noto-sans-sc-game-1..3), each with its own unicode-range;
+  the script stops if a batch comes back in slices.
+- Checked: the tasting page (64 checks: a recipe found before accepting no longer counts, a dish on the tray gives no theme,
+  a second new recipe counts until it sells), the shrine page (77) and the sheet page (35), in Chinese and English;
+  screenshots of the kitchen with and without a fair.
+
+## 锅里 on every pile with a food in the wok (12/15 late night)
+The user: "其他星级的拿了 也需要留在原地 有这个锅里的标记". A pile whose last food was put in the wok already kept its cell,
+faded, with 锅里 (12/13), at any stars; a pile with more left only showed one fewer. Now such a pile says 锅里 too, at the
+food's foot (锅里 ×2 if two of it are in the wok), its tooltip "1 份在锅里" (keys `inWokMarkN`, `inWokPart`), at every star
+level; every pile keeps its place while the wok is filled, as before. When every food on hand is in the wok, their faded
+cells show too (until now the pantry showed "…" alone).
+
+## The team's pictures for the figurines, tools and rewards; locked tools hidden (12/15 late night)
+- The user listed the pictures (already in art/ since 12/15 evening; I had only noticed Jay's): figure_<name>.png for all
+  eleven figurines (data/game_data.js `figurines`: yuchen_wang -> figure_yuchen.png, fonda -> figure_fonda.png), the tools
+  (`ui.toolArt`: tool_flavor_smoker = Flavor Infuser, tool_tasting_spoon, tool_seasoning_jar (a lucky cat with a die),
+  tool_converter, tool_juicer) and the rewards (`ui.itemArt`: item_juice, item_lens, item_recharge, item_lucky_die = the
+  seasoning ticket, ui_mystery_stew for the stew ticket, and item_blessing, the God of Food's blessing, for the summon
+  ticket: the reward the sheet replaced with it). The silhouettes of the figurines not owned are now their own pictures in
+  black; the counter, the fair, the box and the collection show the pictures. The game's drawn icons remain only for a
+  picture that fails to load and for the fair's mystery box. tools/build_single_html.py sizes them (figurines 400, tools
+  and rewards 160).
+- The user: "功效不显示，解锁之后再显示，名字也隐藏", then for the offerings page "这里也不要显示名字": a tool not unlocked yet
+  shows its grey picture and ？？？ with "供奉够了才揭晓它的本事" on the tools page, as the next tool and in the track on the
+  offerings page (keys `toolHiddenName`, `toolHiddenEffect`); the card that comes with it, and the pages afterwards, tell
+  its name and what it does.
+- The publish copy (scratchpad/weirdo_publish) had lost most of its pictures to the system's clean-up of /tmp; refilled
+  with web-sized copies made from art/ (the live artifact never lost any: only changed files are sent).
+
+## A bigger shrine, figurine names hidden until owned, one added taste a dish (12/16)
+- The user: "这个食神神龛可以再大一点 这个比例". On the computer the shrine is now as tall as the kitchen row (260, the
+  stove's height; the gold plaque's foot level with the stove's), in its own proportions: ui_shrine.png has clear margins
+  around the drawing (15.2% above, 14.8% below, 16% at each side), so style.css draws the picture 142.9% of its box's
+  height and 21.1% below it (`.shrine-spot-pic`, a new wrapper in index.html), and the drawing itself fills the box. The
+  spot keeps its 150px width (186 made the tray narrower, which wrapped a picked dish's name and pushed its facts out of
+  the top); the drawing, about 179 wide, reaches some 15px into the empty room on either side, and its margins never take
+  a click. Its bounce is 1.1 instead of the small buttons' 1.35. A phone keeps the top bar's small button.
+- The user: "手办也不显示名字打问号". A figurine not owned shows ？？？ instead of its name: the black silhouettes in the
+  collection (the shrine's 手办收藏 page and 厨房回忆), Jay until owned, and the face-up figurines on the Temple Fair's shelf
+  until bought (the card that comes then names it; a sold or opened one shows its name).
+- The user: "风味注入器只能加一个口味" (it was my call that a dish could take several). A dish with an added taste can't be
+  infused again (the greyed button says 这道菜已经加过一种风味了, key `infuseOnce`); the tool's rule and its card say 每道菜只能加
+  一种口味. Two twins merged keep one added taste: the one of the dish dropped on, else the dragged one's. A dish saved
+  with two (the 12/15 night version) keeps them.
+- "加风味" now stands under the Season button, on the computer and on a phone (as a third line of facts it pushed a long
+  English name, wrapped in two, out of the top of the kitchen; on a phone three taste chips ran under Season). The picked
+  dish's tastes go on a line of their own when they don't fit beside the price, and on the computer a long name keeps its
+  two foods after its last word.
+- Tests (scratchpad test pages, now parked in test_pages_parked_1216 with pages rebuilt from the new index.html):
+  test_shrine 82 checks (5 new: one added taste, the merge, the next morning, the fair's and the collection's names),
+  test_tasting 64, test_smooth 35, all passing in both languages.

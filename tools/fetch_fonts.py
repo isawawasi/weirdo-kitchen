@@ -37,6 +37,7 @@ LICENSES = {"Baloo 2": "baloo2", "Nunito": "nunito", "Patrick Hand": "patrickhan
             "Noto Sans SC": "notosanssc"}
 LICENSE_URL = "https://raw.githubusercontent.com/google/fonts/main/ofl/{}/OFL.txt"
 TEXT_FILES = ["data/strings_zh.js", "data/strings_en.js", "data/menu.js", "data/game_data.js", "index.html", "js/game.js"]
+CHINESE_BATCH = 300  # Chinese characters per request (see main)
 
 
 def get(url):
@@ -100,14 +101,20 @@ def main():
     for subset, props in faces(get(API + query).decode("utf-8")):
         if subset in KEEP_SUBSETS:
             add(HAND, subset, props, f"{slug(HAND)}-{subset}.woff2")
+    # The Chinese characters go in batches: with some 830 characters in one request (12/15) the address grew too long and
+    # Google Fonts ignored the text, sending the whole font in about 100 slices instead. Each batch is one small file
+    # with its own unicode-range, so the browser takes each character from the file that has it.
     text = chinese_chars()
-    query = "family=ZCOOL+KuaiLe&display=swap&text=" + urllib.parse.quote(text)
-    for subset, props in faces(get(API + query).decode("utf-8")):
-        add("ZCOOL KuaiLe", f"{len(text)} characters the game uses", props, "zcool-kuaile-game.woff2")
-    # one variable file for weights 600-800
-    query = "family=Noto+Sans+SC:wght@600..800&display=swap&text=" + urllib.parse.quote(text)
-    for subset, props in faces(get(API + query).decode("utf-8")):
-        add("Noto Sans SC", f"{len(text)} characters the game uses", props, "noto-sans-sc-game.woff2")
+    batches = [text[i:i + CHINESE_BATCH] for i in range(0, len(text), CHINESE_BATCH)]
+    for family, family_query, name in (("ZCOOL KuaiLe", "ZCOOL+KuaiLe", "zcool-kuaile-game"),
+                                       ("Noto Sans SC", "Noto+Sans+SC:wght@600..800", "noto-sans-sc-game")):  # (one variable file for weights 600-800)
+        for n, batch in enumerate(batches, 1):
+            query = f"family={family_query}&display=swap&text=" + urllib.parse.quote(batch)
+            found = faces(get(API + query).decode("utf-8"))
+            if len(found) != 1:
+                sys.exit(f"{family}: Google Fonts sent {len(found)} font files for {len(batch)} characters (expected 1); "
+                         "make CHINESE_BATCH smaller")
+            add(family, f"characters {n} of {len(batches)} the game uses ({len(batch)})", found[0][1], f"{name}-{n}.woff2")
 
     for family, folder in LICENSES.items():
         text = get(LICENSE_URL.format(folder)).decode("utf-8")

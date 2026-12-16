@@ -432,7 +432,7 @@ function showPayment(at, head, recipe, dish, p, cust, done) {
     row("p-price", t("payCustomer"), p.pay);
     if (p.reward) row("p-tip", t("payReward"), p.reward);
     if (p.discovery) row("p-first", t("payFirst"), p.discovery);
-    if (p.tasting) card.appendChild(later(el("div", "pay-line p-tasting", t("payTastingReward")))); // (no coins: a food)
+    if (p.tasting) card.appendChild(later(el("div", "pay-line p-tasting", t("payTastingReward")))); // (no coins: a lucky bag)
     card.appendChild(later(el("div", "pay-rule")));
     delay -= 120;
   }
@@ -567,12 +567,21 @@ function freshState(pool) {
     soldRecipes: [],            // recipes sold at least once (their first-sale reward paid)
     failedPairs: [],            // pairs already cooked with no recipe, e.g. "coffee+garlic"
     // tasting requests (the user's spec "Tasting Request V1", 12/13 evening; the 12/14 sheet; see the tasting section):
-    // the day the last food unlocked, the requests offered today ({ day, n }: TASTING_DAILY_OFFER_LIMIT), the rewards
-    // still to be picked, and the foods picked for tomorrow's morning market (until that market opens)
+    // the day the last food unlocked and the requests offered today ({ day, n }: TASTING_DAILY_OFFER_LIMIT)
     allUnlockedDay: null,
     tastingOffers: { day: 0, n: 0 },
-    tastingPicks: 0,
-    marketPicks: [],
+    // the God of Food's shrine (the team's sheet of 12/15; see the shrine section): the coins offered, today's uses of the
+    // tools ({ day, <tool>: n }), the lucky bags not opened yet ({ id, options }: the rewards drawn when first shown),
+    // the rewards kept, the pairs ruled out by the juice / the juicer, the dishes seen through the recipe lens
+    // ({ dish, food }), and the Temple Fair (the morning check, the misses in a row, today's shelf, the figurines seen and
+    // owned, in the order bought, and the class photo)
+    shrine: { given: 0 },
+    toolUses: { day: 1 },
+    bags: [],
+    items: freshItems(),
+    excludedPairs: [],
+    lensSeen: [],
+    fair: freshFair(),
     over: false,
     log: []                     // playtest log
   };
@@ -665,7 +674,13 @@ function saveFits(save) {
     && list(st.openCustomers, cust) && (st.nextUnlock === null || ing(st.nextUnlock))
     && (st.upcoming === undefined || list(st.upcoming, ing))
     && (!st.marketAnchor || rec(st.marketAnchor)) && (!st.marketPick || ing(st.marketPick))
-    && (st.marketPicks === undefined || list(st.marketPicks, ing));
+    && (st.marketPicks === undefined || list(st.marketPicks, ing))
+    // (the shrine's fields, 12/15: their shapes; unknown figurines or rewards are dropped when it is continued)
+    && list(st.dishes, d => d.extraTastes === undefined || list(d.extraTastes, taste))
+    && (st.shrine === undefined || obj(st.shrine)) && (st.items === undefined || obj(st.items))
+    && (st.bags === undefined || list(st.bags, obj)) && (st.fair === undefined || obj(st.fair))
+    && (st.excludedPairs === undefined || list(st.excludedPairs, x => typeof x === "string"))
+    && (st.lensSeen === undefined || list(st.lensSeen, x => obj(x) && rec(x.dish) && ing(x.food)));
 }
 // Continue a saved game where it was left. Food Jay was still bringing is in the pantry; a customer
 // roll or seasoning roll that was under way had not counted yet.
@@ -687,22 +702,41 @@ function loadGame(save) {
     const last = state.log.filter(l => l.action === "unlock").pop();
     state.allUnlockedDay = last ? last.day : state.day - 1;
   }
-  // a save from before the 12/14 sheet (one request a day, one reward): its fields in the newer shape
+  // a save from before the 12/14 sheet (one request a day): its fields in the newer shape
   const old = save.state;
   if (!old.tastingOffers) state.tastingOffers = { day: old.tastingDay || 0, n: old.tastingDay ? 1 : 0 };
-  if (typeof old.tastingPicks !== "number") state.tastingPicks = old.tastingPick ? 1 : 0;
-  if (!Array.isArray(old.marketPicks)) state.marketPicks = old.marketPick ? [old.marketPick] : [];
-  delete state.tastingDay; delete state.tastingPick; delete state.marketPick;
+  // a save from before the shrine (12/15): a tasting reward not picked yet, or a food picked for a morning market that has
+  // not come, is a lucky bag now (the reward the sheet gives a request completed instead); the fair's first check is
+  // tomorrow morning. The shrine's fields of any save, made safe (unknown figurines and rewards dropped).
+  const pending = (typeof old.tastingPicks === "number" ? old.tastingPicks : old.tastingPick ? 1 : 0)
+    + (Array.isArray(old.marketPicks) ? old.marketPicks.length : old.marketPick ? 1 : 0);
+  for (const k of ["tastingDay", "tastingPick", "marketPick", "tastingPicks", "marketPicks"]) delete state[k];
+  state.shrine = { given: Math.max(0, Math.floor(Number(old.shrine && old.shrine.given) || 0)) };
+  if (!state.toolUses || typeof state.toolUses !== "object") state.toolUses = { day: state.day };
+  state.items = Object.fromEntries(ITEM_IDS.map(id => [id, Math.max(0, Math.floor(Number(old.items && old.items[id]) || 0))]));
+  state.excludedPairs = Array.isArray(old.excludedPairs) ? old.excludedPairs : [];
+  state.lensSeen = Array.isArray(old.lensSeen) ? old.lensSeen : [];
+  const f0 = old.fair && typeof old.fair === "object" ? old.fair : null, figKeys = a => (Array.isArray(a) ? a : []).filter(k => figBy(k));
+  state.fair = { ...freshFair(), checked: f0 ? Number(f0.checked) || 0 : state.day, misses: f0 ? Math.max(0, Number(f0.misses) || 0) : 0,
+    seen: figKeys(f0 && f0.seen), owned: [...new Set(figKeys(f0 && f0.owned))], photo: !!(f0 && f0.photo),
+    today: f0 && f0.today && Number.isFinite(f0.today.day) && Array.isArray(f0.today.slots)
+      ? { ...f0.today, slots: f0.today.slots.filter(x => x && figBy(x.key) && ["fig", "box", "jay"].includes(x.kind)) } : null };
   const waiting = state.counter.filter(Boolean).slice(0, COUNTER_SLOTS); // fit the counter to this version's spots
   state.counter = Array.from({ length: COUNTER_SLOTS }, (_, i) => waiting[i] || null);
   // today's arrivals = served + waiting (saves made before 12/9 also counted swaps; a roll under way had not come)
   state.spawnedToday = Math.min(MAX_ARRIVALS, state.servedToday + waiting.length);
   const ids = [...state.inventory, ...state.pot.filter(Boolean), ...state.dishes, ...waiting].map(x => x.id || 0);
-  nextId = Math.max(save.nextId || 1, ...ids.map(id => id + 1));
+  nextId = Math.max(save.nextId || 1, ...ids.map(id => id + 1), ...(Array.isArray(old.bags) ? old.bags : []).map(b => (Number(b && b.id) || 0) + 1));
+  state.bags = (Array.isArray(old.bags) ? old.bags : []).map(b => ({ id: Number.isFinite(b.id) ? b.id : newId(),
+    options: Array.isArray(b.options) && b.options.length && b.options.every(id => ITEM_IDS.includes(id)) ? b.options : null }));
+  for (let i = 0; i < pending; i++) state.bags.push({ id: newId(), options: null });
   logAction("game_resume", { savedAt: new Date(save.savedAt || Date.now()).toISOString() });
   setSwapNudge(false);
   setBottomTab(!state.shopOpen || closingTime() ? "market" : "pantry");
   render();
+  // a seasoning that failed with the lucky jar, the player not having decided yet: asked again (the dish still waits)
+  const jarDish = state.dishes.find(d => d.jarRetry > 0);
+  if (jarDish) askJar(jarDish);
   if (state.servedToday < CUSTOMERS_PER_DAY) checkStuck();
   else if (state.dayEnded) showDaySummary(); // it was left on the day's summary
   // else it was left at closing time (render shows the closing slip); saves from before 12/12 that were left on the
@@ -746,24 +780,13 @@ function makeMarket() {
   state.unlocked.filter(k => !state.everOffered.includes(k))
     .slice(0, econ("MARKET_NEW_INGREDIENT_PRIORITY_SLOTS", 0)).forEach(add);
   shuffle(state.unlocked).forEach(add);
-  // tasting requests' rewards (the user's spec, 12/13 evening; several since the 12/14 sheet): every food picked yesterday
-  // is on sale this morning, TASTING_MARKET_UNITS of it at the regular price, in a slot that is not one of the
-  // known-recipe pair's nor another picked food's (the pair comes first and is never overwritten); the market gets no
-  // bigger (a random other slot gives way), and a food that was there anyway gets nothing more
-  const asked = [...new Set(state.marketPicks || [])].filter(k => state.unlocked.includes(k));
-  const added = new Set();
-  for (const k of asked) {
-    if (picks.includes(k)) continue;
-    const free = picks.map((x, i) => i).filter(i => !(anchor && anchor.ingredients.includes(picks[i])) && !asked.includes(picks[i]));
-    if (picks.length < slots) { picks.push(k); added.add(k); }
-    else if (free.length) { picks[pick(free)] = k; added.add(k); }
-  }
-  state.marketPicks = []; // (the top bar's "明日指定进货" ends with this morning)
+  // (from 12/13 evening to 12/15 a tasting request's reward put a food the player picked on this market: the team's sheet
+  // of 12/15 gives a lucky bag instead, see the shrine section)
   state.marketAnchor = anchor ? anchor.id : null;
-  state.market = picks.map(type => ({ type, stock: added.has(type) ? econ("TASTING_MARKET_UNITS", 3) : stockPerType(),
-    anchor: !!anchor && anchor.ingredients.includes(type), fresh: !state.everOffered.includes(type), requested: asked.includes(type) }));
+  state.market = picks.map(type => ({ type, stock: stockPerType(),
+    anchor: !!anchor && anchor.ingredients.includes(type), fresh: !state.everOffered.includes(type) }));
   picks.forEach(k => { if (!state.everOffered.includes(k)) state.everOffered.push(k); });
-  logAction("market", { offer: picks.join("|"), anchor: state.marketAnchor || "", requested: asked.join("|") });
+  logAction("market", { offer: picks.join("|"), anchor: state.marketAnchor || "" });
 }
 
 // Playtest rule: buy in the morning at the regular price. Once the shop opens (the first bell of the
@@ -1030,6 +1053,11 @@ function mergeDishes(aId, bId) {
   const seasonUsed = econ("DISH_MERGE_USES_MAX_ATTEMPTS", 0) === 1 ? Math.max(a.seasonUsed, b.seasonUsed) : 0;
   const merged = { id: newId(), recipeId: a.recipeId, q, cost: a.cost, qualityBonus: bonus,
     price: r.basePrice + bonus + seasonBonus, seasonUsed, seasonBonus };
+  // a taste the Flavor Infuser added (12/15) stays with the merged dish (the sheet says nothing of merging: kept, so the
+  // coins paid are not lost), but only one, as a dish takes only one (the user, 12/16): the one of the dish dropped on
+  // (b), else the dragged one's
+  const extra = ((b.extraTastes || []).length ? b.extraTastes : a.extraTastes || []).slice(0, 1);
+  if (extra.length) merged.extraTastes = extra;
   state.dishes.splice(state.dishes.indexOf(b), 1, merged);
   state.dishes = state.dishes.filter(d => d !== a);
   logAction("merge_dish", { dish: r.id, toQuality: qName(q), price: merged.price });
@@ -1126,18 +1154,27 @@ function cook() {
 }
 function finishCook(a, b, recipe, animated) {
   if (state.pot[0] !== a || state.pot[1] !== b) return; // the game changed meanwhile (a new or loaded game)
-  state.pot = [null, null]; // both ingredients are ALWAYS consumed
+  state.pot = [null, null]; // both ingredients are consumed (but see the Magic Tasting Spoon below)
   const wok = $("wok-pan");
   if (!recipe) {
     const key = pairKey(a.type, b.type);
     const repeat = state.failedPairs.includes(key);
     if (!repeat) state.failedPairs.push(key);
-    logAction("cook", { a: a.type, b: b.type, result: "miss", repeatMiss: repeat });
-    toast(t(repeat ? "noRecipeAgain" : "noRecipe", { a: ingName(a.type), b: ingName(b.type) }), true);
+    // the Magic Tasting Spoon (the shrine, 12/15): the day's first failure of a pair never tried gives both foods back, stars
+    // and all; the failure is still recorded. A pair cooked before, or ruled out by a juice, is a known failure: no refund.
+    const spoon = !repeat && !ruledOut(a.type, b.type) && toolOwned("spoon") && toolLeft("spoon") > 0;
+    if (spoon) {
+      spendTool("spoon");
+      state.inventory.push(a, b);
+      if (pantryTaste !== "all" && [a, b].some(i => D.ingredients[i.type].taste !== pantryTaste)) pantryTaste = "all";
+    }
+    logAction("cook", { a: a.type, b: b.type, result: "miss", repeatMiss: repeat, spoon });
+    toast(t(spoon ? "spoonBack" : repeat ? "noRecipeAgain" : "noRecipe", { a: ingName(a.type), b: ingName(b.type) }), !spoon);
     const p = stageXY(wok);
     if (animated) smokePuff(p.x - 40, p.y - 20); else puff(p.x - 40, p.y);
     setTimeout(() => sfx.miss(), animated ? 60 : 350);
-    render();
+    render(spoon ? stackKey(a.type, a.q) : null);
+    if (spoon && fxOn()) setTimeout(() => { sparkle(p.x - 40, p.y - 30, 12, 90); sfx.pop(); }, 300);
     return checkStuck();
   }
   const q = Math.min(a.q, b.q); // a dish has the lower star tier of its two ingredients
@@ -1162,11 +1199,7 @@ function finishCook(a, b, recipe, animated) {
       // a discovery can complete an unlock (12/13 sheet): its celebration comes after the new recipe
       if (state === st && !state.over && checkUnlocks()) render();
     }, animated ? 650 : 0);
-    // the Recipes button next to the wok glows for a moment: that's where the new dish went
-    const book = $("recipe-btn");
-    book.classList.remove("fresh"); void book.offsetWidth; book.classList.add("fresh");
-    clearTimeout(cook.bookTimer);
-    cook.bookTimer = setTimeout(() => book.classList.remove("fresh"), 6000);
+    glowRecipeBtn(); // the Recipes button next to the wok glows for a moment: that's where the new dish went
   } else {
     toast(t("cooked", { name: dishName(recipe) }));
   }
@@ -1184,6 +1217,12 @@ function finishCook(a, b, recipe, animated) {
   serveTipWhenReady();
   if (isNew && hasWon()) return endGame("win");
   checkStuck();
+}
+function glowRecipeBtn() {
+  const book = $("recipe-btn");
+  book.classList.remove("fresh"); void book.offsetWidth; book.classList.add("fresh");
+  clearTimeout(glowRecipeBtn.timer);
+  glowRecipeBtn.timer = setTimeout(() => book.classList.remove("fresh"), 6000);
 }
 // The new dish pops out of the wok with a sparkle and drops onto its plate in the tray. No star badge on its way out of the
 // wok either (12/14, with the foods tossed in it): the dish on the tray shows its stars.
@@ -1489,9 +1528,10 @@ function drawDie(node, n) {
   for (let i = 0; i < 9; i++) node.appendChild(el("div", PIPS[n].includes(i) ? "pip on" : "pip"));
 }
 
-// Tumble through random faces, land on the real roll, then call onDone(roll).
-function animateRoll(node, onDone) {
-  const roll = rollD6();
+// Tumble through random faces, land on the real roll, then call onDone(roll). `fixed`: the face it lands on (a lucky
+// seasoning ticket's sure success, 12/15), else a fair roll.
+function animateRoll(node, onDone, fixed = 0) {
+  const roll = fixed || rollD6();
   let tick = 0;
   const timer = setInterval(() => {
     drawDie(node, tick < ROLL_TICKS ? rollD6() : roll);
@@ -1510,46 +1550,60 @@ function animateRoll(node, onDone) {
 const SEASON_RESULT_MS = 1300; // how long the result stays on screen
 let seasoning = false;
 
-function season(dishId) {
+// opts.ticket: a lucky seasoning ticket (a bag reward, 12/15) is used for this attempt: it succeeds for sure
+// (SEASON_TICKET_SUCCESS), still using one of the dish's attempts.
+function season(dishId, opts = {}) {
   const dish = state.dishes.find(d => d.id === dishId);
-  if (seasoning || !dish || dish.seasonUsed >= SEASON_MAX) return;
+  if (seasoning || !dish || dish.seasonUsed >= SEASON_MAX || dish.jarRetry || state.over) return;
+  if (opts.ticket && !itemCount("seasonTicket")) return;
   seasoning = true;
+  if (opts.ticket) { addItem("seasonTicket", -econ("ITEM_USE_COST", 1)); logAction("season_ticket", { dish: dish.recipeId }); }
+  rollSeason(dish, opts.ticket ? "ticket" : "roll");
+}
+// One roll for a dish: "roll" (a seasoning attempt), "ticket" (an attempt with a lucky ticket: sure to succeed), or "jar"
+// (a retry paid with the Lucky Seasoning Jar after a failed roll: the same attempt, none used). A failure with the jar
+// unlocked waits for the player (askJar) instead of ruining the dish at once.
+function rollSeason(dish, how, fee = 0) {
   const r = recipeById(dish.recipeId);
   const overlay = $("season-overlay");
   $("season-dish").innerHTML = "";
   $("season-dish").appendChild(dishArt(r, dish.q));
-  $("season-caption").textContent = t("seasonRolling", { name: dishName(r) });
+  $("season-caption").textContent = t(how === "jar" ? "jarRolling" : how === "ticket" ? "ticketRolling" : "seasonRolling", { name: dishName(r) });
   $("season-caption").className = "";
   overlay.classList.remove("hidden");
   const game = state;
+  const sure = how === "ticket" && Math.random() < econ("SEASON_TICKET_SUCCESS", 1);
   animateRoll($("season-die"), roll => {
     if (state !== game) return; // another game was loaded meanwhile
-    dish.seasonUsed++;
+    if (how !== "jar") dish.seasonUsed++;
     const ok = roll >= SEASON_MIN_ROLL;
     const bonus = seasonBonusFor(dish.seasonUsed, dish.price), before = dish.price;
+    const jarNext = !ok && toolOwned("jar") ? (how === "jar" ? (dish.jarRetry || 1) + 1 : 1) : 0;
     if (ok) {
       dish.seasonBonus += bonus;
       dish.price += bonus;
-    } else {
-      state.dishes = state.dishes.filter(d => d !== dish);
-    }
-    logAction("season", { dish: r.id, attempt: dish.seasonUsed, roll, result: ok ? "success" : "ruined",
-      priceAfter: ok ? dish.price : 0, lostPrice: ok ? 0 : dish.price });
+      delete dish.jarRetry;
+    } else if (jarNext) dish.jarRetry = jarNext; // (waits on the tray: pay to roll again, or let it go)
+    else state.dishes = state.dishes.filter(d => d !== dish);
+    logAction(how === "jar" ? "jar_retry" : "season", { dish: r.id, attempt: dish.seasonUsed, roll, ticket: how === "ticket", fee,
+      result: ok ? "success" : jarNext ? "failed" : "ruined", priceAfter: ok ? dish.price : 0, lostPrice: ok || jarNext ? 0 : dish.price });
     saveGame(); // the roll counts now, before the result is shown (closing the page can't undo it)
     $("season-caption").textContent = ok
       ? t("seasonOk", { n: roll, bonus, price: dish.price })
-      : t("seasonFail", { n: roll });
+      : t(jarNext ? "seasonFailJar" : "seasonFail", { n: roll });
     $("season-caption").className = ok ? "ok" : "bad";
     const p = stageXY($("season-dish"));
-    if (ok) { sfx.success(); sparkle(p.x, p.y, 16, 130); } else { sfx.fail(); puff(p.x, p.y, 9); faceAll("disgust", FACE_MS); }
+    if (ok) { sfx.success(); sparkle(p.x, p.y, 16, 130); } else { sfx.fail(); puff(p.x, p.y, 9); if (!jarNext) faceAll("disgust", FACE_MS); }
     setTimeout(() => {
       overlay.classList.add("hidden");
+      if (state !== game) return;
+      if (jarNext && state.dishes.includes(dish)) return askJar(dish); // (seasoning stays on until the jar is settled)
       seasoning = false;
       render(null, ok ? dish.id : null);
       if (ok) { showSeasoned(dish, before, bonus); setTimeout(() => nudgeSeason(selectedDishObj()), 1900); }
       if (!ok) checkStuck();
     }, SEASON_RESULT_MS);
-  });
+  }, sure ? SEASON_MIN_ROLL + Math.floor(Math.random() * (7 - SEASON_MIN_ROLL)) : 0);
 }
 
 // UI brief v7 (15.2): the customers at the counter see a dish ruined: their disgusted face for a moment
@@ -1588,7 +1642,7 @@ function refusalOf(dish, cust) {
   if (dish.q < cust.minQ) return "stars";
   const r = recipeById(dish.recipeId), k = typeKey(cust.type);
   if (cust.dislike && r.ingredients.includes(cust.dislike) && econ(k + "_REJECT_DISLIKED_INGREDIENT", 0) === 1) return "dislike";
-  if (econ(k + "_REJECT_NEITHER_MATCH", 0) === 1 && !recipeTastes(r).includes(cust.taste)
+  if (econ(k + "_REJECT_NEITHER_MATCH", 0) === 1 && !dishTastes(dish).includes(cust.taste)
     && !(cust.want && r.ingredients.includes(cust.want))) return "neither";
   return "";
 }
@@ -1615,7 +1669,7 @@ function takesDish(dish, cust) { return !refusalOf(dish, cust); }
 function paymentFor(dish, cust) {
   const r = recipeById(dish.recipeId);
   const budget = cust.budget ?? budgetOf(cust.type, cust.minQ + 1);
-  const tasteOk = recipeTastes(r).includes(cust.taste);
+  const tasteOk = dishTastes(dish).includes(cust.taste); // (with a taste the Flavor Infuser added, 12/15)
   const wantOk = !!cust.want && r.ingredients.includes(cust.want);
   const disliked = !!cust.dislike && r.ingredients.includes(cust.dislike);
   const refused = refusalOf(dish, cust);
@@ -1689,8 +1743,9 @@ function serve(dishId, slot, mode = "order") {
   state.servedToday++;
   state.dishes = state.dishes.filter(d => d !== dish);
   state.counter[slot] = null;
-  // a tasting request ends with the serve either way: done (its reward still to be picked), or over with the usual order
-  if (tasting) { endTasting(cust, "done", "served"); state.tastingPicks = (state.tastingPicks || 0) + 1; }
+  // a tasting request ends with the serve either way: done (its reward: a lucky bag, the team's sheet of 12/15; until then a
+  // food for tomorrow's market), or over with the usual order
+  if (tasting) { endTasting(cust, "done", "served"); grantBags(econ("TASTING_LUCKY_BAGS_PER_COMPLETION", econ("LUCKY_BAGS_PER_COMMISSION", 1))); }
   else if (liveTasting(cust) && endTasting(cust, "cancelled", "order") === "accepted") toast(t("tastingEnded", { name: guestName(cust) }));
   logAction("serve", { settled: tasting ? "tasting" : "order", customer: cust.type, look: cust.look || "", minStars: qName(cust.minQ), budget: cust.budget, taste: cust.taste,
     want: cust.want || "", dislike: cust.dislike || "", dish: recipe.id, quality: qName(dish.q),
@@ -1708,7 +1763,7 @@ function serve(dishId, slot, mode = "order") {
     checkCritics();
     render();
     if (first) showTip("sales", "#road", "below");
-    if (tasting) showTastingReward(); // (the reward: tomorrow's market, the player's pick)
+    if (tasting) openBag(); // (the reward: a lucky bag, pick one of three; it may wait: 稍后再开)
     if (dayDone) startClosing();
     else checkStuck();
   };
@@ -1917,8 +1972,8 @@ function tally(entries) {
     rewards: serves.reduce((s, l) => s + (l.reward || 0) + (l.tip || 0) + (l.wantBonus || 0), 0),
     discovery: serves.reduce((s, l) => s + l.discovery, 0),
     discounted: serves.filter(l => (l.mult ?? (l.match ? 1 : 0.5)) < 1).length,
-    seasonOk: seasons.filter(l => l.result === "success").length,
-    seasonBad: seasons.filter(l => l.result === "ruined").length,
+    seasonOk: seasons.filter(l => l.result === "success").length + entries.filter(l => l.action === "jar_retry" && l.result === "success").length,
+    seasonBad: seasons.filter(l => l.result === "ruined").length + entries.filter(l => l.action === "jar_give_up").length,
     merges: entries.filter(l => l.action === "merge" || l.action === "merge_dish").length,
     misses: entries.filter(l => l.action === "cook" && l.result === "miss").length
   };
@@ -1993,14 +2048,15 @@ function showDaySummary() {
   const today = state.log.filter(l => l.day === state.day);
   const d = {
     day: state.day, income: state.coinsToday, x: tally(today), leftovers: state.dishes.length,
-    newRecipes: today.filter(l => l.action === "cook" && l.newRecipe).map(l => recipeById(l.dish)).filter(Boolean),
+    newRecipes: logFinds(today).map(x => recipeById(x.dish)), // (cooked, or found in the mystery stew)
     unlocks: today.filter(l => l.action === "unlock").map(l => l.ingredient).filter(k => D.ingredients[k]),
     swaps: today.filter(l => l.action === "refresh_customer"),
     last: TEST_DAYS > 0 && state.day >= TEST_DAYS
   };
-  // (a tasting request's reward not picked yet is picked before the next day starts: the user's spec, 12/13 evening)
+  // (until 12/15 a tasting request's reward, a food for the next morning's market, had to be picked before the next day
+  // started; a lucky bag may wait)
   showModal({ cardClass: "day-sum", custom: done => buildDaySummary(d, done), fit: fitDaySummary,
-    onClick: d.last ? () => endGame("days") : nextDayAfterPick });
+    onClick: d.last ? () => endGame("days") : startNextDay });
 }
 // Like the reference picture, the whole card shows at once, with no scroll bar (the user, 12/12 night): on a short
 // screen it is drawn smaller (every size in it is a multiple of --u), down to 60%; only below that would its middle scroll.
@@ -2168,9 +2224,11 @@ function startNextDay() {
   setSwapNudge(false);
   logAction("day_start");
   makeMarket();
+  const fair = fairMorning(); // the Temple Fair's morning roll (the shrine, 12/15)
   setBottomTab("market"); // the morning market
   setRollCaption(null);
   render();
+  if (fair) { toast(t("fairOpenToast")); for (const id of ["shrine-btn", "shrine-spot"]) if ($(id)) bumpEl($(id)); }
   // Show that the market restocked: the new foods pop onto the shelf. (No message listing them and today's known
   // recipe any more: the shelf shows both. The user, 12/11: "每日新开业的时候 不要弹窗显示会做的菜和食材了 因为市场里都看得到")
   if (fxOn()) document.querySelectorAll("#shop .crate").forEach((c, i) => c.animate(
@@ -2398,15 +2456,26 @@ function readClears() { // null: something is stored there but can't be read, an
 function writeClears(list) {
   try { localStorage.setItem(CLEARS_KEY, JSON.stringify(list)); return true; } catch (e) { return false; }
 }
-// What the summary, the 厨房回忆 and the read-only recipe book of a won game need, from its state and its log.
+// every recipe found in a log, in order: cooked, or (since 12/15) found in the mystery stew
+function logFinds(log) {
+  const out = [];
+  for (const l of log) {
+    if (l.action === "cook" && l.newRecipe && recipeById(l.dish)) out.push({ dish: l.dish, day: l.day });
+    else if (l.action === "stew" && Array.isArray(l.newRecipes)) for (const id of l.newRecipes) if (recipeById(id)) out.push({ dish: id, day: l.day });
+  }
+  return out;
+}
+// What the summary, the 厨房回忆 and the read-only recipe book of a won game need, from its state and its log. Since 12/15
+// also its figurine collection (the sheet: kept in Kitchen Memories at victory, even if incomplete).
 function clearRecord(st) {
   const log = st.log || [];
   const found = st.knownRecipes.filter(id => st.poolRecipes.includes(id)).length;
   return { v: 1, gameId: st.gameId, at: Date.now(), days: st.day, found, total: st.poolRecipes.length,
     allUnlocked: st.pool.every(k => st.unlocked.includes(k)), earned: st.earnedTotal, ...tally(log), memo: kitchenMemories(st),
+    figs: { owned: figsOwned(st.fair), photo: !!(st.fair && st.fair.photo) },
     book: { pool: st.pool.slice(), poolRecipes: st.poolRecipes.slice(), knownRecipes: st.knownRecipes.slice(),
       unlocked: st.unlocked.slice(), unlockOrder: st.unlockOrder.slice(), failedPairs: st.failedPairs.slice(),
-      finds: log.filter(l => l.action === "cook" && l.newRecipe && recipeById(l.dish)).map(l => ({ dish: l.dish, day: l.day })) } };
+      excludedPairs: (st.excludedPairs || []).slice(), finds: logFinds(log) } };
 }
 // 厨房回忆, from the log alone. Only successful serves count as sales and meals (a swapped, waiting or refusing customer
 // is no serve); merges, seasoning and dishes thrown away are no sales; a pair with no dish is no discovery; the dishes
@@ -2416,7 +2485,7 @@ function clearRecord(st) {
 function kitchenMemories(st) {
   const log = st.log || [];
   if (!log.some(l => l.action === "game_start")) return { complete: false };
-  const finds = log.filter(l => l.action === "cook" && l.newRecipe && recipeById(l.dish));
+  const finds = logFinds(log);
   const found = st.knownRecipes.filter(id => st.poolRecipes.includes(id)).length;
   const serves = log.filter(l => l.action === "serve" && recipeById(l.dish));
   const sold = new Map();
@@ -2557,7 +2626,7 @@ function buildMemories(rec, from) {
   const m = rec.memo || { complete: false };
   const draw = () => {
     tabs.innerHTML = "";
-    for (const [id, label] of [["dishes", t("memoDishes")], ["friends", t("memoFriends")]]) {
+    for (const [id, label] of [["dishes", t("memoDishes")], ["friends", t("memoFriends")], ["figs", t("memoFigs")]]) {
       const b = el("button", "memo-tab" + (memoTab === id ? " on" : ""), label);
       b.type = "button";
       b.setAttribute("aria-pressed", memoTab === id ? "true" : "false");
@@ -2566,7 +2635,8 @@ function buildMemories(rec, from) {
     }
     page.innerHTML = "";
     page.scrollTop = 0;
-    if (!m.complete) page.appendChild(el("p", "memo-none", t("memoIncomplete")));
+    if (memoTab === "figs") drawMemoFigs(page, rec); // (12/15: kept with the record, not from the log)
+    else if (!m.complete) page.appendChild(el("p", "memo-none", t("memoIncomplete")));
     else if (memoTab === "dishes") drawMemoDishes(page, m);
     else drawMemoFriends(page, m, draw);
   };
@@ -2703,6 +2773,14 @@ function drawMemoFriends(page, m, redraw) {
   page.appendChild(wrap);
 }
 
+// 手办收藏 in 厨房回忆 (12/15): that game's figurines, the missing ones as silhouettes, and its class photo if it had one
+function drawMemoFigs(page, rec) {
+  if (!rec.figs) { page.appendChild(el("p", "memo-none", t("memoFigsOld"))); return; }
+  const owned = rec.figs.owned || [];
+  if (!owned.length) page.appendChild(el("p", "memo-none", t("memoFigsNone")));
+  page.appendChild(figGrid(owned, figRegular().every(f => owned.includes(f.key))));
+  if (rec.figs.photo) page.append(el("h3", "memo-label", t("photoTitle")), classPhoto());
+}
 // 通关记录 (from the cover): every clear, the latest first; "查看总结" opens that game's own summary.
 function showClears() { goModal({ cardClass: "clears-card", custom: () => buildClears() }); }
 function buildClears() {
@@ -2912,13 +2990,31 @@ function drawExploreView(page, pool, redraw) {
           for (const id of tastes) row.appendChild(tasteChip(id));
           clue.appendChild(row);
         }
+        // (a pair ruled out by the juice or the juicer, 12/15, is no longer "untried": it has a row of its own)
+        const outs = bookData().excludedPairs || [];
         const untried = bookData().unlocked.filter(p => p !== food && !bookData().failedPairs.includes(pairKey(food, p))
+          && !outs.includes(pairKey(food, p))
           && !pool.some(r => r.ingredients.includes(food) && r.ingredients.includes(p) && bookData().knownRecipes.includes(r.id)));
         if (untried.length) {
           const chips = el("div", "explore-partners");
           chips.appendChild(el("span", "explore-partners-label", t("exploreUntried")));
           for (const p of untried) { const c = el("span", "pair-chip new"); c.append(ingredientArt(p), el("span", "pair-name", ingName(p))); chips.appendChild(c); }
           clue.appendChild(chips);
+        }
+        const ruled = bookData().unlocked.filter(p => p !== food && outs.includes(pairKey(food, p)) && !bookData().failedPairs.includes(pairKey(food, p)));
+        if (ruled.length) {
+          const chips = el("div", "explore-partners");
+          chips.appendChild(el("span", "explore-partners-label", t("exploreRuledOut")));
+          for (const p of ruled) { const c = el("span", "pair-chip out"); c.append(ingredientArt(p), el("span", "pair-name", ingName(p))); chips.appendChild(c); }
+          clue.appendChild(chips);
+        }
+        // what the recipe lens showed of this food's dishes still to find (12/15): their pictures, never their names
+        const lens = bookSrc ? [] : [...new Set((state.lensSeen || []).filter(x => x.food === food && !state.knownRecipes.includes(x.dish)).map(x => x.dish))];
+        if (lens.length) {
+          const row = el("div", "explore-partners explore-lens");
+          row.appendChild(el("span", "explore-partners-label", t("exploreLens")));
+          for (const id of lens) row.appendChild(lensArt(recipeById(id)));
+          clue.appendChild(row);
         }
         table.appendChild(clue);
       }
@@ -2929,30 +3025,35 @@ function drawExploreView(page, pool, redraw) {
 }
 // 失败记录: on demand. With a food picked, the pairs with it that gave no dish; else a line asking for a food (the foods
 // that have failed pairs to pick from) and "查看全部" for the whole list.
+// Since 12/15 the pairs the juice or the juicer ruled out are listed apart, after the failed ones ("灵感排除": never cooked).
 function drawFailedView(page, redraw) {
-  const pairs = bookData().failedPairs.map(k => k.split("+")).filter(([a, b]) => D.ingredients[a] && D.ingredients[b]);
-  const chipsOf = list => {
+  const split = list => list.map(k => k.split("+")).filter(([a, b]) => D.ingredients[a] && D.ingredients[b]);
+  const pairs = split(bookData().failedPairs);
+  const outs = split((bookData().excludedPairs || []).filter(k => !bookData().failedPairs.includes(k)));
+  const chipsOf = (list, cls = "") => {
     const box = el("div", "tried-chips");
-    for (const [a, b] of list) box.appendChild(el("span", "tried-chip", ingName(a) + " + " + ingName(b)));
+    for (const [a, b] of list) box.appendChild(el("span", "tried-chip" + cls, ingName(a) + " + " + ingName(b)));
     return box;
   };
-  if (!pairs.length) { page.appendChild(el("p", "book-empty", t("failedNone"))); return; }
+  if (!pairs.length && !outs.length) { page.appendChild(el("p", "book-empty", t("failedNone"))); return; }
   if (bookFood) {
-    const mine = pairs.filter(pr => pr.includes(bookFood));
+    const mine = pairs.filter(pr => pr.includes(bookFood)), mineOut = outs.filter(pr => pr.includes(bookFood));
     page.appendChild(el("h3", "book-sub", t("failedTitleFor", { name: ingName(bookFood) })));
     page.appendChild(mine.length ? chipsOf(mine) : el("p", "book-empty", t("failedNoneFor", { name: ingName(bookFood) })));
+    if (mineOut.length) page.append(el("h3", "book-sub", t("ruledOutTitleFor", { name: ingName(bookFood) })), chipsOf(mineOut, " out"));
     return;
   }
   if (bookFailedAll) {
-    page.appendChild(el("h3", "book-sub", t("triedTitle")));
-    page.appendChild(chipsOf(pairs));
+    if (pairs.length) page.append(el("h3", "book-sub", t("triedTitle")), chipsOf(pairs));
+    if (outs.length) page.append(el("h3", "book-sub", t("ruledOutTitle")), chipsOf(outs, " out"));
     return;
   }
   page.appendChild(el("p", "failed-prompt", t("failedPrompt")));
-  const foods = [...new Set(pairs.flat())].sort((a, b) => Object.keys(D.ingredients).indexOf(a) - Object.keys(D.ingredients).indexOf(b));
+  const both = [...pairs, ...outs];
+  const foods = [...new Set(both.flat())].sort((a, b) => Object.keys(D.ingredients).indexOf(a) - Object.keys(D.ingredients).indexOf(b));
   const pick = el("div", "failed-foods");
   for (const k of foods) {
-    const n = pairs.filter(pr => pr.includes(k)).length;
+    const n = both.filter(pr => pr.includes(k)).length;
     const chip = el("button", "food-chip");
     chip.type = "button";
     chip.append(ingredientArt(k), el("span", "", `${ingName(k)} ${n}`));
@@ -2960,7 +3061,7 @@ function drawFailedView(page, redraw) {
     pick.appendChild(chip);
   }
   page.appendChild(pick);
-  const all = el("button", "btn gold failed-all", t("failedAll", { n: pairs.length }));
+  const all = el("button", "btn gold failed-all", t("failedAll", { n: both.length }));
   all.type = "button";
   all.onclick = () => { bookFailedAll = true; redraw(); };
   page.appendChild(all);
@@ -3393,19 +3494,21 @@ function touchDragEnd(e) {
 // (0.5), one roll each, only while TASTING_DAILY_OFFER_LIMIT offers (2; 0 = no cap) have not been made today
 // (state.tastingOffers: offers count, declined, swapped away or served as the usual order alike), at least
 // TASTING_MIN_UNDISCOVERED recipes (2) are still to find, and a theme can be served. (Until then: one a day, Students only,
-// the first one for whom a request could be made.) A request names a theme food, never the recipe: a food in a recipe never
-// sold that could be served now at the customer's stars (a dish of it on the tray, or each food owned or on today's market,
-// the missing ones affordable at today's price); it need not match the customer's order.
+// the first one for whom a request could be made.) A request names a theme food, never the recipe: a food in a recipe not
+// found yet that could be made now at the customer's stars (each food owned or on today's market, the missing ones
+// affordable at today's price); it need not match the customer's order. (From 12/14 to 12/15 night: a food in any recipe
+// never sold, a dish on the tray included, see below.)
 // The customer's order slip gets a pill under it and a lightbulb by their head; the pill opens the request card (the user's
 // pictures of 12/13 night: renderTastingMarks, showTastingCard). The usual order or the request, never both: the serve
 // picker opened from the slip says so (二选一); opened from the request's own controls it lists the request's dishes alone
 // (12/15). Several customers may have one at once, each decided and settled on its own. Accepted, the recipe
-// book opens on the theme food's page; any dish with the theme food whose recipe has never been sold completes it (found
-// before the request or after: the sheet's "qualifies until the first sale of that recipe"; until 12/14 only recipes found
-// after accepting counted), served to this customer at their stars, checked again when it is handed over. It is paid the
+// book opens on the theme food's page; a dish with the theme food whose recipe was found only after the request was
+// accepted, and has not been sold since, completes it (the user, 12/15 night: "已经做过但是没卖出去的菜 不要算作新菜了 必须是
+// 接了委托之后新的菜才行"; from 12/14 to then, as the team's Commission sheet says, any recipe never sold counted, found
+// before the request or after), served to this customer at their stars, checked again when it is handed over. It is paid the
 // dish's price capped by their budget, with no liked-food markup and no full-match reward, the first-sale reward kept
-// (tastingPaymentFor); each completed request gives one pick of a food for tomorrow's morning market (state.tastingPicks,
-// then state.marketPicks, different foods: makeMarket). Serving the usual order or a swap ends it.
+// (tastingPaymentFor); each completed request gives a lucky bag (the team's sheet of 12/15, see the shrine section; from
+// 12/13 evening to then, the pick of a food for tomorrow's morning market). Serving the usual order or a swap ends it.
 function tastingOpen() {
   return Number.isFinite(state.allUnlockedDay) && state.day - state.allUnlockedDay >= econ("TASTING_FIRST_DAY_OFFSET", 1);
 }
@@ -3433,15 +3536,17 @@ function costToMake(r, q = 0) {
     return sum + (offer && offer.stock >= missing ? missing * marketPrice(type) : Infinity);
   }, 0);
 }
-// a recipe a request can be completed with: in this game, its foods unlocked, never sold (state.soldRecipes)
+// a recipe in this game with its foods unlocked, never sold (state.soldRecipes); a request needs one found after it was
+// accepted, too (tastingQualifies)
 function unsoldRecipe(r) {
   return state.poolRecipes.includes(r.id) && !state.soldRecipes.includes(r.id) && r.ingredients.every(i => state.unlocked.includes(i));
 }
-// the theme foods a request could name for a customer who wants q stars: the foods of the recipes never sold that can be
-// served now at those stars (a dish of it on the tray, or made from what is owned and today's market with today's coins)
+// the theme foods a request could name for a customer who wants q stars: the foods of the recipes not found yet that can be
+// made now at those stars, from what is owned and today's market with today's coins (since 12/15 night only a recipe found
+// after accepting completes a request, so a dish already on the tray gives no theme)
 function tastingThemes(q) {
-  const ok = state.poolRecipes.map(recipeById).filter(r => unsoldRecipe(r)
-    && (state.dishes.some(d => d.recipeId === r.id && d.q >= q) || costToMake(r, q) <= state.coins));
+  const ok = state.poolRecipes.map(recipeById).filter(r => !state.knownRecipes.includes(r.id)
+    && r.ingredients.every(i => state.unlocked.includes(i)) && costToMake(r, q) <= state.coins);
   return [...new Set(ok.flatMap(r => r.ingredients))];
 }
 // a customer just rung in (never a swapped-in one): a request, if today may still have one and one can be served; one roll
@@ -3459,7 +3564,7 @@ function acceptTasting(id) {
   const c = state.counter.find(x => x && x.id === id);
   if (!c || !c.tasting || c.tasting.state !== "offered" || state.over) return;
   c.tasting.state = "accepted";
-  c.tasting.acceptedAt = { day: state.day, known: state.knownRecipes.length }; // (what counts as new: found after this)
+  c.tasting.acceptedAt = { day: state.day, known: state.knownRecipes.length }; // (what counts: recipes found after this)
   logAction("tasting_accept", { theme: c.tasting.theme });
   render();
   openBookOn(c.tasting.theme);
@@ -3480,8 +3585,8 @@ function endTasting(c, how, why = "") {
   logAction("tasting_end", { theme: tt.theme, result: how, was, why });
   return was;
 }
-// a recipe found for the first time with an accepted request's theme food: noted (the log and qualifyingRecipeIds; since
-// 12/14 every recipe never sold counts, found before the request or after, see tastingQualifies)
+// a recipe found for the first time with an accepted request's theme food (cooked, or in the mystery stew): noted in the
+// log and qualifyingRecipeIds, the recipes that can complete that request (tastingQualifies)
 function noteTastingFind(recipe) {
   for (const c of state.counter) {
     const tt = c && c.tasting;
@@ -3490,11 +3595,13 @@ function noteTastingFind(recipe) {
     logAction("tasting_find", { theme: tt.theme, dish: recipe.id });
   }
 }
-// a dish that completes this customer's accepted request: the theme food in it, its recipe never sold (at any stars, a
-// tasting sale included: checked again when it is handed over), at least the stars they want
+// a dish that completes this customer's accepted request: the theme food in it, its recipe found only after the request was
+// accepted (qualifyingRecipeIds) and never sold since (at any stars, a tasting sale included: checked again when it is
+// handed over), at least the stars they want
 function tastingQualifies(dish, c) {
   const tt = c && c.tasting, r = dish && recipeById(dish.recipeId);
-  return !!r && !!tt && tt.state === "accepted" && r.ingredients.includes(tt.theme) && unsoldRecipe(r) && dish.q >= c.minQ;
+  return !!r && !!tt && tt.state === "accepted" && r.ingredients.includes(tt.theme) && (tt.qualifyingRecipeIds || []).includes(r.id)
+    && unsoldRecipe(r) && dish.q >= c.minQ;
 }
 // The request's settlement (paymentFor's shape): the dish's price as it stands (seasoning in it) capped by the customer's
 // budget; no liked-food markup, no discount, no full-match reward; the first-sale reward outside the budget as ever.
@@ -3517,8 +3624,7 @@ function tastingGroups(c) {
   const groups = [];
   for (const dish of state.dishes) {
     if (!tastingQualifies(dish, c)) continue;
-    const g = groups.find(x => x.dish.recipeId === dish.recipeId && x.dish.q === dish.q && x.dish.price === dish.price
-      && x.dish.seasonUsed === dish.seasonUsed);
+    const g = groups.find(x => sameDish(x.dish, dish));
     if (g) { g.ids.push(dish.id); continue; }
     groups.push({ dish, p: tastingPaymentFor(dish, c), why: "", rank: 1, ids: [dish.id], tasting: true });
   }
@@ -3544,16 +3650,15 @@ function openBookOn(theme) {
   bookView = "explore"; bookTab = "all"; bookFood = theme; bookClue = theme;
   showRecipeBook();
 }
-// the top bar's words for requests, and what a click on them does (null: nothing to say): a reward still to pick first,
-// then a request a dish on the tray would complete, then one still waiting for its dish, then the foods picked for
-// tomorrow (several requests a day since 12/14: the first that applies)
+// the top bar's words for requests, and what a click on them does (null: nothing to say): lucky bags still to open first
+// (12/15; until then the market food still to pick), then a request a dish on the tray would complete, then one still
+// waiting for its dish (several requests a day since 12/14: the first that applies)
 function tastingStatus() {
-  const picks = state.tastingPicks || 0, chosen = state.marketPicks || [];
-  if (picks > 0) return { text: t(picks > 1 ? "tastingBarPicks" : "tastingBarPick", { n: picks }), act: () => showTastingReward(), pick: true };
+  const bags = state.bags.length;
+  if (bags > 0) return { text: t("tastingBarBags", { n: bags }), act: () => openBag(), pick: true };
   const on = tastingCusts(), ready = on.find(c => state.dishes.some(d => tastingQualifies(d, c)));
   if (ready) return { text: t("tastingBarReady"), act: () => serveClicked(ready.id, { tasting: true }) };
   if (on.length) return { text: t("tastingBarOn", { name: ingName(on[0].tasting.theme) }), act: () => openBookOn(on[0].tasting.theme) };
-  if (chosen.length) return { text: t("tastingBarChosen", { name: chosen.map(ingName).join(t("tastingBarSep")) }) };
   return null;
 }
 // The request's marks (the user's two pictures, 12/13 night: "改成这样的委托形式"; until then a gold card hung fanned with
@@ -3603,7 +3708,8 @@ function placeTastingBulb(bulb, node, c) {
 }
 // The request card (the user's picture, 12/13 night): "试吃委托" in red; the Student's face in a ring, a thin line, then
 // their name, "我想吃一道你还没做过的含有薄荷的新菜！" (the food in a green pill, its picture after) and "至少 1 星"; under a
-// dashed line the reward, beside the market-basket icon of the day's restock line: "完成奖励 / 指定一种食材，明天早市上架。";
+// dashed line the reward, beside its picture: "完成奖励 / 一个福袋：三样奖励里选一样。" (the lucky bag since 12/15; until
+// then the market basket and "指定一种食材，明天早市上架。");
 // 拒绝委托 | 接受委托. Opened again once accepted, it says how the request stands and offers the recipe book (and 完成委托
 // with a dish ready).
 function showTastingCard(id) {
@@ -3626,7 +3732,7 @@ function buildTastingCard(c, done) {
   top.append(memoAvatar(c.look, "toffer-ava"), el("i", "toffer-sep"), words);
   const reward = el("div", "toffer-reward"), rw = el("div", "toffer-rw");
   rw.append(el("b", "", t("tastingRewardHead")), el("span", "", t("tastingRewardText")));
-  reward.append(uiImg((D.ui.sumIcons && D.ui.sumIcons.restock) || D.ui.tastingIcon, "toffer-basket"), el("i", "toffer-sep"), rw);
+  reward.append(gameIcon("bag", "toffer-basket"), el("i", "toffer-sep"), rw);
   // the face row and the reward row as one block, centred in the card, both starting at the same place (the user, 12/14,
   // with a picture of Sicheng's card: "不够居中"; both rows sat at the left with the right third of the card empty); the
   // dashed line between them still runs the card's width
@@ -3646,83 +3752,1063 @@ function buildTastingCard(c, done) {
   box.appendChild(btns);
   return box;
 }
-// The reward: one food for tomorrow's morning market per completed request, picked from every unlocked food (a grid of
-// their pictures), under the request's icon and a "试吃成功" stamp; with more than one to pick, a different food each time
-// (the foods already picked are greyed). It may wait ("稍后再选": the top bar keeps asking) but not past the day: "下一天"
-// on the day's summary asks first (opts.mandatory, then opts.then), until every pick is made. Never kept for a later day.
-function showTastingReward(opts = {}) {
-  if (!(state.tastingPicks > 0) || state.over) { if (opts.then) opts.then(); return; }
-  if (!opts.mandatory && modalQueue.some(m => m.cardClass === "tasting-pick")) return;
-  const run = { ...opts, picked: false };
-  showModal({ cardClass: "tasting-pick", custom: done => buildTastingPick(done, run),
-    onClick: () => {
-      // a pick made and more to make (or the day waiting on them): the card again for the next one
-      if (state.tastingPicks > 0 && (opts.mandatory || run.picked)) return showTastingReward(opts);
-      if (opts.then && !(state.tastingPicks > 0)) opts.then();
-    } });
+// ---------- the God of Food's shrine: offerings, magic tools, lucky bags, mystery stew, the Temple Fair (12/15) ----------
+// The team's Economy sheet of 12/15 (the user: "加新功能"; that night its second version, "Quick Update – Figurine
+// Collection", turned Jay's Mystery Shop into the Temple Fair inside the shrine), its numbered tabs, which
+// tools/build_data.py reads into data/economy.js. The shrine (食神神龛, its button in the top bar) has five pages:
+//  供奉 Shrine Offerings (01_Magic_Kitchenware): coins offered of the player's own free will add up for the rest of the game
+//     (Total Sales Earned untouched); at 12 / 35 / 75 / 125 / 185 the five magic tools unlock in order, kept for the game.
+//     (Once all five are unlocked the shrine takes no more: there is nothing left to give.)
+//  厨具 the tools: Flavor Infuser (风味注入器: one more unlocked taste on a ready dish, 1 a day, 3 coins: dishTastes),
+//     Magic Tasting Spoon (魔法试味勺: the day's first failed new pairing in the wok gives both foods back: finishCook),
+//     Lucky Seasoning Jar (幸运调味罐: after a failed seasoning roll, pay 3, 6, 9... to roll again: rollSeason, askJar),
+//     Ingredient Converter (食材转换器: two identical 1★ foods for one 1★ unlocked food of your choice, 1 a day),
+//     Inspiration Juicer (灵感榨汁机: two 1★ foods rule out up to 3 wrong pairs with a food you pick, 1 a day). Daily uses
+//     come back each morning.
+//  道具 lucky bags (02_Lucky_Bags, "Option B"): each tasting request completed gives one bag (instead of the 12/14 sheet's
+//     pick of a food for tomorrow's market): up to three different rewards drawn by weight (all 1) from six, keep one. The
+//     rewards wait here until used: Inspiration Juice, Recipe Lens, Tool Recharge Ticket, Temple Fair Summon Ticket,
+//     Mystery Stew Ticket (03_Mystery_Stew: three different 1★ foods test their up to 3 unknown pairs, no dish comes out)
+//     and the Lucky Seasoning Ticket (used from the seasoning popup).
+//  庙会 the Temple Fair (04_Temple_Fair): from day 5 a roll each morning (20%; 50% once every food is unlocked; for sure on
+//     the 4th morning after 3 misses in a row) opens a fair for the day: up to 2 classmate figurines face up (20 coins) and,
+//     with 3 or more classmates still missing, a mystery box (16) with another one inside; once all 10 classmates are owned,
+//     every later fair offers only Jay, the hidden figurine (44). A summon ticket opens a fair or changes its unsold stock.
+//  手办 Figurine Collection: owned figurines in colour, the missing ones as black silhouettes (Jay a "?" until every
+//     classmate is owned); buying Jay unlocks the class photo. The 3 newest stand on the restaurant counter; a won game
+//     keeps its collection in 厨房回忆. All eleven figurines are the team's pictures (figure_<name>.png).
+// Figurines and tools change no order, sale or unlock. Coins given to the shrine or spent at the fair are never sales.
+// The figurine rules may still change (the user, 12/15: "手办机制待定").
+const TOOLS = [
+  { id: "infuser", key: "INFUSER", cost: 12, uses: 1, fee: 3, units: 0 },
+  { id: "spoon", key: "SPOON", cost: 35, uses: 1, fee: 0, units: 0 },
+  { id: "jar", key: "JAR", cost: 75, uses: 0, fee: 3, units: 0 },
+  { id: "converter", key: "CONVERTER", cost: 125, uses: 1, fee: 0, units: 2 },
+  { id: "juicer", key: "JUICER", cost: 185, uses: 1, fee: 0, units: 2 }
+].map(x => ({ ...x, cost: econ(`SHRINE_${x.key}_COST`, x.cost), uses: econ(`SHRINE_${x.key}_USES`, x.uses),
+  fee: econ(`SHRINE_${x.key}_FEE`, x.fee), units: econ(`SHRINE_${x.key}_UNITS`, x.units) })).sort((a, b) => a.cost - b.cost);
+const TOOL_BY = Object.fromEntries(TOOLS.map(x => [x.id, x]));
+const BAG_REWARDS = [{ id: "juice", key: "JUICE" }, { id: "lens", key: "LENS" }, { id: "recharge", key: "RECHARGE" },
+  { id: "summon", key: "SUMMON" }, { id: "stew", key: "STEW" }, { id: "seasonTicket", key: "SEASON_TICKET" }];
+const ITEM_IDS = BAG_REWARDS.map(r => r.id);
+function freshItems() { return Object.fromEntries(ITEM_IDS.map(id => [id, 0])); }
+function freshFair() { return { checked: 0, misses: 0, today: null, seen: [], owned: [], photo: false }; }
+
+// The tools, the bag rewards, the stew, the bag and the shrine have the team's pictures (data/game_data.js ui.toolArt,
+// ui.itemArt, ui.mysteryStew, ui.luckyBag, ui.shrine, 12/15). These small icons, drawn here, stand in for a picture that
+// does not load, and draw the fair's mystery box (which has no picture).
+const ICON_LINE = 'stroke="#6E421D" stroke-width="2.5" stroke-linejoin="round" stroke-linecap="round"';
+const TICKET = fill => `<path d="M5 13h38v7a4 4 0 0 0 0 8v7H5v-7a4 4 0 0 0 0-8z" fill="${fill}" ${ICON_LINE}/>`;
+const GAME_ICONS = {
+  infuser: `<path d="M20 4h8v8h-8z" fill="#D6342B" ${ICON_LINE}/><path d="M17 12h14v4H17z" fill="#F1C459" ${ICON_LINE}/><path d="M20 16h8v15l-4 6-4-6z" fill="#BFE3F5" ${ICON_LINE}/><path d="M20.5 24h7" stroke="#F06FA0" stroke-width="5"/><path d="M24 39c-3 3.4-3 7 0 7s3-3.6 0-7z" fill="#F06FA0" ${ICON_LINE}/>`,
+  spoon: `<ellipse cx="17" cy="16" rx="10" ry="12.5" transform="rotate(-38 17 16)" fill="#F7C25E" ${ICON_LINE}/><path d="M24 25 40 41" stroke="#6E421D" stroke-width="8" stroke-linecap="round"/><path d="M24 25 40 41" stroke="#F1C459" stroke-width="3.5" stroke-linecap="round"/><path d="M13 12a6 6 0 0 1 5-3" fill="none" stroke="#FFF6C8" stroke-width="2.5" stroke-linecap="round"/><path d="M38 5l1.6 3.6L43 10l-3.4 1.6L38 15l-1.6-3.4L33 10l3.4-1.4z" fill="#FFF3B0" stroke="#D99A1E" stroke-width="1.5" stroke-linejoin="round"/>`,
+  jar: `<rect x="13" y="5" width="22" height="8" rx="3" fill="#D6342B" ${ICON_LINE}/><path d="M12 15h24l2 6v17a6 6 0 0 1-6 6H16a6 6 0 0 1-6-6V21z" fill="#FFF6E6" ${ICON_LINE}/><circle cx="24" cy="30" r="7.5" fill="#F1C459" stroke="#6E421D" stroke-width="2"/><path d="M24 24.6l1.7 3.5 3.8.5-2.8 2.7.7 3.8-3.4-1.8-3.4 1.8.7-3.8-2.8-2.7 3.8-.5z" fill="#D6342B"/>`,
+  converter: `<circle cx="24" cy="24" r="19" fill="#BFE3F5" ${ICON_LINE}/><path d="M14 21a10 10 0 0 1 18-6" fill="none" stroke="#6E421D" stroke-width="3" stroke-linecap="round"/><path d="M33.5 9v7h-7" fill="none" stroke="#6E421D" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><path d="M34 27a10 10 0 0 1-18 6" fill="none" stroke="#6E421D" stroke-width="3" stroke-linecap="round"/><path d="M14.5 39v-7h7" fill="none" stroke="#6E421D" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`,
+  juicer: `<path d="M14 5h20l-3 24H17z" fill="#E9F8DF" ${ICON_LINE}/><path d="M16.2 17h15.6l-1.6 11H17.8z" fill="#8FD07F"/><path d="M34 9h4v11h-5" fill="none" ${ICON_LINE}/><rect x="11" y="29" width="26" height="13" rx="3" fill="#F1C459" ${ICON_LINE}/><circle cx="24" cy="35.5" r="2.8" fill="#D6342B"/>`,
+  juice: `<path d="M13 14h22l-3 29H16z" fill="#FFF3C4" ${ICON_LINE}/><path d="M14.4 23h19.2l-2.4 18.5H16.8z" fill="#F7A93C"/><path d="M27 14l6-10h5" fill="none" stroke="#D6342B" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/><circle cx="20" cy="32" r="2.2" fill="#FFF6C8"/><circle cx="26" cy="27" r="1.6" fill="#FFF6C8"/>`,
+  lens: `<circle cx="20" cy="20" r="13.5" fill="#DFF1FB" stroke="#6E421D" stroke-width="3"/><path d="M30 30 42 42" stroke="#6E421D" stroke-width="8" stroke-linecap="round"/><path d="M30 30 42 42" stroke="#D99A1E" stroke-width="3.5" stroke-linecap="round"/><path d="M13.5 16.5a7.5 7.5 0 0 1 6-5.5" fill="none" stroke="#fff" stroke-width="2.8" stroke-linecap="round"/>`,
+  recharge: TICKET("#F7C25E") + `<path d="M27 15l-9 11h6.5l-3 8 10-12h-6.5z" fill="#D6342B" stroke="#6E421D" stroke-width="1.6" stroke-linejoin="round"/>`,
+  summon: TICKET("#F4B6B0") + `<path d="M14 18h20l-2.5 4.5h-15z" fill="#D6342B" stroke="#6E421D" stroke-width="1.8" stroke-linejoin="round"/><rect x="16.5" y="22.5" width="15" height="9" fill="#FFF6E6" stroke="#6E421D" stroke-width="1.8"/><circle cx="24" cy="27" r="2.4" fill="#F1C459"/>`,
+  seasonTicket: TICKET("#BFE7C2") + `<rect x="16" y="16" width="16" height="16" rx="3.5" fill="#fff" stroke="#6E421D" stroke-width="2"/><g fill="#D6342B"><circle cx="20.5" cy="20.3" r="1.7"/><circle cx="27.5" cy="20.3" r="1.7"/><circle cx="20.5" cy="24" r="1.7"/><circle cx="27.5" cy="24" r="1.7"/><circle cx="20.5" cy="27.7" r="1.7"/><circle cx="27.5" cy="27.7" r="1.7"/></g>`,
+  box: `<path d="M7 18h34v24a3 3 0 0 1-3 3H10a3 3 0 0 1-3-3z" fill="#D6342B" ${ICON_LINE}/><path d="M4 11h40v8H4z" fill="#E8473B" ${ICON_LINE}/><path d="M21 11h6v34h-6z" fill="#F7C25E" stroke="#6E421D" stroke-width="2"/><path d="M24 11c-3-6-11-7-11-2s7 3 11 2zM24 11c3-6 11-7 11-2s-7 3-11 2z" fill="#F7C25E" ${ICON_LINE}/><text x="34" y="37" font-family="Baloo 2, sans-serif" font-weight="800" font-size="14" fill="#FFF6C8" text-anchor="middle">?</text>`
+};
+function gameIcon(id, cls = "") {
+  const drawn = () => { const s = el("span", ("game-icon " + cls).trim());
+    s.innerHTML = `<svg viewBox="0 0 48 48" aria-hidden="true">${GAME_ICONS[id] || ""}</svg>`; return s; };
+  const pic = ({ bag: D.ui.luckyBag, shrine: D.ui.shrine })[id] || (D.ui.toolArt || {})[id] || (D.ui.itemArt || {})[id]
+    || (id === "stew" ? D.ui.mysteryStew : null);
+  if (!pic) return drawn();
+  const img = uiImg(pic, ("game-icon pic " + cls).trim());
+  if (GAME_ICONS[id]) img.onerror = () => { if (img.isConnected) img.replaceWith(drawn()); };
+  return img;
 }
-function nextDayAfterPick() {
-  if (state.tastingPicks > 0 && !state.over) showTastingReward({ mandatory: true, then: startNextDay });
-  else startNextDay();
+// a tool's or a bag reward's words in the strings files (toolTexts / itemTexts), the sheet's numbers filled in
+function wordsOf(group, id, vars) {
+  const w = (S[group] && S[group][id]) || (LANGS.en[group] && LANGS.en[group][id]) || { name: id };
+  const fill = s => { s = s || ""; for (const k in vars) s = s.replaceAll("{" + k + "}", vars[k]); return s; };
+  return { name: fill(w.name), effect: fill(w.effect), rule: fill(w.rule) };
 }
-function buildTastingPick(done, opts) {
-  const box = document.createDocumentFragment();
-  const h1 = el("h1", "tpick-title");
-  h1.append(uiImg(D.ui.tastingIcon, "tpick-icon"), el("span", "", t("rewardTitle")));
-  const head = el("div", "tpick-head");
-  head.append(stamp("tpick-stamp", t("rewardStamp")), el("p", "tpick-text", t("rewardText", { n: econ("TASTING_MARKET_UNITS", 3) })));
-  const picks = state.tastingPicks || 0, taken = state.marketPicks || [];
-  if (picks > 1 || taken.length) head.appendChild(el("p", "tpick-more", t("rewardMore", { n: picks })));
-  if (opts.mandatory) head.appendChild(el("p", "tpick-must", t("rewardMust")));
-  const grid = el("div", "tpick-grid");
-  const ok = el("button", "btn big red tpick-ok", t("rewardConfirmNone"));
-  ok.type = "button";
-  ok.disabled = true;
-  let chosen = null;
-  const order = D.tastes.map(x => x.id);
-  const foods = state.unlocked.slice().sort((a, b) => order.indexOf(D.ingredients[a].taste) - order.indexOf(D.ingredients[b].taste)
-    || D.ingredients[a].price - D.ingredients[b].price || ingName(a).localeCompare(ingName(b)));
-  for (const k of foods) {
-    const b = el("button", "tpick-food");
+function toolWords(id) {
+  const x = TOOL_BY[id];
+  return wordsOf("toolTexts", id, { fee: x.fee, uses: x.uses, units: x.units, step: econ("JAR_FEE_STEP", 3),
+    n: econ("JUICER_EXCLUSION_LIMIT", 3), q: qName(Math.max(0, econ("CONVERTER_INPUT_STARS", 1) - 1)) });
+}
+function itemWords(id) {
+  const r = BAG_REWARDS.find(x => x.id === id);
+  return wordsOf("itemTexts", id, { n: econ(`LUCKY_BAG_${r ? r.key : ""}_QUANTITY`, 3), types: stewTypes(), q: qName(stewQ()) });
+}
+
+// ----- offerings and tools -----
+function shrineGiven() { return (state.shrine && state.shrine.given) || 0; }
+function toolOwned(id) { const x = TOOL_BY[id]; return !!x && !!state && shrineGiven() >= x.cost; }
+function nextTool() { return TOOLS.find(x => shrineGiven() < x.cost) || null; }
+// today's uses of the tools with a daily limit ({ day, <tool>: n }), started afresh each morning
+function toolDay() {
+  if (!state.toolUses || state.toolUses.day !== state.day) state.toolUses = { day: state.day };
+  return state.toolUses;
+}
+function toolUsed(id) { return toolDay()[id] || 0; }
+function toolLeft(id) { const cap = TOOL_BY[id].uses; return cap > 0 ? Math.max(0, cap - toolUsed(id)) : Infinity; }
+function spendTool(id) { const d = toolDay(); d[id] = (d[id] || 0) + 1; }
+function itemCount(id) { return (state.items && state.items[id]) || 0; }
+function addItem(id, n = 1) { state.items = { ...freshItems(), ...(state.items || {}), [id]: Math.max(0, itemCount(id) + n) }; }
+
+let shrineTab = "offer";
+const SHRINE_TABS = ["offer", "tools", "items", "fair", "figs"];
+function shrineOpts() { return { cardClass: "shrine-card", custom: done => buildShrine(done) }; }
+function showShrine(tab) {
+  if (!state || state.over) return;
+  if (tab) shrineTab = tab;
+  hideDishTip();
+  if (modalQueue[0] && modalQueue[0].cardClass === "shrine-card") return openNextModal();
+  if (modalQueue.some(m => m.cardClass === "shrine-card")) return;
+  showModal(shrineOpts());
+}
+function redrawShrine() { if (modalQueue[0] && modalQueue[0].cardClass === "shrine-card") openNextModal(); }
+// A card opened from the shrine (a tool, an item, a bag, the fair's box) takes its place; closing it goes back to the
+// shrine, unless the game ended or other popups are waiting (an unlock after a stew's discovery, say).
+function fromShrine(opts, run = null) {
+  goModal({ ...opts, onClick: () => { if (!state.over && !modalQueue.length && !(run && run.leave)) modalQueue.unshift(shrineOpts()); } });
+}
+function buildShrine(done) {
+  const f = document.createDocumentFragment();
+  const head = el("div", "shrine-head"), coins = el("span", "shrine-coins");
+  coins.append(uiImg(D.ui.coin), el("b", "", state.coins));
+  coins.title = t("statCoins");
+  head.append(gameIcon("shrine", "shrine-head-pic"), el("h1", "shrine-title", t("shrineTitle")), coins);
+  const tabs = el("div", "shrine-tabs");
+  for (const id of SHRINE_TABS) {
+    const b = el("button", "shrine-tab" + (id === shrineTab ? " on" : ""), t("shrineTab_" + id));
     b.type = "button";
-    b.append(fitArt(ingredientArt(k)), el("span", "", ingName(k)));
-    b.title = `${ingName(k)} · ${tasteName(D.ingredients[k].taste)}`;
-    b.setAttribute("aria-pressed", "false");
-    if (taken.includes(k)) { // (picked already for tomorrow: a different food each time, the sheet's rule)
-      b.disabled = true;
-      b.classList.add("taken");
-      b.title += " · " + t("rewardTaken");
-      b.appendChild(el("i", "tpick-taken", t("rewardTaken")));
+    b.setAttribute("aria-pressed", id === shrineTab ? "true" : "false");
+    const mark = id === "items" ? state.bags.length : id === "fair" && fairToday() && fairUnsold().length ? "!" : 0;
+    if (mark) b.appendChild(el("i", "shrine-tab-n", mark));
+    b.onclick = () => { shrineTab = id; redrawShrine(); };
+    tabs.appendChild(b);
+  }
+  const page = el("div", "shrine-page " + shrineTab);
+  ({ offer: drawOfferPage, tools: drawToolsPage, items: drawItemsPage, fair: drawFairPage, figs: drawFigsPage })[shrineTab](page);
+  const close = el("button", "btn red big shrine-close", t("shrineClose"));
+  close.type = "button";
+  close.onclick = done;
+  f.append(head, tabs, page, close);
+  return f;
+}
+// a card's head (an icon and a title) and its row of buttons ([label, class, onClick, disabled])
+function cardHead(icon, title) { const h = el("div", "tc-head"); h.append(gameIcon(icon, "tc-icon"), el("h1", "tc-title", title)); return h; }
+function cardButtons(list) {
+  const row = el("div", "tc-btns");
+  for (const [label, cls, fn, off] of list) {
+    const b = el("button", "btn big " + cls, label);
+    b.type = "button";
+    b.disabled = !!off;
+    b.onclick = fn;
+    row.appendChild(b);
+  }
+  return row;
+}
+// a food to pick in a tool's card: its picture and name (and how many there are)
+function foodPickBtn(k, on, onClick, count) {
+  const b = el("button", "tc-food" + (on ? " on" : ""));
+  b.type = "button";
+  b.setAttribute("aria-pressed", on ? "true" : "false");
+  b.append(fitArt(ingredientArt(k)), el("span", "tc-food-name", ingName(k)));
+  if (count !== undefined) b.appendChild(el("i", "tc-food-n", "×" + count));
+  b.title = `${ingName(k)} · ${tasteName(D.ingredients[k].taste)}`;
+  b.onclick = onClick;
+  return b;
+}
+
+// 供奉: what is offered, the next tool and how far to it; 1, 5, or all that is missing to the next tool at a time
+function offerCoins(n) {
+  const before = shrineGiven(), give = Math.min(Math.floor(n), state.coins, TOOLS[TOOLS.length - 1].cost - before);
+  if (!(give > 0) || state.over || state.day < econ("SHRINE_OPEN_DAY", 1)) return;
+  state.coins -= give;
+  state.shrine = { ...(state.shrine || {}), given: before + give };
+  const got = TOOLS.filter(x => x.cost > before && x.cost <= before + give);
+  logAction("offering", { coins: give, given: before + give, tools: got.map(x => x.id).join("|") });
+  sfx.pop();
+  bumpCoins();
+  render();
+  if (got.length) { setTimeout(() => sfx.fanfare(), 150); fromShrine(toolGotOpts(got)); } else redrawShrine();
+  checkStuck(); // (coins spent: a day that can no longer be served goes as before)
+}
+function toolGotOpts(tools) {
+  return { cardClass: "tool-card tool-got", custom: done => {
+    const f = document.createDocumentFragment();
+    f.appendChild(el("h1", "tc-title tool-got-title", t("toolGotTitle")));
+    for (const x of tools) {
+      const w = toolWords(x.id), box = el("div", "tool-got-box"), words = el("div", "tool-got-words");
+      words.append(el("b", "", w.name), el("span", "", w.effect), el("span", "tool-got-rule", w.rule));
+      box.append(gameIcon(x.id, "tool-got-icon"), words);
+      f.appendChild(box);
     }
-    b.onclick = () => {
-      chosen = k;
-      grid.querySelectorAll(".tpick-food.on").forEach(n => { n.classList.remove("on"); n.setAttribute("aria-pressed", "false"); });
-      b.classList.add("on");
-      b.setAttribute("aria-pressed", "true");
-      ok.disabled = false;
-      ok.textContent = t("rewardConfirm", { name: ingName(k) });
+    f.appendChild(cardButtons([[t("ok"), "red", done]]));
+    return f;
+  } };
+}
+function drawOfferPage(page) {
+  const given = shrineGiven(), next = nextTool();
+  const top = el("div", "offer-top"), side = el("div", "offer-side");
+  side.appendChild(el("div", "offer-given", t("shrineGiven", { n: given })));
+  if (next) {
+    const prev = [...TOOLS].reverse().find(x => x.cost <= given), from = prev ? prev.cost : 0;
+    const bar = el("div", "offer-bar"), fill = el("i", "offer-fill");
+    fill.style.width = (Math.max(0, Math.min(1, (given - from) / (next.cost - from))) * 100).toFixed(1) + "%";
+    bar.append(fill, el("span", "offer-bar-text", `${given} / ${next.cost}`));
+    // (a tool not unlocked yet keeps its name and what it does hidden: the user, 12/15 night, "功效不显示，解锁之后再显示，
+    // 名字也隐藏"; the card that comes with it tells both)
+    const nx = el("div", "offer-next"), nw = el("div", "offer-next-words");
+    nw.append(el("b", "", t("shrineNext", { name: t("toolHiddenName") })), el("span", "", t("toolHiddenEffect")));
+    nx.append(gameIcon(next.id, "offer-next-icon"), nw);
+    const need = next.cost - given, btns = el("div", "offer-btns");
+    const give = (n, label, cls) => {
+      const b = el("button", "btn " + cls, label);
+      b.type = "button";
+      b.disabled = state.over || state.coins < n;
+      b.onclick = () => offerCoins(n);
+      btns.appendChild(b);
     };
+    if (need > 1) give(1, t("shrineGive", { n: 1 }), "cream");
+    if (need > 5) give(5, t("shrineGive", { n: 5 }), "cream");
+    give(need, t("shrineFill", { n: need }), "red");
+    side.append(bar, el("div", "offer-need", t("shrineNeed", { n: need })), nx, btns);
+  } else side.appendChild(el("div", "offer-all", t("shrineAll")));
+  top.append(gameIcon("shrine", "offer-pic"), side);
+  const track = el("div", "offer-track");
+  for (const x of TOOLS) {
+    const got = given >= x.cost, step = el("div", "offer-step" + (got ? " got" : x === next ? " next" : ""));
+    if (got) step.title = toolWords(x.id).effect;
+    step.append(gameIcon(x.id, "offer-step-icon"), el("span", "offer-step-name", got ? toolWords(x.id).name : t("toolHiddenName")),
+      el("b", "offer-step-cost", x.cost));
+    track.appendChild(step);
+  }
+  page.append(top, track, el("p", "shrine-note", t("shrineNote")));
+}
+// 厨具: each tool, what it does, locked (the total that unlocks it; its name and what it does stay hidden until then) or
+// how many uses are left today; the converter and the juicer are used from here, the others where they apply
+function drawToolsPage(page) {
+  for (const x of TOOLS) {
+    const owned = toolOwned(x.id), w = toolWords(x.id);
+    const row = el("div", "tool-row" + (owned ? " owned" : " locked")), words = el("div", "tool-words"), side = el("div", "tool-side");
+    if (owned) words.append(el("b", "tool-name", w.name), el("span", "tool-effect", w.effect), el("span", "tool-rule", w.rule));
+    else words.append(el("b", "tool-name", t("toolHiddenName")), el("span", "tool-effect", t("toolHiddenEffect"))); // (hidden until unlocked)
+    if (!owned) side.appendChild(el("span", "tool-lock", t("toolLocked", { n: x.cost })));
+    else {
+      if (x.uses > 0) side.appendChild(el("span", "tool-uses" + (toolLeft(x.id) ? "" : " out"), t("toolUsesLeft", { n: toolLeft(x.id), max: x.uses })));
+      if (x.id === "converter" || x.id === "juicer") {
+        const b = el("button", "btn red tool-use", t("toolUse"));
+        b.type = "button";
+        b.disabled = state.over || !toolLeft(x.id);
+        b.onclick = () => x.id === "converter" ? showConverter() : showResearch("juicer");
+        side.appendChild(b);
+      } else side.appendChild(el("span", "tool-how", t("toolHow_" + x.id)));
+    }
+    row.append(gameIcon(x.id, "tool-icon"), words, side);
+    page.appendChild(row);
+  }
+}
+// 道具: the bags waiting, then the six rewards with how many of each
+function drawItemsPage(page) {
+  const n = state.bags.length, bag = el("div", "bag-row" + (n ? "" : " none")), bw = el("div", "bag-row-words");
+  bw.append(el("b", "", t("itemsBags", { n })), el("span", "", t(n ? "itemsBagsHow" : "itemsBagsNone")));
+  bag.append(gameIcon("bag", "bag-row-pic"), bw);
+  if (n) {
+    const b = el("button", "btn red", t("itemsOpen"));
+    b.type = "button";
+    b.onclick = () => openBag(true);
+    bag.appendChild(b);
+  }
+  page.appendChild(bag);
+  for (const id of ITEM_IDS) {
+    const k = itemCount(id), w = itemWords(id), row = el("div", "item-row" + (k ? "" : " none"));
+    const words = el("div", "item-words"), side = el("div", "item-side");
+    words.append(el("b", "item-name", w.name), el("span", "item-effect", w.effect));
+    side.appendChild(el("b", "item-count", "×" + k));
+    if (id === "seasonTicket") side.appendChild(el("span", "tool-how", t("itemHowSeason")));
+    else {
+      const why = k ? itemBlocked(id) : "";
+      const b = el("button", "btn red item-use", t("toolUse"));
+      b.type = "button";
+      b.disabled = state.over || !k || !!why;
+      b.onclick = () => useItem(id);
+      side.appendChild(b);
+      if (why) side.appendChild(el("span", "item-why", why));
+    }
+    row.append(gameIcon(id, "item-icon"), words, side);
+    page.appendChild(row);
+  }
+}
+// why a reward can't be used now ("" if it can; the sheet: "canceling or having no valid target consumes nothing")
+function itemBlocked(id) {
+  if (id === "summon") return figsComplete() ? t("figsAllDone") : fairSummonPlan() ? "" : t("summonNoChange");
+  if (id === "juice" || id === "lens") return researchFoods().length ? "" : t("researchNone");
+  if (id === "recharge") return rechargeTargets().length ? "" : t("rechargeNone");
+  if (id === "stew") return stewFoods().length >= stewTypes() ? "" : t("stewNoFoods", { n: stewTypes(), q: qName(stewQ()) });
+  return "";
+}
+function useItem(id) {
+  if (!itemCount(id) || itemBlocked(id) || state.over) return;
+  if (id === "juice") showResearch("juice");
+  else if (id === "lens") showLens();
+  else if (id === "recharge") showRecharge();
+  else if (id === "summon") useSummon();
+  else if (id === "stew") showStew();
+}
+
+// ----- the Flavor Infuser: one more taste on a ready dish -----
+// A dish's tastes: its foods' tastes, and any the infuser added to it (that dish only: its foods, stars and price stay;
+// a food a customer would like still has to be really in it). Orders, refusals and the payment read these.
+function dishTastes(dish) { return [...new Set([...recipeTastes(recipeById(dish.recipeId)), ...(dish.extraTastes || [])])]; }
+function unlockedTastes() { return D.tastes.map(x => x.id).filter(id => state.unlocked.some(k => D.ingredients[k].taste === id)); }
+function infuseBlock(dish) { // why the infuser can't be used on this dish now ("" if it can)
+  if (!dish || !toolOwned("infuser")) return "locked";
+  // one added taste a dish (the user, 12/16: "风味注入器只能加一个口味")
+  if ((dish.extraTastes || []).length) return t("infuseOnce");
+  if (!toolLeft("infuser")) return t("infuseUsed");
+  if (!unlockedTastes().some(x => !dishTastes(dish).includes(x))) return t("infuseNone");
+  if (state.coins < TOOL_BY.infuser.fee) return t("infusePoor", { fee: TOOL_BY.infuser.fee });
+  return "";
+}
+function askInfuse(dishId) {
+  const dish = state.dishes.find(d => d.id === dishId);
+  if (!dish || seasoning || state.over || dish.jarRetry || infuseBlock(dish)) return;
+  hideDishTip();
+  const run = { taste: null };
+  showModal({ cardClass: "tool-card infuse-card", custom: done => buildInfuse(done, dish, run) });
+}
+function buildInfuse(done, dish, run) {
+  const f = document.createDocumentFragment(), r = recipeById(dish.recipeId), fee = TOOL_BY.infuser.fee;
+  f.appendChild(cardHead("infuser", toolWords("infuser").name));
+  const top = el("div", "infuse-top"), words = el("div", "infuse-words"), now = el("div", "chips");
+  dishTastes(dish).forEach(x => now.appendChild(tasteChip(x)));
+  words.append(el("b", "infuse-name", dishName(r)), el("span", "infuse-label", t("infuseNow")), now);
+  top.append(dishArt(r, dish.q), words);
+  f.append(top, el("p", "tc-step", t("infusePick")));
+  const row = el("div", "infuse-tastes");
+  for (const id of unlockedTastes()) {
+    if (dishTastes(dish).includes(id)) continue;
+    const b = el("button", "infuse-taste" + (run.taste === id ? " on" : ""), tasteName(id));
+    b.type = "button";
+    b.style.setProperty("--c", (D.tasteColors && D.tasteColors[id]) || "#8A5632");
+    b.setAttribute("aria-pressed", run.taste === id ? "true" : "false");
+    b.onclick = () => { run.taste = id; openNextModal(); };
+    row.appendChild(b);
+  }
+  f.append(row, el("p", "tc-note", t("infuseNote", { n: toolLeft("infuser"), max: TOOL_BY.infuser.uses })));
+  f.appendChild(cardButtons([[t("cancel"), "cream", done], [t("infuseGo", { fee }), "red", () => { if (doInfuse(dish, run.taste)) done(); }, !run.taste]]));
+  return f;
+}
+function doInfuse(dish, taste) {
+  if (!taste || !state.dishes.includes(dish) || infuseBlock(dish) || dishTastes(dish).includes(taste) || !unlockedTastes().includes(taste)) return false;
+  const fee = TOOL_BY.infuser.fee;
+  state.coins -= fee;
+  dish.extraTastes = [taste];
+  spendTool("infuser");
+  logAction("infuse", { dish: dish.recipeId, taste, fee });
+  sfx.success();
+  bumpCoins();
+  toast(t("infuseDone", { name: dishName(recipeById(dish.recipeId)), taste: tasteName(taste) }));
+  render(null, dish.id);
+  const node = document.querySelector(`#tray .tray-dish[data-id="${dish.id}"]`);
+  if (node && fxOn()) { const p = stageXY(node); sparkle(p.x, p.y, 10, 70); }
+  setTimeout(() => flashOrdersFor(dish), 300);
+  checkStuck();
+  return true;
+}
+
+// ----- the Lucky Seasoning Jar: pay to roll a failed seasoning again -----
+// The n-th retry of one attempt costs SHRINE_JAR_FEE + (n - 1) x JAR_FEE_STEP (3, 6, 9, 12...); a new attempt starts at the
+// first fee again. While the player decides, the dish waits on the tray (dish.jarRetry = the next retry's number); a game
+// closed meanwhile asks again when it is continued. Letting it go (or too few coins) ruins the dish as before.
+function jarFee(n) { return TOOL_BY.jar.fee + Math.max(0, n - 1) * econ("JAR_FEE_STEP", 3); }
+function askJar(dish) {
+  if (!state.dishes.includes(dish) || state.over) { seasoning = false; return; }
+  seasoning = true;
+  render();
+  showModal({ cardClass: "tool-card jar-card", custom: done => buildJar(done, dish) });
+}
+function buildJar(done, dish) {
+  const f = document.createDocumentFragment(), n = dish.jarRetry || 1, fee = jarFee(n), r = recipeById(dish.recipeId), can = state.coins >= fee;
+  f.appendChild(cardHead("jar", t("jarTitle")));
+  const top = el("div", "jar-top"), words = el("div", "jar-words"), art = dishArt(r, dish.q);
+  art.classList.add("jar-dish");
+  words.append(el("b", "", t("jarAsk")), el("span", "", t("jarFee", { n, fee })));
+  if (!can) words.appendChild(el("span", "tc-warn", t("jarPoor", { fee })));
+  top.append(art, words);
+  f.appendChild(top);
+  f.appendChild(cardButtons([[t("jarGiveUp"), "cream", () => { done(); jarGiveUp(dish); }],
+    [t("jarRetry", { fee }), "red", () => { done(); jarRetry(dish); }, !can]]));
+  return f;
+}
+function jarRetry(dish) {
+  const fee = jarFee(dish.jarRetry || 1);
+  if (!state.dishes.includes(dish) || state.over || state.coins < fee) return jarGiveUp(dish);
+  state.coins -= fee;
+  bumpCoins();
+  rollSeason(dish, "jar", fee);
+}
+function jarGiveUp(dish) {
+  if (state.dishes.includes(dish)) {
+    const r = recipeById(dish.recipeId);
+    state.dishes = state.dishes.filter(d => d !== dish);
+    logAction("jar_give_up", { dish: r.id, retries: Math.max(0, (dish.jarRetry || 1) - 1), lostPrice: dish.price });
+    toast(t("jarLost", { name: dishName(r) }), true);
+    faceAll("disgust", FACE_MS);
+  }
+  seasoning = false;
+  render();
+  checkStuck();
+}
+
+// ----- the Ingredient Converter: two identical 1★ foods for one 1★ food of your choice -----
+function convQ() { return Math.max(0, econ("CONVERTER_INPUT_STARS", 1) - 1); }
+function convFoods() {
+  const n = TOOL_BY.converter.units || 2, units = onHand().filter(i => i.q === convQ());
+  return [...new Set(units.map(i => i.type))].filter(k => units.filter(i => i.type === k).length >= n);
+}
+function showConverter() {
+  const run = { from: null, to: null };
+  fromShrine({ cardClass: "tool-card conv-card", custom: done => buildConverter(done, run) });
+}
+function buildConverter(done, run) {
+  const f = document.createDocumentFragment(), n = TOOL_BY.converter.units || 2, outQ = Math.max(0, econ("CONVERTER_OUTPUT_STARS", 1) - 1);
+  f.appendChild(cardHead("converter", toolWords("converter").name));
+  const from = convFoods();
+  f.appendChild(el("p", "tc-step", t("convFrom", { n, q: qName(convQ()) })));
+  if (!from.length) f.appendChild(el("p", "tc-warn", t("convNone", { n, q: qName(convQ()) })));
+  const g1 = el("div", "tc-foods");
+  for (const k of from) g1.appendChild(foodPickBtn(k, run.from === k, () => { run.from = k; if (run.to === k) run.to = null; openNextModal(); },
+    onHand().filter(i => i.type === k && i.q === convQ()).length));
+  f.appendChild(g1);
+  f.appendChild(el("p", "tc-step", t("convTo", { q: qName(outQ) })));
+  const g2 = el("div", "tc-foods all");
+  for (const k of state.unlocked) if (k !== run.from) g2.appendChild(foodPickBtn(k, run.to === k, () => { run.to = k; openNextModal(); }));
+  f.appendChild(g2);
+  f.appendChild(cardButtons([[t("cancel"), "cream", done], [t("convGo"), "red", () => { if (doConvert(run)) done(); }, !(run.from && run.to)]]));
+  return f;
+}
+function doConvert(run) {
+  const n = TOOL_BY.converter.units || 2, outQ = Math.max(0, econ("CONVERTER_OUTPUT_STARS", 1) - 1);
+  if (state.over || !toolOwned("converter") || !toolLeft("converter") || !run.from || !run.to || run.from === run.to
+    || !state.unlocked.includes(run.to)) return false;
+  const units = onHand().filter(i => i.type === run.from && i.q === convQ()).slice(0, n);
+  if (units.length < n) return false;
+  state.inventory = state.inventory.filter(i => !units.includes(i));
+  for (let i = 0; i < econ("CONVERTER_OUTPUT_UNITS", 1); i++) addIngredient(run.to, outQ);
+  spendTool("converter");
+  logAction("convert", { from: run.from, to: run.to, units: n });
+  sfx.merge();
+  toast(t("convDone", { n, a: ingName(run.from), b: ingName(run.to) }));
+  render(stackKey(run.to, outQ));
+  checkStuck();
+  return true;
+}
+
+// ----- the Inspiration Juicer and Inspiration Juice: rule out wrong pairs with a food -----
+// A food to research: one with a recipe still to find whose foods are both unlocked (the book's 待探索). A pair ruled out
+// is a wrong one never cooked nor ruled out before, its other food unlocked; it never counts as a cooking failure and
+// never gives a recipe away (state.excludedPairs, shown in the recipe book). With every food unlocked the book shows the
+// taste of each recipe's unknown food (the final clue): wrong partners of those tastes go first.
+function researchFoods() {
+  const left = state.poolRecipes.map(recipeById).filter(r => !state.knownRecipes.includes(r.id) && r.ingredients.every(i => state.unlocked.includes(i)));
+  return state.unlocked.filter(k => left.some(r => r.ingredients.includes(k)));
+}
+function ruledOut(a, b) { return (state.excludedPairs || []).includes(pairKey(a, b)); }
+function triedPair(a, b) { return state.failedPairs.includes(pairKey(a, b)) || ruledOut(a, b); }
+function wrongUntested(food) { return state.unlocked.filter(p => p !== food && !findRecipe(food, p) && !triedPair(food, p)); }
+function ruleOutPick(food, n) {
+  const all = shuffle(wrongUntested(food));
+  if (!tasteClueOn()) return all.slice(0, n);
+  const clue = new Set(state.poolRecipes.map(recipeById).filter(r => !state.knownRecipes.includes(r.id) && r.ingredients.includes(food)
+    && r.ingredients.every(i => state.unlocked.includes(i))).map(r => D.ingredients[r.ingredients.find(i => i !== food)].taste));
+  return [...all.filter(p => clue.has(D.ingredients[p].taste)), ...all.filter(p => !clue.has(D.ingredients[p].taste))].slice(0, n);
+}
+function researchLimit(kind) { return kind === "juicer" ? econ("JUICER_EXCLUSION_LIMIT", 3) : econ("LUCKY_BAG_JUICE_QUANTITY", 3); }
+function feedQ() { return Math.max(0, econ("JUICER_INPUT_STARS", 1) - 1); }
+function showResearch(kind) { // "juicer" (the tool: two 1★ foods) or "juice" (a bag reward: free)
+  const run = { kind, food: null, feed: [], result: null };
+  fromShrine({ cardClass: "tool-card research-card", custom: done => buildResearch(done, run) }, run);
+}
+function buildResearch(done, run) {
+  const f = document.createDocumentFragment(), juicer = run.kind === "juicer";
+  f.appendChild(cardHead(run.kind, juicer ? toolWords("juicer").name : itemWords("juice").name));
+  if (run.result) { // what was ruled out
+    f.appendChild(el("p", "tc-line", t("researchDone", { n: run.result.length, name: ingName(run.food) })));
+    const chips = el("div", "tc-pairs");
+    for (const p of run.result) {
+      const c = el("span", "tc-pair");
+      c.append(ingredientArt(run.food), el("span", "tc-plus", "+"), ingredientArt(p), el("span", "tc-pair-name", ingName(p)), el("b", "tc-x", "✗"));
+      chips.appendChild(c);
+    }
+    f.append(chips, el("p", "tc-note", t("researchSaved")));
+    f.appendChild(cardButtons([[t("researchBook"), "gold", () => { run.leave = true; done(); openBookOn(run.food); }], [t("ok"), "red", done]]));
+    return f;
+  }
+  f.appendChild(el("p", "tc-step", t("researchPick")));
+  const grid = el("div", "tc-foods");
+  for (const k of researchFoods()) grid.appendChild(foodPickBtn(k, run.food === k, () => { run.food = k; openNextModal(); }));
+  f.appendChild(grid);
+  const units = TOOL_BY.juicer.units || 2;
+  if (juicer) { // the two 1★ foods that go in (any foods: tap a pile to put one in, tap it in its spot to take it out)
+    f.appendChild(el("p", "tc-step", t("juicerFeed", { n: units, q: qName(feedQ()) })));
+    const slots = el("div", "tc-feed");
+    run.feed = run.feed.filter(id => onHand().some(i => i.id === id));
+    for (let i = 0; i < units; i++) {
+      const item = onHand().find(x => x.id === run.feed[i]), s = el("button", "tc-slot" + (item ? " full" : ""));
+      s.type = "button";
+      if (item) { s.appendChild(ingredientArt(item.type, item.q)); s.title = ingName(item.type); s.onclick = () => { run.feed.splice(i, 1); openNextModal(); }; }
+      else s.disabled = true;
+      slots.appendChild(s);
+    }
+    f.appendChild(slots);
+    const piles = el("div", "tc-foods small"), have = onHand().filter(i => i.q === feedQ());
+    for (const k of [...new Set(have.map(i => i.type))]) {
+      const free = have.filter(i => i.type === k && !run.feed.includes(i.id));
+      const b = foodPickBtn(k, false, () => { if (free.length && run.feed.length < units) { run.feed.push(free[0].id); openNextModal(); } }, free.length);
+      b.disabled = !free.length || run.feed.length >= units;
+      piles.appendChild(b);
+    }
+    f.appendChild(piles);
+  }
+  const cands = run.food ? wrongUntested(run.food).length : 0;
+  if (run.food && !cands) f.appendChild(el("p", "tc-warn", t("researchNoPair", { name: ingName(run.food) })));
+  const ready = !!run.food && cands > 0 && (!juicer || run.feed.length === units);
+  f.appendChild(cardButtons([[t("cancel"), "cream", done],
+    [t(juicer ? "juicerGo" : "juiceGo", { n: Math.min(researchLimit(run.kind), cands || researchLimit(run.kind)) }), "red", () => doResearch(run), !ready]]));
+  return f;
+}
+function doResearch(run) {
+  const juicer = run.kind === "juicer";
+  if (state.over || !run.food || !researchFoods().includes(run.food)) return;
+  if (juicer ? !toolOwned("juicer") || !toolLeft("juicer") : !itemCount("juice")) return;
+  let feed = [];
+  if (juicer) {
+    feed = run.feed.map(id => onHand().find(i => i.id === id)).filter(i => i && i.q === feedQ());
+    if (feed.length !== (TOOL_BY.juicer.units || 2)) return;
+  }
+  const picked = ruleOutPick(run.food, researchLimit(run.kind));
+  if (!picked.length) return openNextModal(); // (nothing to rule out: nothing is used)
+  state.excludedPairs = [...(state.excludedPairs || []), ...picked.map(p => pairKey(run.food, p))];
+  if (juicer) { state.inventory = state.inventory.filter(i => !feed.includes(i)); spendTool("juicer"); }
+  else addItem("juice", -econ("ITEM_USE_COST", 1));
+  logAction("rule_out", { by: run.kind, food: run.food, pairs: picked.join("|"), feed: feed.map(i => i.type).join("|") });
+  run.result = picked;
+  sfx.success();
+  render();
+  openNextModal();
+  if (juicer) checkStuck();
+}
+
+// ----- the Recipe Lens: the picture of a dish still to find with a food (no name, price or other food) -----
+function lensDish(food) {
+  const left = state.poolRecipes.map(recipeById).filter(r => !state.knownRecipes.includes(r.id) && r.ingredients.includes(food)
+    && r.ingredients.every(i => state.unlocked.includes(i)));
+  const seen = new Set((state.lensSeen || []).map(x => x.dish)), fresh = left.filter(r => !seen.has(r.id));
+  return left.length ? pick(fresh.length ? fresh : left) : null;
+}
+function lensArt(r) { const a = artEl(r.art, "?", r.color); a.classList.add("lens-art"); a.title = ""; return a; } // (never its name)
+function showLens() {
+  const run = { food: null, dish: null };
+  fromShrine({ cardClass: "tool-card lens-card", custom: done => buildLens(done, run) }, run);
+}
+function buildLens(done, run) {
+  const f = document.createDocumentFragment();
+  f.appendChild(cardHead("lens", itemWords("lens").name));
+  if (run.dish) {
+    f.append(el("p", "tc-line", t("lensSaw", { name: ingName(run.food) })), lensArt(recipeById(run.dish)), el("p", "tc-note", t("lensSaved", { name: ingName(run.food) })));
+    f.appendChild(cardButtons([[t("researchBook"), "gold", () => { run.leave = true; done(); openBookOn(run.food); }], [t("ok"), "red", done]]));
+    return f;
+  }
+  f.appendChild(el("p", "tc-step", t("researchPick")));
+  const grid = el("div", "tc-foods");
+  for (const k of researchFoods()) grid.appendChild(foodPickBtn(k, run.food === k, () => { run.food = k; openNextModal(); }));
+  f.append(grid, cardButtons([[t("cancel"), "cream", done], [t("lensGo"), "red", () => doLens(run), !run.food]]));
+  return f;
+}
+function doLens(run) {
+  if (state.over || !itemCount("lens") || !run.food) return;
+  const r = lensDish(run.food);
+  if (!r) return;
+  addItem("lens", -econ("ITEM_USE_COST", 1));
+  if (!(state.lensSeen || []).some(x => x.dish === r.id && x.food === run.food)) state.lensSeen = [...(state.lensSeen || []), { dish: r.id, food: run.food }];
+  logAction("lens", { food: run.food, dish: r.id });
+  run.dish = r.id;
+  sfx.pop();
+  render();
+  openNextModal();
+}
+
+// ----- the Tool Recharge Ticket: one more use today for a tool used today (not the jar, which has no daily limit) -----
+function rechargeTargets() { return TOOLS.filter(x => x.uses > 0 && toolOwned(x.id) && toolUsed(x.id) > 0); }
+function showRecharge() {
+  fromShrine({ cardClass: "tool-card recharge-card", custom: done => {
+    const f = document.createDocumentFragment(), list = rechargeTargets();
+    f.append(cardHead("recharge", itemWords("recharge").name), el("p", "tc-step", t(list.length ? "rechargePick" : "rechargeNone")));
+    for (const x of list) {
+      const row = el("div", "tool-row owned"), w = toolWords(x.id), words = el("div", "tool-words"), b = el("button", "btn red", t("rechargeGo"));
+      words.append(el("b", "tool-name", w.name), el("span", "tool-uses out", t("toolUsesLeft", { n: toolLeft(x.id), max: x.uses })));
+      b.type = "button";
+      b.onclick = () => { if (doRecharge(x.id)) done(); };
+      row.append(gameIcon(x.id, "tool-icon"), words, b);
+      f.appendChild(row);
+    }
+    f.appendChild(cardButtons([[t("cancel"), "cream", done]]));
+    return f;
+  } });
+}
+function doRecharge(id) {
+  if (state.over || !itemCount("recharge") || !rechargeTargets().some(x => x.id === id)) return false;
+  addItem("recharge", -econ("ITEM_USE_COST", 1));
+  toolDay()[id]--;
+  logAction("recharge", { tool: id });
+  sfx.pop();
+  toast(t("rechargeDone", { name: toolWords(id).name }));
+  render();
+  return true;
+}
+
+// ----- the Mystery Stew: three different 1★ foods test their unknown pairs at once; no dish comes out -----
+// Pairs already found, cooked with no dish or ruled out are skipped; each other pair is a new recipe (found at once, as if
+// cooked: unlocks and tasting requests count it; its first-sale reward waits for a real sale) or a failed pair. The
+// ticket and the foods go only once it is confirmed; with no unknown pair among them nothing is used. The Magic Tasting
+// Spoon gives nothing back here. The last recipe found wins the game there and then.
+function stewTypes() { return Math.max(2, econ("STEW_INGREDIENT_TYPES", 3)); }
+function stewQ() { return Math.max(0, econ("STEW_INGREDIENT_STARS", 1) - 1); }
+function stewFoods() {
+  const per = econ("STEW_UNITS_PER_TYPE", 1), units = onHand().filter(i => i.q === stewQ());
+  return [...new Set(units.map(i => i.type))].filter(k => units.filter(i => i.type === k).length >= per);
+}
+function stewPairs(types) {
+  const out = [];
+  for (let i = 0; i < types.length; i++) for (let j = i + 1; j < types.length; j++) {
+    const a = types[i], b = types[j], r = findRecipe(a, b);
+    out.push({ a, b, r, known: r ? state.knownRecipes.includes(r.id) : triedPair(a, b) });
+  }
+  return out.slice(0, Math.max(1, econ("STEW_MAX_PAIRS", 3)));
+}
+function showStew() {
+  const run = { foods: [], result: null };
+  fromShrine({ cardClass: "tool-card stew-card", custom: done => buildStew(done, run) });
+}
+function buildStew(done, run) {
+  const f = document.createDocumentFragment(), need = stewTypes();
+  f.appendChild(cardHead("stew", itemWords("stew").name));
+  if (run.result) {
+    const list = el("div", "stew-results");
+    for (const p of run.result) {
+      const row = el("div", "stew-res " + p.res), pair = el("span", "stew-pair"), what = el("span", "stew-what");
+      pair.append(ingredientArt(p.a), el("span", "tc-plus", "+"), ingredientArt(p.b));
+      if (p.res === "new") { const r = recipeById(p.r); what.append(dishArt(r), el("b", "", t("stewNew", { name: dishName(r) }))); }
+      else what.appendChild(el("span", "", t(p.res === "miss" ? "stewMiss" : "stewKnown")));
+      row.append(pair, what);
+      list.appendChild(row);
+    }
+    f.append(el("p", "tc-line", t("stewDone")), list, el("p", "tc-note", t("stewNote")));
+    f.appendChild(cardButtons([[t("ok"), "red", done]]));
+    return f;
+  }
+  f.appendChild(el("p", "tc-step", t("stewPick", { n: need, q: qName(stewQ()) })));
+  const grid = el("div", "tc-foods");
+  run.foods = run.foods.filter(k => stewFoods().includes(k));
+  for (const k of stewFoods()) {
+    const on = run.foods.includes(k);
+    const b = foodPickBtn(k, on, () => {
+      if (on) run.foods = run.foods.filter(x => x !== k); else if (run.foods.length < need) run.foods.push(k);
+      openNextModal();
+    });
+    if (!on && run.foods.length >= need) b.disabled = true;
     grid.appendChild(b);
   }
-  ok.onclick = () => {
-    if (!chosen || !(state.tastingPicks > 0) || (state.marketPicks || []).includes(chosen)) return;
-    state.marketPicks = [...(state.marketPicks || []), chosen];
-    state.tastingPicks--;
-    logAction("tasting_reward", { food: chosen, left: state.tastingPicks });
-    opts.picked = true;
-    render();
-    done();
-  };
-  const foot = el("div", "tpick-foot");
-  if (!opts.mandatory) {
-    const later = el("button", "btn big gold tpick-later", t("rewardLater"));
-    later.type = "button";
-    later.onclick = () => { opts.picked = false; done(); };
-    foot.appendChild(later);
+  f.appendChild(grid);
+  const full = run.foods.length === need, fresh = full ? stewPairs(run.foods).filter(p => !p.known).length : 0;
+  f.appendChild(el("p", "tc-line" + (full && !fresh ? " tc-warn" : ""),
+    !full ? t("stewNeed", { n: need - run.foods.length }) : fresh ? t("stewCount", { n: fresh }) : t("stewNoneNew")));
+  f.appendChild(cardButtons([[t("cancel"), "cream", done], [t("stewGo"), "red", () => doStew(run), !(full && fresh >= econ("STEW_MIN_UNKNOWN_PAIRS", 1))]]));
+  return f;
+}
+function doStew(run) {
+  const need = stewTypes(), per = econ("STEW_UNITS_PER_TYPE", 1), fee = econ("STEW_COIN_COST", 0);
+  if (state.over || itemCount("stew") < econ("STEW_TICKETS", 1) || run.foods.length !== need || state.coins < fee) return;
+  const units = run.foods.map(k => onHand().filter(i => i.type === k && i.q === stewQ()).slice(0, per));
+  if (units.some(u => u.length < per)) return;
+  const pairs = stewPairs(run.foods);
+  if (pairs.filter(p => !p.known).length < econ("STEW_MIN_UNKNOWN_PAIRS", 1)) return;
+  addItem("stew", -econ("STEW_TICKETS", 1));
+  const used = units.flat();
+  state.inventory = state.inventory.filter(i => !used.includes(i));
+  state.coins -= fee;
+  const finds = [], misses = [], most = econ("STEW_MAX_NEW_RECIPES", 3);
+  run.result = pairs.map(p => {
+    if (p.known || (p.r && finds.length >= most)) return { a: p.a, b: p.b, res: "known" };
+    if (p.r) { state.knownRecipes.push(p.r.id); noteTastingFind(p.r); finds.push(p.r.id); return { a: p.a, b: p.b, r: p.r.id, res: "new" }; }
+    const key = pairKey(p.a, p.b);
+    if (!state.failedPairs.includes(key)) state.failedPairs.push(key);
+    misses.push(key);
+    return { a: p.a, b: p.b, res: "miss" };
+  });
+  logAction("stew", { foods: run.foods.join("|"), newRecipes: finds, misses: misses.join("|") });
+  render();
+  if (finds.length) { setTimeout(() => sfx.fanfare(), 200); glowRecipeBtn(); } else sfx.miss();
+  openNextModal();
+  if (finds.length && hasWon()) return endGame("win");
+  if (finds.length && checkUnlocks()) render();
+  checkStuck();
+}
+
+// ----- lucky bags -----
+function bagWeight(r) { return Math.max(0, econ(`LUCKY_BAG_${r.key}_WEIGHT`, 1)); }
+// a reward that can never be used again in this game is left out of the draw (the sheet: "remove permanently unusable
+// rewards"): the Temple Fair's summon ticket once the figurine collection is complete
+function rewardRetired(id) { return id === "summon" && figsComplete(); }
+function drawBagOptions() {
+  let pool = BAG_REWARDS.filter(r => bagWeight(r) > 0 && !rewardRetired(r.id));
+  const out = [], n = Math.min(Math.max(1, econ("LUCKY_BAG_OPTIONS", 3)), pool.length);
+  while (out.length < n) { // by weight, without drawing the same reward twice
+    let x = Math.random() * pool.reduce((s, r) => s + bagWeight(r), 0), chosen = pool[pool.length - 1];
+    for (const r of pool) if ((x -= bagWeight(r)) < 0) { chosen = r; break; }
+    out.push(chosen.id);
+    pool = pool.filter(r => r !== chosen);
   }
-  foot.appendChild(ok);
-  box.append(h1, head, grid, foot);
+  return out;
+}
+function grantBags(n) { for (let i = 0; i < n; i++) state.bags.push({ id: newId(), options: null }); }
+// the first bag waiting; its rewards are drawn the first time it is shown and kept (saved at once): closing the page never
+// draws them again
+function openBag(fromHub = false) {
+  const bag = state.bags[0];
+  if (!bag || state.over || modalQueue.some(m => m.cardClass === "bag-card")) return;
+  if (!Array.isArray(bag.options) || !bag.options.length) { bag.options = drawBagOptions(); saveGame(); }
+  const run = { bag, choice: null };
+  const opts = { cardClass: "bag-card", custom: done => buildBag(done, run) };
+  if (fromHub) fromShrine(opts); else showModal(opts);
+}
+function buildBag(done, run) {
+  const f = document.createDocumentFragment(), bag = run.bag;
+  const head = el("div", "bag-head");
+  head.append(gameIcon("bag", "bag-pic"), el("h1", "tc-title bag-title", t("bagTitle")), el("p", "bag-sub", t("bagSub")));
+  const row = el("div", "bag-options");
+  const take = el("button", "btn red big bag-take", run.choice ? t("bagTake", { name: itemWords(run.choice).name }) : t("bagPick"));
+  take.type = "button";
+  take.disabled = !run.choice;
+  for (const id of bag.options) {
+    const w = itemWords(id), b = el("button", "bag-option" + (run.choice === id ? " on" : ""));
+    b.type = "button";
+    b.setAttribute("aria-pressed", run.choice === id ? "true" : "false");
+    const words = el("span", "bag-option-words");
+    words.append(el("b", "bag-option-name", w.name), el("span", "bag-option-effect", w.effect));
+    b.append(gameIcon(id, "bag-option-icon"), words);
+    if (itemCount(id)) b.appendChild(el("i", "bag-option-have", t("bagHave", { n: itemCount(id) })));
+    b.onclick = () => { run.choice = id; openNextModal(); };
+    row.appendChild(b);
+  }
+  take.onclick = () => {
+    if (!run.choice || state.bags[0] !== bag || !bag.options.includes(run.choice)) return;
+    state.bags.shift();
+    addItem(run.choice);
+    logAction("lucky_bag", { options: bag.options.join("|"), chose: run.choice, left: state.bags.length });
+    sfx.pop();
+    toast(t("bagGot", { name: itemWords(run.choice).name }));
+    render();
+    const next = state.bags[0];
+    if (!next || state.over) return done();
+    if (!Array.isArray(next.options) || !next.options.length) { next.options = drawBagOptions(); saveGame(); }
+    run.bag = next; run.choice = null;
+    openNextModal(); // (the next bag, in the same card)
+  };
+  const later = el("button", "btn gold big bag-later", t("bagLater"));
+  later.type = "button";
+  later.onclick = done;
+  const foot = el("div", "tc-btns");
+  foot.append(later, take);
+  f.append(head, row);
+  if (state.bags.length > 1) f.appendChild(el("p", "bag-more", t("bagMore", { n: state.bags.length - 1 })));
+  f.appendChild(foot);
+  return f;
+}
+
+// ----- the Temple Fair and the figurines -----
+function figAll() {
+  const list = D.figurines || [];
+  return [...list.filter(f => !f.hidden).slice(0, Math.max(0, econ("FIGURINE_REGULAR_DESIGNS", 10))),
+    ...list.filter(f => f.hidden).slice(0, Math.max(0, econ("HIDDEN_DESIGNS", 1)))];
+}
+function figRegular() { return figAll().filter(f => !f.hidden); }
+function figHidden() { return figAll().filter(f => f.hidden); }
+function figBy(key) { return figAll().find(f => f.key === key) || null; }
+function figName(f) { return f.name || lookName(`customer_${f.key}.png`) || f.key; }
+function figsOwned(fr = state.fair) { return ((fr && fr.owned) || []).filter(k => figBy(k)); }
+function figOwned(key) { return figsOwned().includes(key); }
+function classmatesDone() { return figRegular().every(f => figOwned(f.key)); }
+function figsComplete() { const all = figAll(); return all.length > 0 && all.every(f => figOwned(f.key)); }
+// A figurine's picture: its own art (all eleven drawn by the team), else the classmate's cover pose standing on a wooden
+// base; dark = a black silhouette of that picture (one not owned yet).
+function figArt(f, cls = "", dark = false) {
+  const box = el("div", "fig-art" + (cls ? " " + cls : "") + (dark ? " dark" : ""));
+  const standIn = () => {
+    box.classList.add("stand-in");
+    box.textContent = "";
+    const look = `customer_${f.key}.png`, pose = D.ui.coverArt ? D.ui.coverArt.replace("{name}", artShortName(f.key)) : look;
+    const img = uiImg(pose, "fig-pose");
+    img.onerror = () => { if (img.dataset.plain) return; img.dataset.plain = "1"; img.src = artPath(look); };
+    box.append(el("i", "fig-base"), img);
+  };
+  if (f.art) { const img = uiImg(f.art, "fig-img"); img.onerror = standIn; box.appendChild(img); } else standIn();
   return box;
+}
+function figPrice(slot) {
+  return slot.kind === "box" ? econ("FAIR_BOX_PRICE", 16) : slot.kind === "jay" ? econ("HIDDEN_FIGURINE_PRICE", 44) : econ("FIGURINE_PRICE", 20);
+}
+function fairToday() { const f = state.fair && state.fair.today; return f && f.day === state.day ? f : null; }
+function fairUnsold() { const f = fairToday(); return f ? f.slots.filter(s => !s.sold) : []; }
+function unownedClassmates() { return figRegular().filter(f => !figOwned(f.key)).map(f => f.key); }
+// up to n of these designs, not in `skip`, the never-seen ones first
+function fairPick(keys, n, skip = []) {
+  const left = keys.filter(k => !skip.includes(k)), seen = state.fair.seen;
+  return [...shuffle(left.filter(k => !seen.includes(k))), ...shuffle(left.filter(k => seen.includes(k)))].slice(0, n);
+}
+// Today's shelf (saved, so a reload never draws it again): up to FAIR_FACE_UP classmates face up, never-seen first, and
+// with FAIR_BOX_MIN_MISSING or more classmates missing a mystery box holding another one (drawn now, never one of the
+// face-up ones); every classmate owned: Jay alone.
+function fairStock(kind) {
+  const fr = state.fair, slots = [], unowned = unownedClassmates();
+  if (!unowned.length) { for (const f of figHidden()) if (!figOwned(f.key)) slots.push({ kind: "jay", key: f.key, sold: false }); }
+  else {
+    const face = fairPick(unowned, Math.max(0, econ("FAIR_FACE_UP", 2)));
+    for (const k of face) { slots.push({ kind: "fig", key: k, sold: false }); if (!fr.seen.includes(k)) fr.seen.push(k); }
+    if (unowned.length >= econ("FAIR_BOX_MIN_MISSING", 3)) {
+      const boxed = [];
+      for (let i = 0; i < econ("FAIR_BOX_LIMIT", 1); i++) {
+        const rest = unowned.filter(k => !face.includes(k) && !boxed.includes(k));
+        if (!rest.length) break;
+        boxed.push(pick(rest));
+        slots.push({ kind: "box", key: boxed[boxed.length - 1], sold: false });
+      }
+    }
+  }
+  fr.today = { day: state.day, kind, slots };
+  logAction("fair_open", { kind, slots: slots.map(s => s.kind + ":" + s.key).join("|") });
+}
+// the morning's roll (once a day from FAIR_FIRST_DAY, until the collection is complete): FAIR_CHANCE, or
+// FAIR_CHANCE_ALL_UNLOCKED when every food is unlocked this morning; after FAIR_MISS_LIMIT misses in a row, for sure.
+// Only a natural fair starts the count again (a summoned one changes neither the count nor the odds).
+function fairMorning() {
+  const fr = state.fair;
+  if (!fr || fr.checked === state.day) return false;
+  fr.checked = state.day;
+  if (state.day < econ("FAIR_FIRST_DAY", 5) || figsComplete()) return false;
+  const all = state.pool.every(k => state.unlocked.includes(k));
+  const chance = all ? econ("FAIR_CHANCE_ALL_UNLOCKED", 0.5) : econ("FAIR_CHANCE", 0.2);
+  const sure = fr.misses >= econ("FAIR_GUARANTEE_DAY", econ("FAIR_MISS_LIMIT", 3) + 1) - 1;
+  const open = sure || Math.random() < chance;
+  logAction("fair_check", { chance, misses: fr.misses, sure, open });
+  if (!open) { fr.misses++; return false; }
+  fr.misses = 0;
+  fairStock("natural");
+  return true;
+}
+// What a summon ticket would do now: "open" a fair (none today), "rotate" today's unsold face-up figurines to other
+// classmates, "jay" (every classmate owned, Jay not on today's shelf: a fair of Jay alone), or null: nothing would change,
+// and then the ticket is not used.
+function fairRotation(today) {
+  const open = today.slots.filter(s => s.kind === "fig" && !s.sold);
+  const skip = today.slots.filter(s => s.kind === "fig" || (s.kind === "box" && !s.sold)).map(s => s.key);
+  const fresh = fairPick(unownedClassmates(), open.length, skip);
+  return { open, fresh };
+}
+function fairSummonPlan() {
+  if (!state.fair || figsComplete()) return null;
+  const today = fairToday();
+  if (!today) return "open";
+  if (classmatesDone()) return today.slots.some(s => s.kind === "jay") ? null : "jay";
+  return fairRotation(today).fresh.length ? "rotate" : null;
+}
+function useSummon() {
+  const plan = fairSummonPlan();
+  if (!itemCount("summon") || !plan || state.over) return;
+  addItem("summon", -econ("ITEM_USE_COST", 1));
+  if (plan === "rotate") {
+    const today = fairToday(), { open, fresh } = fairRotation(today);
+    open.forEach((s, i) => { if (fresh[i]) { s.key = fresh[i]; if (!state.fair.seen.includes(s.key)) state.fair.seen.push(s.key); } });
+    logAction("fair_summon", { plan, slots: today.slots.map(s => s.kind + ":" + s.key + (s.sold ? ":sold" : "")).join("|") });
+  } else {
+    fairStock("summon");
+    logAction("fair_summon", { plan });
+  }
+  sfx.pop();
+  toast(t(plan === "rotate" ? "fairRotated" : "fairSummoned"));
+  render();
+  shrineTab = "fair";
+  goModal(shrineOpts());
+}
+function buyFig(i) {
+  const today = fairToday(), slot = today && today.slots[i];
+  if (!slot || slot.sold || state.over || figOwned(slot.key)) return;
+  const price = figPrice(slot);
+  if (state.coins < price) return;
+  state.coins -= price;
+  slot.sold = true;
+  state.fair.owned.push(slot.key);
+  if (!state.fair.seen.includes(slot.key)) state.fair.seen.push(slot.key);
+  const photo = figsComplete() && !state.fair.photo;
+  if (photo) state.fair.photo = true;
+  logAction("figurine", { kind: slot.kind, key: slot.key, price, owned: figsOwned().length });
+  bumpCoins();
+  render();
+  const reveal = slot.kind === "box", done = classmatesDone() && slot.kind !== "jay";
+  if (reveal || photo || done) {
+    setTimeout(() => sfx.fanfare(), 150);
+    fromShrine({ cardClass: "tool-card fig-got", custom: close => buildFigGot(close, slot, { reveal, done, photo }) });
+  } else { sfx.pop(); redrawShrine(); }
+}
+// a box opened (who was in it), every classmate collected (the hidden one comes next), or Jay bought (the class photo)
+function buildFigGot(close, slot, how) {
+  const f = document.createDocumentFragment(), fig = figBy(slot.key);
+  f.appendChild(el("h1", "tc-title", t(how.photo ? "photoTitle" : how.reveal ? "boxOpened" : "figGotTitle")));
+  if (how.photo) f.append(classPhoto(), el("p", "tc-line", t("photoLine")));
+  else {
+    f.append(figArt(fig, "fig-big"), el("p", "fig-big-name", figName(fig)));
+    if (how.done) f.appendChild(el("p", "tc-line", t("figClassDone")));
+  }
+  f.appendChild(cardButtons([[t("ok"), "red", close]]));
+  return f;
+}
+// 庙会: today's shelf, or when the next one may come
+function drawFairPage(page) {
+  const today = fairToday(), plan = fairSummonPlan(), first = econ("FAIR_FIRST_DAY", 5);
+  if (!today) {
+    page.appendChild(el("p", "fair-none", figsComplete() ? t("figsAllDone") : state.day < first ? t("fairNotYet", { n: first }) : t("fairNone")));
+  } else {
+    const jay = today.slots.some(s => s.kind === "jay");
+    page.appendChild(el("p", "fair-line", t(jay ? "fairLineJay" : today.kind === "summon" ? "fairLineSummon" : "fairLine")));
+    const shelf = el("div", "fair-shelf");
+    today.slots.forEach((s, i) => {
+      const fig = figBy(s.key), cell = el("div", "fair-slot " + s.kind + (s.sold ? " sold" : ""));
+      if (s.kind === "box" && !s.sold) { const box = el("div", "fig-art box-art"); box.appendChild(gameIcon("box")); cell.appendChild(box); }
+      else cell.appendChild(figArt(fig));
+      // (a figurine's name only once it is owned, 12/16: "？？？" on the shelf until bought; the card that comes then names it)
+      cell.appendChild(el("b", "fair-name", s.kind === "box" && !s.sold ? t("fairBoxName") : s.sold || figOwned(s.key) ? figName(fig) : t("figHiddenName")));
+      if (s.kind === "jay") cell.appendChild(el("i", "fig-tag", t("figHiddenTag")));
+      if (s.kind === "box") cell.appendChild(el("span", "fair-sub", s.sold ? t("fairBoxWas") : t("fairBoxSub")));
+      const price = el("div", "fair-price");
+      price.append(uiImg(D.ui.coin), el("b", "", figPrice(s)));
+      const b = el("button", "btn " + (s.sold ? "cream" : "red") + " fair-buy", s.sold ? t("fairSold") : t("fairBuy"));
+      b.type = "button";
+      b.disabled = s.sold || state.over || state.coins < figPrice(s);
+      if (!s.sold && state.coins < figPrice(s)) b.title = t("fairPoor");
+      b.onclick = () => buyFig(i);
+      cell.append(price, b);
+      shelf.appendChild(cell);
+    });
+    page.appendChild(shelf);
+  }
+  if (itemCount("summon") && plan) {
+    const b = el("button", "btn gold fair-summon");
+    b.type = "button";
+    b.append(gameIcon("summon", "fair-summon-icon"), el("span", "", t("fairSummon_" + plan, { n: itemCount("summon") })));
+    b.onclick = useSummon;
+    page.appendChild(b);
+  }
+  page.appendChild(el("p", "shrine-note", t("fairRule", { n: first, a: Math.round(econ("FAIR_CHANCE", 0.2) * 100),
+    b: Math.round(econ("FAIR_CHANCE_ALL_UNLOCKED", 0.5) * 100), m: econ("FAIR_MISS_LIMIT", 3), g: econ("FAIR_GUARANTEE_DAY", 4) })));
+}
+// 手办: the collection, owned ones in colour and the others as black silhouettes; the hidden one is "?" until every
+// classmate is owned; the class photo once Jay is
+function drawFigsPage(page) {
+  page.appendChild(figGrid(figsOwned(), classmatesDone()));
+  if (state.fair.photo) {
+    const b = el("button", "btn gold figs-photo", t("figsPhoto"));
+    b.type = "button";
+    b.onclick = () => fromShrine({ cardClass: "tool-card fig-got", custom: close => {
+      const f = document.createDocumentFragment();
+      f.append(el("h1", "tc-title", t("photoTitle")), classPhoto(), cardButtons([[t("ok"), "red", close]]));
+      return f;
+    } });
+    page.appendChild(b);
+  }
+  page.appendChild(el("p", "shrine-note", t("figsNote", { n: econ("COUNTER_FIGURINES", 3) })));
+}
+function figGrid(owned, revealHidden) {
+  const box = el("div", "figs-wrap"), all = figAll();
+  box.appendChild(el("p", "figs-count", t("figsCount", { n: owned.filter(k => figBy(k)).length, total: all.length })));
+  const grid = el("div", "figs-grid");
+  for (const f of all) {
+    const have = owned.includes(f.key), anon = f.hidden && !have && !revealHidden;
+    const cell = el("div", "fig-cell" + (have ? " have" : "") + (f.hidden ? " hidden-design" : ""));
+    if (anon) { const q = el("div", "fig-art anon"); q.append(el("i", "fig-base"), el("b", "fig-q", "?")); cell.appendChild(q); }
+    else cell.appendChild(figArt(f, "", !have));
+    // the name only once it is owned, "？？？" before (the user, 12/16: "手办也不显示名字打问号", as the locked tools)
+    cell.appendChild(el("span", "fig-name", have ? figName(f) : t("figHiddenName")));
+    if (f.hidden) cell.appendChild(el("i", "fig-tag", t("figHiddenTag")));
+    grid.appendChild(cell);
+  }
+  box.appendChild(grid);
+  return box;
+}
+// The class photo ("今天全员到齐"): the cover's room and classmates, as on the title screen, and Jay's figurine in front.
+function classPhoto() {
+  const box = el("div", "class-photo"), people = el("div", "class-photo-people");
+  box.appendChild(uiImg(D.ui.cover, "class-photo-bg"));
+  const base = D.coverPersonHeight || 46;
+  for (const row of D.coverLayout || []) {
+    const look = `customer_${row.name}.png`;
+    const pose = D.ui.coverArt ? D.ui.coverArt.replace("{name}", artShortName(row.name)) : look;
+    const h = base * (row.scale ?? 1) * (D.ui.coverArt ? 1 : lookSize(look));
+    const fig = el("div", "class-photo-person");
+    Object.assign(fig.style, { height: h + "%", left: row.x + "%", top: (row.y - h) + "%", zIndex: row.z ?? 1 });
+    const img = uiImg(pose, row.flip ? "flip" : "");
+    img.alt = lookName(look) || "";
+    img.onerror = () => { if (img.dataset.plain) return fig.remove(); img.dataset.plain = "1"; img.src = artPath(look); };
+    fig.appendChild(img);
+    people.appendChild(fig);
+  }
+  const jay = figHidden()[0];
+  if (jay) people.appendChild(figArt(jay, "class-photo-jay"));
+  box.appendChild(people);
+  return box;
+}
+// The restaurant counter: the COUNTER_FIGURINES figurines bought last stand on the countertop (oldest on the left); a
+// click opens the collection.
+function renderCounterFigs() {
+  let shelf = $("counter-figs");
+  const n = Math.max(0, econ("COUNTER_FIGURINES", 3)), recent = state && !state.over && n ? figsOwned().slice(-n) : [];
+  if (!recent.length) { if (shelf) shelf.remove(); return; }
+  if (!shelf) {
+    shelf = el("button", "counter-figs");
+    shelf.id = "counter-figs";
+    shelf.type = "button";
+    shelf.onclick = () => showShrine("figs");
+    $("scene").appendChild(shelf);
+  }
+  const key = recent.join("|") + "|" + lang;
+  if (shelf.dataset.key !== key) {
+    shelf.dataset.key = key;
+    shelf.innerHTML = "";
+    for (const k of recent) shelf.appendChild(figArt(figBy(k), "counter-fig"));
+    shelf.title = t("counterFigsTitle");
+    shelf.setAttribute("aria-label", t("counterFigsTitle"));
+  }
+  // (on the countertop: by the door on the computer, at the left end on a phone, which has no door)
+  shelf.style.top = (sceneUi("counterTopY") ?? 66) + "%";
+  shelf.style.left = (portrait ? 1.5 : Math.max(1, doorX() + 6.5)) + "%";
+}
+// The top bar's shrine button: "庙会" on it while today's fair has something left, the bags waiting as a number
+// The shrine has two buttons: its picture where the kitchen's chalkboard was (the computer; the user, 12/15 night) and a
+// small one in the top bar (a phone, which has no chalkboard; style.css shows one or the other). Both show "庙会" while
+// today's fair has something left, else the number of lucky bags waiting.
+function renderShrineBtn() {
+  const fair = !!fairToday() && fairUnsold().length > 0, bags = state.bags.length;
+  for (const [id, label, tagId] of [["shrine-btn", "shrine-label", "shrine-tag"], ["shrine-spot", "shrine-spot-label", "shrine-spot-tag"]]) {
+    const btn = $(id);
+    if (!btn) continue;
+    $(label).textContent = t(id === "shrine-spot" ? "shrineSpot" : "shrineBtn");
+    btn.title = t("shrineBtnTitle");
+    const tag = $(tagId);
+    tag.textContent = fair ? t("shrineFairTag") : bags ? String(bags) : "";
+    tag.hidden = !fair && !bags;
+    tag.classList.toggle("fair", fair);
+    btn.classList.toggle("fair", fair);
+  }
 }
 
 // ---------- rendering ----------
@@ -3736,11 +4822,12 @@ function render(popStack = null, popDish = null) {
   renderRollArea();
   renderClosing();
   renderShop();
-  renderToday();
   fitPantry(); // after the market: the pantry gets the rest of the column
   renderBottomTabs();
   updateRefreshButtons();
   refreshOrders();
+  renderShrineBtn();   // (the God of Food's shrine, 12/15)
+  renderCounterFigs();
   saveGame(); // every move ends in a render
 }
 
@@ -3924,13 +5011,13 @@ function renderPantry(popStack) {
   // 数量从高到低排列"), then the foods' usual order
   const size = p => p.items.length + p.wok;
   const list = [...piles.values()].sort((a, b) => b.q - a.q || size(b) - size(a) || order.indexOf(a.type) - order.indexOf(b.type));
-  if (!list.some(p => p.items.length)) grid.appendChild(el("div", "empty-note", "…"));
+  if (!list.length) grid.appendChild(el("div", "empty-note", "…"));
   const partner = inWok.length === 1 ? inWok[0].type : null;
   for (const pile of list) {
     // a pile whose last food sits in the wok keeps its cell, drawn faded with "锅里" (the user, 12/13: "食材柜怎么第一个空了",
-    // then "改成淡色剪影"; it was left empty); tapping it takes the food back out of the wok, like tapping it there
+    // then "改成淡色剪影"; it was left empty); tapping it takes the food back out of the wok, like tapping it there. (Since
+    // 12/15 night also when every food on hand is in the wok: until then the pantry showed "…" alone.)
     if (!pile.items.length) {
-      if (!list.some(p => p.items.length)) continue;
       const ghost = el("div", "stack ghost");
       ghost.appendChild(fitArt(ingredientArt(pile.type, pile.q)));
       ghost.append(el("div", "wok-mark", t("inWokMark")), el("div", "label", ingName(pile.type)));
@@ -3953,10 +5040,14 @@ function renderPantry(popStack) {
     const art = fitArt(ingredientArt(pile.type, pile.q));
     node.appendChild(art);
     node.appendChild(el("div", "count", "×" + pile.items.length)); // every pile, ×1 and starred ones too (UI brief v6)
+    // a food of this pile in the wok and more left, at any stars: the pile keeps its place (as all of them do while the wok
+    // is filled) and says 锅里 at its foot (the user, 12/15 night: "其他星级的拿了 也需要留在原地 有这个锅里的标记")
+    if (pile.wok) node.appendChild(el("div", "wok-mark part", pile.wok > 1 ? t("inWokMarkN", { n: pile.wok }) : t("inWokMark")));
     if (tried) node.appendChild(el("div", "tried-mark", t("triedMark")));
     if (knownDish) node.appendChild(el("div", "known-mark", t("knownMark")));
     node.appendChild(el("div", "label", ingName(pile.type)));
     node.title = `${ingName(pile.type)} ${qName(pile.q)} · ${tasteName(D.ingredients[pile.type].taste)}` +
+      (pile.wok ? " · " + t("inWokPart", { n: pile.wok }) : "") +
       (tried ? " · " + t("triedWith", { name: ingName(partner) }) : "") +
       (knownDish ? " · " + t("knownWith", { name: ingName(partner), dish: dishName(knownDish) }) : "");
     makeDraggable(node, { kind: "stack", type: pile.type, q: pile.q }, art);
@@ -4053,7 +5144,9 @@ function renderPot() {
   // Warn (but still allow cooking) when this exact pair already failed before; and say so when the two foods make a
   // dish already discovered (the user, 12/11: "已经制作过的菜 再放到锅子旁边的时候 可以提醒 已经发现这道菜了").
   // The stamps go while the foods are in the wok.
-  const triedBefore = !!(a && b && state.failedPairs.includes(pairKey(a.type, b.type)));
+  // (a pair ruled out by the juice or the juicer, 12/15, is a known failure too: "已排除" on the wok)
+  const failedBefore = !!(a && b && state.failedPairs.includes(pairKey(a.type, b.type)));
+  const triedBefore = failedBefore || !!(a && b && a.type !== b.type && ruledOut(a.type, b.type));
   const recipe = a && b && a.type !== b.type ? findRecipe(a.type, b.type) : null;
   const known = !!(recipe && state.knownRecipes.includes(recipe.id));
   // The line under Cook! (the user, 12/12 night): a known dish's name, then one line in the kitchen's voice ("老配方，
@@ -4078,7 +5171,7 @@ function renderPot() {
   if (known) {
     stamp.append(dishArt(recipe), el("span", "", t("knownStamp")));
     stamp.title = t("potKnown", { dish: dishName(recipe) });
-  } else stamp.textContent = t("triedStamp");
+  } else stamp.textContent = t(failedBefore ? "triedStamp" : "ruledOutStamp");
 }
 
 // The dish tray (UI brief v2, 12/10), right next to the wok: each ready dish is its picture on a plate with a
@@ -4122,6 +5215,13 @@ function renderTray(popDish) {
     const stars = el("span", `dish-stars q${dish.q + 1}`); // its stars, drawn as the game's star (the user, 12/12 night)
     for (let i = 0; i <= dish.q; i++) stars.appendChild(sprite("penStar", "pen-star"));
     node.append(el("span", "plate"), art, stars);
+    if (dish.extraTastes && dish.extraTastes.length) { // (the Flavor Infuser, 12/15: the taste it added, as a small chip)
+      const add = el("span", "dish-extra");
+      for (const x of dish.extraTastes) add.appendChild(tasteChip(x));
+      add.title = t("infusedTitle", { list: listJoin(dish.extraTastes.map(tasteName)) });
+      node.appendChild(add);
+    }
+    if (dish.jarRetry) node.classList.add("jar-wait");
     const tc = tcs.find(c => tastingQualifies(dish, c));
     if (tc) { // "可完成委托" (the spec's 可完成试吃, renamed 12/14) with the request's icon
       const tag = el("span", "dish-tasting");
@@ -4171,7 +5271,7 @@ function dishFacts(dish, short = false) {
   const price = el("div", "price-line");
   price.append(starred(el("span"), qName(dish.q)), ` · ${t("price")} `, el("b", "", dish.price)); // ("1★" with the game's star)
   const chips = el("span", "chips");
-  recipeTastes(r).forEach(x => chips.appendChild(tasteChip(x)));
+  dishTastes(dish).forEach(x => { const c = tasteChip(x); if ((dish.extraTastes || []).includes(x)) c.classList.add("added"); chips.appendChild(c); });
   price.appendChild(chips);
   box.append(head, price);
   if (short) return box;
@@ -4203,10 +5303,23 @@ function renderDishDetail() {
   // a popup (askSeason) with the price a success sells for and which faces win or lose; "掷骰调味" there rolls.
   const col = el("div", "season-col"), btn = el("button", "btn red season-btn", t("seasonBtn", { used: dish.seasonUsed, max: SEASON_MAX }));
   btn.type = "button";
-  btn.disabled = dish.seasonUsed >= SEASON_MAX || state.over || seasoning;
+  btn.disabled = dish.seasonUsed >= SEASON_MAX || state.over || seasoning || !!dish.jarRetry;
   btn.onclick = () => askSeason(dish.id);
   col.appendChild(btn);
   box.append(dishFacts(dish, true), col);
+  // the Flavor Infuser (the shrine, 12/15), once it is unlocked: a small "加风味" under the Season button (greyed, with the
+  // reason, when it can't be used on this dish now). (Until 12/16 a third line under the dish's tastes: on the computer it
+  // pushed a long name, wrapped in two, out of the top of the kitchen, and on a phone its tastes ran under Season.)
+  const line = box.querySelector(".dish-facts");
+  if (toolOwned("infuser") && line) {
+    const why = infuseBlock(dish), add = el("button", "infuse-btn");
+    add.type = "button";
+    add.append(gameIcon("infuser", "infuse-btn-icon"), el("span", "", t("infuseBtn")));
+    add.disabled = !!why || state.over || seasoning || !!dish.jarRetry;
+    add.title = why || t("infuseBtnTitle", { fee: TOOL_BY.infuser.fee });
+    add.onclick = () => askInfuse(dish.id);
+    col.appendChild(add);
+  }
 }
 // "给这道菜调味？": what a success would make this dish sell for ("调味成功，售价变为 21 金币", "当前售价 13 金币 → 21
 // 金币"), then the faces as dice and numbers (not colour alone): 3-6 win, 1-2 ruin it; 取消 | 掷骰调味. Only the roll
@@ -4229,6 +5342,14 @@ function askSeason(dishId) {
   const body = el("div", "season-ask-body");
   body.append(top, odds(SEASON_MIN_ROLL, 6, "ok", "seasonOkFaces"));
   if (SEASON_MIN_ROLL > 1) body.appendChild(odds(1, SEASON_MIN_ROLL - 1, "bad", "seasonBadFaces"));
+  if (toolOwned("jar")) body.appendChild(el("p", "season-jar-note", t("seasonJarNote", { fee: jarFee(1) }))); // (12/15)
+  if (itemCount("seasonTicket") > 0) { // a lucky seasoning ticket (a bag reward, 12/15): this attempt succeeds for sure
+    const tk = el("button", "btn gold season-ticket-btn");
+    tk.type = "button";
+    tk.append(gameIcon("seasonTicket", "season-ticket-icon"), el("span", "", t("ticketUse", { n: itemCount("seasonTicket") })));
+    tk.onclick = () => { closeModal(); season(dish.id, { ticket: true }); };
+    body.appendChild(tk);
+  }
   showModal({ title: t("seasonAskTitle"), body, cardClass: "season-card", button: t("seasonRollBtn"), cancel: t("cancel"),
     onClick: () => season(dish.id) });
 }
@@ -4480,11 +5601,15 @@ function updateServeButtons() {
 // (green), 2 they'd take it, their taste, another demand missed (amber), 3 they'd take it, the wrong taste (half price,
 // beige), 4 they refuse it (last, faded, the reason on a dead button; too few stars first, as more stars would sell it).
 // Within a group, the most coins first. Until then the picker listed only the dishes they'd take, by price level.
+// two dishes the player can't tell apart: the same dish, stars, price, seasoning count and added tastes
+function sameDish(a, b) {
+  return a.recipeId === b.recipeId && a.q === b.q && a.price === b.price && a.seasonUsed === b.seasonUsed
+    && dishTastes(a).join() === dishTastes(b).join();
+}
 function pickGroups(c) {
   const groups = [];
   for (const dish of state.dishes) {
-    const g = groups.find(x => x.dish.recipeId === dish.recipeId && x.dish.q === dish.q && x.dish.price === dish.price
-      && x.dish.seasonUsed === dish.seasonUsed);
+    const g = groups.find(x => sameDish(x.dish, dish));
     if (g) { g.ids.push(dish.id); continue; }
     const p = paymentFor(dish, c), why = refusalOf(dish, c);
     const rank = why ? 4 : p.tasteOk && (!c.want || p.wantOk) && !p.disliked ? 1 : p.tasteOk ? 2 : 3;
@@ -4518,7 +5643,7 @@ function pickRow(g, c, onServe) {
   info.append(head, checks);
   if (g.tasting) { // and what it brings besides coins
     const rw = el("div", "pick-tasting-reward");
-    rw.append(uiImg(D.ui.tastingIcon), el("span", "", t("pickTastingReward")));
+    rw.append(gameIcon("bag"), el("span", "", t("pickTastingReward"))); // (a lucky bag since 12/15)
     info.appendChild(rw);
   } // (no 全价 / 八折 / 半价 after the checks since the user's reference picture, 12/12 night: the
   // button and the card's colour say it)
@@ -4694,19 +5819,9 @@ function refreshOrders() {
   }
 }
 
-// "Today" in the kitchen row (UI brief 12/10): coins earned today and customers still to serve, plus a
-// shortcut to the recipe book. Light on purpose.
-function renderToday() {
-  $("today-title").textContent = t("chalkDay", { n: state.day });
-  const stats = $("today-stats");
-  stats.innerHTML = "";
-  const coins = el("span", "today-stat");
-  coins.append(el("span", "", t("chalkCoins")), uiImg(D.ui.coin), el("b", "", state.coinsToday));
-  coins.title = t("todayCoins");
-  const left = el("span", "today-stat", t("chalkLeft", { n: Math.max(0, CUSTOMERS_PER_DAY - state.servedToday) }));
-  left.title = t("statLeft");
-  stats.append(coins, left);
-}
+// (The kitchen row's "today" chalkboard of UI brief 12/10, coins earned today and customers still to serve, gave its
+// place to the God of Food's shrine on 12/15 night: the user, "食神的位置是代替原来菜板右边的那个小画板". The day and the
+// customers left are in the top bar; the day's takings in its summary.)
 
 // ---------- restaurant scene ----------
 // Customers are kept as persistent nodes (not redrawn every render) so they can
@@ -4940,7 +6055,7 @@ function markMatch(node, c, drag) {
   const r = recipeById(dish.recipeId);
   const set = (sel, ok) => { const n = node.querySelector(sel); if (n) { n.classList.toggle("ok", ok); n.classList.toggle("no", !ok); } };
   set(".m-stars", dish.q >= c.minQ);
-  set(".m-taste", recipeTastes(r).includes(c.taste));
+  set(".m-taste", dishTastes(dish).includes(c.taste));
   set(".m-want", !!c.want && r.ingredients.includes(c.want));
   set(".m-dislike", !(c.dislike && r.ingredients.includes(c.dislike)));
   haggleBubble(c, dish);
@@ -5186,10 +6301,7 @@ function renderShop() {
     if (up) price.appendChild(el("s", "", info.price));
     price.appendChild(el("b", "", now));
     tag.appendChild(price);
-    if (offer.requested) { // the food a tasting request's reward asked for (the user's spec, 12/13 evening), on its picture
-      pic.appendChild(el("div", "crate-tag requested", t("requestedTag")));
-      crate.title += " · " + t("requestedTitle");
-    } else if (!(pair && offer.anchor) && offer.fresh && !info.start) { // a newly unlocked food on its first market day
+    if (!(pair && offer.anchor) && offer.fresh && !info.start) { // a newly unlocked food on its first market day
       tag.appendChild(el("div", "crate-tag new", t("newTag")));
     }
     if (soldOut) tag.appendChild(stamp("sold-stamp", t("soldOut")));
@@ -5315,6 +6427,8 @@ function applyPanelArt() {
   }
   if (D.ui.stove) $("stove-img").src = artPath(D.ui.stove);
   if (D.ui.tastingIcon && $("tasting-status-icon")) $("tasting-status-icon").src = artPath(D.ui.tastingIcon);
+  if (D.ui.shrine && $("shrine-icon")) $("shrine-icon").src = artPath(D.ui.shrine); // (the shrine's two buttons, 12/15)
+  if (D.ui.shrine && $("shrine-spot-img")) $("shrine-spot-img").src = artPath(D.ui.shrine);
   $("stage").classList.toggle("framed", !!D.ui.panelFrame);
   $("stage").classList.toggle("tag-art", !!D.ui.priceTag);
 }
@@ -5366,6 +6480,12 @@ function init() {
   $("cook-btn").addEventListener("click", cook);
   $("wok").addEventListener("click", e => { if (cookAnim && !e.target.closest(".pot-slot")) cookAnim.finish(); });
   $("recipe-btn").addEventListener("click", () => showRecipeBook());
+  // the God of Food's shrine (12/15): on the Temple Fair's page while today's fair has something left, else on the lucky
+  // bags' while some wait, else where it was last left
+  for (const id of ["shrine-btn", "shrine-spot"]) if ($(id)) $(id).addEventListener("click", () => {
+    if (busyNow() || !state || state.over) return;
+    showShrine(fairToday() && fairUnsold().length ? "fair" : state.bags.length ? "items" : undefined);
+  });
   $("price-list-btn").addEventListener("click", () => showPriceList());
   $("home-btn").addEventListener("click", goHome);
   $("rotate-anyway").addEventListener("click", () => { rotateDismissed = true; document.body.classList.remove("sideways"); });
