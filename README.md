@@ -1496,7 +1496,7 @@ cells show too (until now the pantry showed "…" alone).
 - The publish copy (scratchpad/weirdo_publish) had lost most of its pictures to the system's clean-up of /tmp; refilled
   with web-sized copies made from art/ (the live artifact never lost any: only changed files are sent).
 
-## A bigger shrine, figurine names hidden until owned, one added taste a dish (12/16)
+## A bigger shrine, figurine names hidden until owned, one added taste a dish, rewards' effects once had (12/16)
 - The user: "这个食神神龛可以再大一点 这个比例". On the computer the shrine is now as tall as the kitchen row (260, the
   stove's height; the gold plaque's foot level with the stove's), in its own proportions: ui_shrine.png has clear margins
   around the drawing (15.2% above, 14.8% below, 16% at each side), so style.css draws the picture 142.9% of its box's
@@ -1505,8 +1505,8 @@ cells show too (until now the pantry showed "…" alone).
   the top); the drawing, about 179 wide, reaches some 15px into the empty room on either side, and its margins never take
   a click. Its bounce is 1.1 instead of the small buttons' 1.35. A phone keeps the top bar's small button.
 - The user: "手办也不显示名字打问号". A figurine not owned shows ？？？ instead of its name: the black silhouettes in the
-  collection (the shrine's 手办收藏 page and 厨房回忆), Jay until owned, and the face-up figurines on the Temple Fair's shelf
-  until bought (the card that comes then names it; a sold or opened one shows its name).
+  collection (the shrine's 手办收藏 page and 厨房回忆) and Jay until owned. (For an hour the Temple Fair's shelf hid them
+  too, my call; the user: "庙会货架上可以显示名字", so the shelf names every figurine it shows again.)
 - The user: "风味注入器只能加一个口味" (it was my call that a dish could take several). A dish with an added taste can't be
   infused again (the greyed button says 这道菜已经加过一种风味了, key `infuseOnce`); the tool's rule and its card say 每道菜只能加
   一种口味. Two twins merged keep one added taste: the one of the dish dropped on, else the dragged one's. A dish saved
@@ -1515,6 +1515,13 @@ cells show too (until now the pantry showed "…" alone).
   English name, wrapped in two, out of the top of the kitchen; on a phone three taste chips ran under Season). The picked
   dish's tastes go on a line of their own when they don't fit beside the price, and on the computer a long name keeps its
   two foods after its last word.
+- The user: "福袋里的道具只在你拥有以后才显示功效". A bag reward shows what it does only once it has been had in this game
+  (`state.itemsKnown`, filled by `addItem`; `itemKnown(id)`): until then the bag's three choices and the shrine's 福袋道具
+  page give its name and picture and 拥有以后才会显示它的功效 (key `itemHiddenEffect`), and the page has no button or how-to
+  for it. Used up, it stays known. A save from before knows the rewards it holds and those its log shows taken from a bag.
+  The new 拥 sent tools/fetch_fonts.py again: only fonts.css and the Chinese files 2 and 3 of each font changed (Google's
+  Latin files came back with other bytes and the same coverage; the old ones were kept).
 - Tests (scratchpad test pages, now parked in test_pages_parked_1216 with pages rebuilt from the new index.html):
-  test_shrine 82 checks (5 new: one added taste, the merge, the next morning, the fair's and the collection's names),
-  test_tasting 64, test_smooth 35, all passing in both languages.
+  test_shrine 88 checks (11 new: one added taste, the merge, the next morning, the fair's and the collection's names,
+  rewards' effects hidden until had, kept when used up, after a reload and from an older save), test_tasting 64,
+  test_smooth 35, all passing in both languages.

@@ -557,6 +557,7 @@ window.STRINGS_EN = {
     stew: { name: "Mystery Stew Ticket", effect: "Put in {types} different {q} foods to test up to {n} new pairs at once; results go in the recipe book (no dish)." },
     seasonTicket: { name: "Lucky Seasoning Ticket", effect: "Use it before rolling: this seasoning surely succeeds (it still uses a chance)." }
   },
+  itemHiddenEffect: "Its effect shows once you have had one",
   itemsBags: "Lucky bags ×{n}",
   itemsBagsHow: "Each bag: pick one of three. Your rewards wait below.",
   itemsBagsNone: "Complete a tasting request for a lucky bag.",

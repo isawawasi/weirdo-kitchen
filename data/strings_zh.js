@@ -546,6 +546,7 @@ window.STRINGS_ZH = {
     seasonTicket: { name: "幸运调味券", effect: "调味前使用，这次调味必定成功（照样占一次调味次数）。" }
   },
   itemsBags: "福袋 ×{n}",
+  itemHiddenEffect: "拥有以后才会显示它的功效",
   itemsBagsHow: "每个福袋三选一，选好的奖励放在下面。",
   itemsBagsNone: "完成试吃委托就能得到福袋。",
   itemsOpen: "打开福袋",

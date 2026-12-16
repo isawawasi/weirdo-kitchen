@@ -579,6 +579,7 @@ function freshState(pool) {
     toolUses: { day: 1 },
     bags: [],
     items: freshItems(),
+    itemsKnown: [],             // the rewards ever had: only theirs show what they do (the user, 12/16)
     excludedPairs: [],
     lensSeen: [],
     fair: freshFair(),
@@ -680,6 +681,7 @@ function saveFits(save) {
     && (st.shrine === undefined || obj(st.shrine)) && (st.items === undefined || obj(st.items))
     && (st.bags === undefined || list(st.bags, obj)) && (st.fair === undefined || obj(st.fair))
     && (st.excludedPairs === undefined || list(st.excludedPairs, x => typeof x === "string"))
+    && (st.itemsKnown === undefined || list(st.itemsKnown, x => typeof x === "string"))
     && (st.lensSeen === undefined || list(st.lensSeen, x => obj(x) && rec(x.dish) && ing(x.food)));
 }
 // Continue a saved game where it was left. Food Jay was still bringing is in the pantry; a customer
@@ -714,6 +716,9 @@ function loadGame(save) {
   state.shrine = { given: Math.max(0, Math.floor(Number(old.shrine && old.shrine.given) || 0)) };
   if (!state.toolUses || typeof state.toolUses !== "object") state.toolUses = { day: state.day };
   state.items = Object.fromEntries(ITEM_IDS.map(id => [id, Math.max(0, Math.floor(Number(old.items && old.items[id]) || 0))]));
+  // the rewards ever had (12/16): a save from before knows those it holds and those its log shows taken from a bag
+  state.itemsKnown = ITEM_IDS.filter(id => (Array.isArray(old.itemsKnown) && old.itemsKnown.includes(id)) || state.items[id] > 0
+    || (state.log || []).some(l => l && l.action === "lucky_bag" && l.chose === id));
   state.excludedPairs = Array.isArray(old.excludedPairs) ? old.excludedPairs : [];
   state.lensSeen = Array.isArray(old.lensSeen) ? old.lensSeen : [];
   const f0 = old.fair && typeof old.fair === "object" ? old.fair : null, figKeys = a => (Array.isArray(a) ? a : []).filter(k => figBy(k));
@@ -3851,7 +3856,13 @@ function toolUsed(id) { return toolDay()[id] || 0; }
 function toolLeft(id) { const cap = TOOL_BY[id].uses; return cap > 0 ? Math.max(0, cap - toolUsed(id)) : Infinity; }
 function spendTool(id) { const d = toolDay(); d[id] = (d[id] || 0) + 1; }
 function itemCount(id) { return (state.items && state.items[id]) || 0; }
-function addItem(id, n = 1) { state.items = { ...freshItems(), ...(state.items || {}), [id]: Math.max(0, itemCount(id) + n) }; }
+function addItem(id, n = 1) {
+  state.items = { ...freshItems(), ...(state.items || {}), [id]: Math.max(0, itemCount(id) + n) };
+  if (n > 0 && !(state.itemsKnown || []).includes(id)) state.itemsKnown = [...(state.itemsKnown || []), id];
+}
+// A reward shows what it does only once it has been had (the user, 12/16: "福袋里的道具只在你拥有以后才显示功效"): until
+// then the bag and the 福袋道具 page give its name and picture, and "拥有以后才会显示它的功效". Used up, it stays known.
+function itemKnown(id) { return itemCount(id) > 0 || (state.itemsKnown || []).includes(id); }
 
 let shrineTab = "offer";
 const SHRINE_TABS = ["offer", "tools", "items", "fair", "figs"];
@@ -4021,11 +4032,12 @@ function drawItemsPage(page) {
   }
   page.appendChild(bag);
   for (const id of ITEM_IDS) {
-    const k = itemCount(id), w = itemWords(id), row = el("div", "item-row" + (k ? "" : " none"));
+    const k = itemCount(id), known = itemKnown(id), w = itemWords(id), row = el("div", "item-row" + (k ? "" : " none"));
     const words = el("div", "item-words"), side = el("div", "item-side");
-    words.append(el("b", "item-name", w.name), el("span", "item-effect", w.effect));
+    words.append(el("b", "item-name", w.name), el("span", "item-effect", known ? w.effect : t("itemHiddenEffect")));
     side.appendChild(el("b", "item-count", "×" + k));
-    if (id === "seasonTicket") side.appendChild(el("span", "tool-how", t("itemHowSeason")));
+    if (!known) { /* (never had: no button and no how-to yet) */ }
+    else if (id === "seasonTicket") side.appendChild(el("span", "tool-how", t("itemHowSeason")));
     else {
       const why = k ? itemBlocked(id) : "";
       const b = el("button", "btn red item-use", t("toolUse"));
@@ -4496,7 +4508,7 @@ function buildBag(done, run) {
     b.type = "button";
     b.setAttribute("aria-pressed", run.choice === id ? "true" : "false");
     const words = el("span", "bag-option-words");
-    words.append(el("b", "bag-option-name", w.name), el("span", "bag-option-effect", w.effect));
+    words.append(el("b", "bag-option-name", w.name), el("span", "bag-option-effect", itemKnown(id) ? w.effect : t("itemHiddenEffect")));
     b.append(gameIcon(id, "bag-option-icon"), words);
     if (itemCount(id)) b.appendChild(el("i", "bag-option-have", t("bagHave", { n: itemCount(id) })));
     b.onclick = () => { run.choice = id; openNextModal(); };
@@ -4686,8 +4698,9 @@ function drawFairPage(page) {
       const fig = figBy(s.key), cell = el("div", "fair-slot " + s.kind + (s.sold ? " sold" : ""));
       if (s.kind === "box" && !s.sold) { const box = el("div", "fig-art box-art"); box.appendChild(gameIcon("box")); cell.appendChild(box); }
       else cell.appendChild(figArt(fig));
-      // (a figurine's name only once it is owned, 12/16: "？？？" on the shelf until bought; the card that comes then names it)
-      cell.appendChild(el("b", "fair-name", s.kind === "box" && !s.sold ? t("fairBoxName") : s.sold || figOwned(s.key) ? figName(fig) : t("figHiddenName")));
+      // (the shelf names the figurines it shows, not owned yet too: the user, 12/16 "庙会货架上可以显示名字"; only the
+      // collection keeps ？？？ for those not owned)
+      cell.appendChild(el("b", "fair-name", s.kind === "box" && !s.sold ? t("fairBoxName") : figName(fig)));
       if (s.kind === "jay") cell.appendChild(el("i", "fig-tag", t("figHiddenTag")));
       if (s.kind === "box") cell.appendChild(el("span", "fair-sub", s.sold ? t("fairBoxWas") : t("fairBoxSub")));
       const price = el("div", "fair-price");
