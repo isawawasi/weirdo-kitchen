@@ -1707,3 +1707,47 @@ cells show too (until now the pantry showed "…" alone).
   stall's picture above the stand), on a cord from under the awning (drawn by the game, into the board's knot); it drops
   from behind the awning and swings from the cord's top, inside a box that hides what is above it (`.stall-board-wrap`).
   test_figs 116 checks (one more: the board's place).
+
+## The God of Food alone; requests only with dishes to find, 放弃委托; the converter's 没有; a bolder 加风味; Jay on the shelf; art in folders; 手办互动 V1.1 (12/16 night - 12/17)
+- The user: "中间就放一个包子立绘不要底下的红色背景". The 供奉 page's middle shows the God of Food alone: art/shrine/ui_shrine_god.png, cut out of
+  the team's ui_shrine.png (nothing drawn: the bun's light body with all it encloses, grown by its outline's width; the halo the same), on a
+  cloud drawn by the game (`OFFER_CLOUD_SVG`), rays behind. A picture of him from the team can replace the file.
+- The user: "如果是没有待探索的菜是不可以上委托的". A request lives only while its food has a dish still to find (or, accepted, a dish found
+  since that was never sold): `themeLeft`, `tastingPossible`; `dropDeadTastings` ends one that can no longer be completed (after a recipe is
+  found, a dish sold, a game loaded) with a toast, the usual order kept. "还得有一个放弃委托的按钮": an accepted request's card has 放弃委托 under
+  its buttons, a second tap confirms (`giveUpTasting`: no bag). test_tasting 73 checks.
+- The user: "食材转换器里要标记出来 哪些食材是你没有的". The converter's 换成 list marks a food with none in the pantry or the wok 没有.
+- The user: "加风味不够明显". 加风味 is a real button in the infuser's purple with today's uses (加风味（0/1）), greyed but readable when it can't.
+- The user: "Jay手办一直没显示出来 应该是44金币". Found: the stall's place for Jay had the class "jay", which took the delivery scooter's `.jay`
+  rule and moved the place out of sight below the stall (the steamer before, the figure now). The place's kind is now a "k-…" class; Jay
+  stands on the shelf face up (figure_jay.png, a gold glow, 隐藏款, Jay, 44), his card without the steamer.
+- The user: "人物模型你全都给我刷新一遍 确保是最新的文件" and "整理art文件夹 食材/菜品/装饰/人物/手办/食神/不同的功能". art/ is sorted into
+  ingredients, dishes, characters, figurines, shrine, fair, kitchen, icons, backgrounds (tools/organize_art.py; art/README.md says what is
+  where). The data keep naming pictures by file name: data/art_index.js (written by the tool) gives each one's folder, `artPath` looks it up;
+  tools/build_single_html.py and tools/build_data.py find pictures in any folder. New pictures can go straight into art/ and the tool run
+  again. The publish copy keeps its pictures flat (an empty index). All its pictures were made again from the latest originals at their
+  sizes: Junyu's four (customer and faces, changed 12/16) and ui_cardback, ui_wok were older there and in the GitHub copy.
+- The user's table "手办互动与隐藏 Combo" V1.1 (Chinese lines kept as given, English Claude's): data/game_data.js `figTalks` (A01-A38 pairs
+  and B01-B18 trios on a click, C01-C18 and D01-D18 on events, the event lines, the table's odds and limits), the strings' `figTalkLines`
+  and `figEventLines`; four single lines changed (Boke, Fangda, Max, Xiaolong). A click (`figSay`): a line of its five, or a pair or trio it
+  is in, by what the counter allows (single only 100%; pairs 60/40; both 30/30/40; trios 60/–/40), an unheard trio first; another click cuts
+  a talk short. Events (`figEvent`, about 30 hooks: cooking, merging, seasoning, the bell, customers, serving, buying, the shrine, the fair,
+  the recipe count, idle 60/90 s, poking, the book, the counter, closing time): the best kind judged once (70/40/20%, a first milestone
+  100%), 2 a game day, 45 s apart, once a day each, paused while dragging, seasoning, a popup, a tip or a talk, played 0.5 s after, dropped
+  after 15 s; cleared on a new game or a load. Speakers hop 5px. 柜台趣事 on the collection page lists the talks of two or three heard and
+  plays them again (no count, nothing hidden shown). test_figs 130 checks; all four suites pass in both languages and on the one-file build.
+- 12/17, the user: "柜台趣事这个回放 怎么点开之后啥也没有". A replayed talk's lines never showed: `.figtalk-line` had opacity 0 and its fade
+  (`fs-fade`, a from frame only) ended at that same 0. The rule's opacity is gone (the fill "both" still hides a line until its turn). The
+  screenshot scene had forced the lines visible, so the shots and tests missed it; the scene now seeks the animations instead, and
+  test_figs has a check that a line waits hidden, then every line shows (131 checks; it fails on the old style).
+- 12/17, the class photo from the team's two pictures (the user: "手办解锁之后的合照有2张 已经在art文件夹里了"): art/backgrounds/
+  class_photo_figurines.png (手办合照, the figurines on their stands) and class_photo_live.png (角色合照, the classmates), named in
+  data/game_data.js `ui.classPhotos`. `classPhoto` was already switched to them in the code (a 17:07 change found in js/game.js,
+  style.css and the strings, kept): the celebration (全员到齐！) shows 手办合照 alone; 查看纪念合照 / 查看合照 and 厨房回忆 show it
+  with a 手办合照 / 角色合照 switch under it. Since then: the file names moved into the data file, so the one-file build embeds them
+  (as JPEG, 1200 wide: SIZE_PHOTO), and the switch in the figurine card is sized in --u like its other buttons (it was 13px, drawn
+  tiny). The cover-room photo with the classmates' poses and Jay's figurine is gone. test_figs 133 checks (the celebration's picture,
+  the switch both ways, both pictures load).
+- 12/17, the user: "趣事按钮去哪里了". 柜台趣事 waited for the first talk of two or three heard, so in a new game (or before any
+  talk) the collection page had no button. It is always there now; with nothing heard its card shows figTalkNone (点点柜台上的手办，
+  它们聊过的趣事会记在这里。). test_figs 134 checks.

@@ -51,9 +51,12 @@ window.GAME_DATA = {
     // The team's sheet of 12/15 (js/game.js, the shrine section): the God of Food's shrine (where the kitchen's chalkboard
     // was, and its window), the lucky bag a tasting request gives, and the mystery stew's pot.
     shrine: "ui_shrine.png",
-    // the God of Food inside it (the bun and its halo), for the 供奉 page once every tool is owned (the user's picture of 12/16
-    // evening): the picture's canvas and that square of it
-    shrineGod: { size: [1086, 1448], box: [300, 500, 730, 930] },
+    // the God of Food alone (the bun, his halo and spoon) for the 供奉 page once every tool is owned: cut out of ui_shrine.png,
+    // nothing drawn (the user, 12/16 night: "中间就放一个包子立绘不要底下的红色背景"; a picture of him from the team can replace it)
+    shrineGod: "ui_shrine_god.png",
+    // the class photo once every figurine is collected (the team's two pictures, 12/17): the figurines on their stands, and the
+    // classmates themselves; the photo's page switches between them (file, then the name's string key)
+    classPhotos: [["class_photo_figurines.png", "figPhotoFigurines"], ["class_photo_live.png", "figPhotoLive"]],
     luckyBag: "ui_lucky_bag.png",
     mysteryStew: "ui_mystery_stew.png",
     // The steamer blind box (the team's pictures, 12/16): whole, its empty base and its lid. The three share one frame
@@ -232,7 +235,48 @@ window.GAME_DATA = {
 
   // two figurines of a pair (the strings' figPairs) on the counter: a tap on either starts their little talk this often (the
   // user, 12/16: 30%); otherwise one of the tapped figurine's five lines
-  figurinePairChance: 0.3,
+  // 手办互动 (the user's table "手办互动与隐藏 Combo" V1.1, 12/16 night): who speaks, in that order; their words are in the strings
+  // files (figTalkLines, figEventLines). Only the figurines on the counter (up to 3) take part. A: two on a click, B: three on a
+  // click, C: two on an event, D: three on an event (the event first), eventSingles: who has a line for an event.
+  figTalks: {
+    pairs: { A01: ["xiaolong", "max"], A02: ["boke", "junyu"], A03: ["jessie", "feier"], A04: ["fonda", "sicheng"], A05: ["ty", "jay"],
+      A06: ["yuchen_wang", "jessie"], A07: ["max", "junyu"], A08: ["feier", "yuchen_wang"], A09: ["xiaolong", "junyu"], A10: ["fonda", "max"],
+      A11: ["boke", "fonda"], A12: ["jessie", "ty"], A13: ["sicheng", "xiaolong"], A14: ["max", "yuchen_wang"], A15: ["feier", "max"],
+      A16: ["boke", "xiaolong"], A17: ["junyu", "sicheng"], A18: ["fonda", "yuchen_wang"], A19: ["xiaolong", "jay"], A20: ["ty", "sicheng"],
+      A21: ["boke", "feier"], A22: ["fonda", "ty"], A23: ["junyu", "feier"], A24: ["yuchen_wang", "ty"], A25: ["jessie", "xiaolong"],
+      A26: ["boke", "ty"], A27: ["fonda", "feier"], A28: ["jessie", "jay"], A29: ["feier", "jay"], A30: ["boke", "jay"], A31: ["fonda", "jay"],
+      A32: ["junyu", "jay"], A33: ["max", "jay"], A34: ["yuchen_wang", "jay"], A35: ["sicheng", "jay"], A36: ["ty", "feier"], A37: ["jessie", "boke"],
+      A38: ["xiaolong", "yuchen_wang"] },
+    trios: { B01: ["max", "yuchen_wang", "junyu"], B02: ["xiaolong", "max", "jay"], B03: ["ty", "sicheng", "jessie"], B04: ["fonda", "feier", "junyu"],
+      B05: ["boke", "junyu", "xiaolong"], B06: ["feier", "jessie", "jay"], B07: ["feier", "ty", "yuchen_wang"], B08: ["max", "boke", "fonda"],
+      B09: ["jay", "ty", "sicheng"], B10: ["yuchen_wang", "fonda", "jessie"], B11: ["jay", "ty", "jessie"], B12: ["feier", "max", "junyu"],
+      B13: ["boke", "ty", "yuchen_wang"], B14: ["fonda", "xiaolong", "junyu"], B15: ["jay", "boke", "sicheng"], B16: ["max", "jessie", "fonda"],
+      B17: ["yuchen_wang", "boke", "jay"], B18: ["jessie", "sicheng", "jay"] },
+    eventPairs: { C01: ["cookFail", "ty", "jay"], C02: ["cookFail3", "boke", "jessie"], C03: ["newDish", "feier", "ty"], C04: ["seasonFail", "xiaolong", "max"],
+      C05: ["seasonOk2", "junyu", "jay"], C06: ["season3Fail", "boke", "sicheng"], C07: ["halfPrice", "yuchen_wang", "jay"], C08: ["perfect", "max", "feier"],
+      C09: ["noCoins", "fonda", "yuchen_wang"], C10: ["swap3", "jessie", "sicheng"], C11: ["lateBuy", "feier", "jay"], C12: ["figBought", "ty", "jay"],
+      C13: ["offering", "boke", "max"], C14: ["marketEmpty", "fonda", "jay"], C15: ["tastingDone", "ty", "jessie"], C16: ["idle", "jessie", "jay"],
+      C17: ["leftovers", "boke", "jay"], C18: ["recipes87", "feier", "xiaolong"] },
+    eventTrios: { D01: ["seasonFail", "junyu", "xiaolong", "jay"], D02: ["figBought", "max", "yuchen_wang", "jay"], D03: ["merge", "boke", "yuchen_wang", "max"],
+      D04: ["seasonOneFail", "xiaolong", "ty", "jay"], D05: ["boxOpen", "fonda", "ty", "jay"], D06: ["cookFail3", "ty", "boke", "jessie"],
+      D07: ["offering", "junyu", "fonda", "jay"], D08: ["newDish", "feier", "fonda", "ty"], D09: ["recipes87", "feier", "max", "jay"],
+      D10: ["lateBuy", "yuchen_wang", "feier", "jay"], D11: ["cookFail", "fonda", "junyu", "max"], D12: ["halfPrice2", "ty", "yuchen_wang", "jay"],
+      D13: ["tastingDone", "xiaolong", "max", "ty"], D14: ["idle", "jessie", "sicheng", "jay"], D15: ["juicer", "yuchen_wang", "boke", "ty"],
+      D16: ["poke5", "boke", "jessie", "ty"], D17: ["allTools", "fonda", "max", "jay"], D18: ["swap3", "sicheng", "jessie", "feier"] },
+    eventSingles: { newDish: ["feier", "ty"], cookFail: ["fonda", "boke"], cookFail3: ["jay"], repeatFail: ["jessie"], merge2: ["max"], merge3: ["xiaolong"],
+      dishOnion: ["boke"], dishSeaweed: ["jessie"], dishDurian: ["fonda"], dishSquid: ["ty"], seasonOk: ["junyu", "xiaolong"], seasonFail: ["jay", "boke"],
+      seasonOk2: ["ty"], jarRetry: ["yuchen_wang"], seasonTicket: ["feier"], season3Fail: ["jessie"], firstBell: ["jay"], critic: ["sicheng"],
+      perfect: ["max"], halfPrice: ["jay"], overBudget: ["yuchen_wang"], swap3: ["jessie"], tastingDone: ["ty"], bagGot: ["feier"], noCoins: ["boke"],
+      lateBuy: ["jay"], marketEmpty: ["fonda"], fifthGone: ["jay"], offering: ["max"], toolGot: ["ty"], allTools: ["jay"], converter: ["yuchen_wang"],
+      juicer: ["yuchen_wang"], fairOpen: ["xiaolong"], figBought: ["ty"], boxOpen: ["boke"], allFigs: ["max"], recipes80: ["feier"], recipes87: ["jay"],
+      idle60: ["jessie"], idle90: ["jay"], poke5: ["boke", "sicheng", "xiaolong", "ty"], book3: ["feier"], display: ["jay"] },
+    // the table's play-test numbers: a click (single / pair / trio by what the counter allows), an event (the best kind on the counter
+    // judged once), at most 2 events a game day, 45 s apart, each event once a day; an event waits for the player to finish what
+    // they are doing (0.5 s after) and is dropped after maxWait seconds; idle after 60 and 90 s; milestones play for sure
+    clickOdds: { pairsOnly: [0.6, 0.4, 0], both: [0.3, 0.3, 0.4], triosOnly: [0.6, 0, 0.4] },
+    eventChance: { single: 0.2, pair: 0.4, trio: 0.7 }, perDay: 2, gapSec: 45, quietMs: 500, maxWaitSec: 15, idleSec: [60, 90],
+    milestones: ["allTools", "allFigs", "recipes80", "recipes87"], pokeTimes: 5, pokeSec: 3, bookTimes: 3, bookSec: 30
+  },
 
   counterSlotsFallback: 3, // only used if COUNTER_CAPACITY is missing from the Economy sheet
 

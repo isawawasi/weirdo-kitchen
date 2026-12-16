@@ -268,15 +268,23 @@ FIXED_ART = {"chef.png", "customer_student.png", "customer_regular.png", "custom
              "restaurant_bg.png", "counter_front.png", "title_screen.png"}
 
 
+def art_files():
+    """{file name: path} of every picture under art/, in whatever folder it is (tools/organize_art.py sorts them, 12/17)."""
+    out = {}
+    for folder, _dirs, files in os.walk(os.path.join(ROOT, "art")):
+        for f in sorted(files):
+            out.setdefault(nfc(f), os.path.join(folder, f))
+    return out
+
+
 def resolve_art(ingredients, recipes, warnings):
     """Point every ingredient and dish at its image in art/. Two name styles both work:
          "Red Bean.png" / "Oyster Red Bean Rice Balls.png"          (English name)
          "ING_Red_Bean.png" / "D23_Oyster_Red_Bean_Rice_Balls.png"  (prefix + name with underscores)
     Case, spaces, underscores, &, hyphens and accents are ignored. A dish image whose words
     match in a different order is used too. Returns (have_art ids, unused files)."""
-    art_dir = os.path.join(ROOT, "art")
     files = []
-    for f in sorted(os.listdir(art_dir)):
+    for f in sorted(art_files()):
         if not f.lower().endswith(".png"):
             continue
         f = nfc(f)
@@ -324,21 +332,15 @@ def opaque_png(path):
 
 
 def mark_opaque(ingredients, recipes):
-    art = os.path.join(ROOT, "art")
+    where = art_files()
     for item in list(ingredients.values()) + recipes:
-        item["opaque"] = opaque_png(os.path.join(art, item["art"]))
+        item["opaque"] = opaque_png(where.get(item["art"], os.path.join(ROOT, "art", item["art"])))
 
 
 def customer_looks():
     """Possible looks for an arriving customer: every art/customer_<name>.png except the three
     customer-type pictures (student / regular / critic), plus anything in art/classmates/."""
-    art = os.path.join(ROOT, "art")
-    looks = [nfc(f) for f in sorted(os.listdir(art))
-             if re.match(r"^customer_.+\.png$", f, re.I) and nfc(f) not in TYPE_ART]
-    folder = os.path.join(art, "classmates")
-    if os.path.isdir(folder):
-        looks += ["classmates/" + nfc(f) for f in sorted(os.listdir(folder)) if f.lower().endswith(".png")]
-    return looks
+    return [f for f in sorted(art_files()) if re.match(r"^customer_.+\.png$", f, re.I) and f not in TYPE_ART]
 
 
 def art_report(ingredients, recipes, zh_of, have, unused):

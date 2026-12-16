@@ -172,9 +172,12 @@ function recipeById(id) { return D.recipes.find(r => r.id === id); }
 function recipeTastes(r) { return [...new Set(r.ingredients.map(i => D.ingredients[i].taste))]; }
 // Pictures come from art/; the single-file version (tools/build_single_html.py) carries them inside
 // the page instead, in window.EMBEDDED_ART.
+// a picture's address: the one-file build's embedded copy, else art/<its folder>/<file> (data/art_index.js, written by
+// tools/organize_art.py: the pictures are sorted into folders since 12/17), else art/<file>
 function artPath(file) {
   if (window.EMBEDDED_ART && window.EMBEDDED_ART[file]) return window.EMBEDDED_ART[file];
-  return "art/" + file.split("/").map(encodeURIComponent).join("/");
+  const dir = window.ART_DIRS && window.ART_DIRS[file];
+  return "art/" + (dir ? dir.split("/").map(encodeURIComponent).join("/") + "/" : "") + file.split("/").map(encodeURIComponent).join("/");
 }
 
 let nextId = 1;
@@ -520,6 +523,7 @@ function showPayment(at, head, recipe, dish, p, cust, done) {
 let state;
 
 function newGame() {
+  figPending.length = 0; // (手办互动: no event of another game waits)
   // This game's ingredient pool: the starting ingredients + a random draw from the rest.
   const extra = shuffle(Object.keys(D.ingredients).filter(k => !D.ingredients[k].start))
     .slice(0, Math.max(0, POOL_SIZE - START.length));
@@ -694,6 +698,7 @@ function saveFits(save) {
 // roll or seasoning roll that was under way had not counted yet.
 function loadGame(save) {
   resetTable();
+  figPending.length = 0; // (手办互动: no event of another game waits)
   state = Object.assign(freshState(save.state.pool), save.state);
   if (!state.gameId) state.gameId = newGameId();
   // Food Critics come from CUSTOMER_GROWTH_TRANSITION_SALES (53) on, whatever the unlocks (12/13 sheet): a save past it
@@ -753,6 +758,7 @@ function loadGame(save) {
   logAction("game_resume", { savedAt: new Date(save.savedAt || Date.now()).toISOString() });
   setSwapNudge(false);
   setBottomTab(!state.shopOpen || closingTime() ? "market" : "pantry");
+  dropDeadTastings(true); // (an older save's request that can no longer be completed)
   render();
   // a seasoning that failed with the lucky jar, the player not having decided yet: asked again (the dish still waits)
   const jarDish = state.dishes.find(d => d.jarRetry > 0);
@@ -878,6 +884,7 @@ function openShop() {
   state.shopOpen = true;
   setBottomTab("pantry"); // the morning's shopping is done: now the cooking
   logAction("open_shop", { coins: state.coins });
+  figEvent("firstBell");
   if (DAYTIME_MARKUP > 0) toast(t("shopOpened", { pct: MARKUP_PCT }));
   setRollCaption(null);
   render();
@@ -886,11 +893,15 @@ function openShop() {
 function buy(type) {
   const offer = state.market.find(m => m.type === type);
   const price = marketPrice(type);
-  if (!offer || offer.stock <= 0 || state.coins < price) return;
+  if (!offer || offer.stock <= 0) return;
+  if (state.coins < price) { figEvent("noCoins"); return; } // (手办互动)
   state.coins -= price;
   offer.stock--;
   const item = addIngredient(type, 0);
   logAction("buy", { ingredient: type, price, daytime: state.shopOpen, stockLeft: offer.stock });
+  const late = state.shopOpen && DAYTIME_MARKUP > 0 && state.lateBuyDay !== state.day;
+  if (late) state.lateBuyDay = state.day;
+  figEvent([...(state.market.every(m => m.stock <= 0) ? ["marketEmpty"] : []), ...(late ? ["lateBuy"] : [])]); // (手办互动)
   sfx.pop();
   // UI brief 12/10: the food visibly drops from its market crate into the pantry right under the market;
   // Jay still rides by on his scooter with the order.
@@ -1042,6 +1053,7 @@ function merge(aId, bId) {
   const merged = { id: newId(), type: a.type, q: a.q + 1 };
   state.inventory.push(merged);
   logAction("merge", { ingredient: a.type, toQuality: qName(merged.q) });
+  figEvent([merged.q >= 2 ? "merge3" : "merge2", "merge"]);
   toast(t("mergeOk", { q: qName(merged.q), name: ingName(a.type) }));
   sfx.merge();
   render(stackKey(merged.type, merged.q));
@@ -1081,6 +1093,7 @@ function mergeDishes(aId, bId) {
   state.dishes.splice(state.dishes.indexOf(b), 1, merged);
   state.dishes = state.dishes.filter(d => d !== a);
   logAction("merge_dish", { dish: r.id, toQuality: qName(q), price: merged.price });
+  figEvent([q >= 2 ? "merge3" : "merge2", "merge"]);
   toast(t("mergeOk", { q: qName(q), name: dishName(r) }));
   sfx.merge();
   render(null, merged.id);
@@ -1189,6 +1202,9 @@ function finishCook(a, b, recipe, animated) {
       if (pantryTaste !== "all" && [a, b].some(i => D.ingredients[i.type].taste !== pantryTaste)) pantryTaste = "all";
     }
     logAction("cook", { a: a.type, b: b.type, result: "miss", repeatMiss: repeat, spoon });
+    state.failStreak = (state.failStreak || 0) + 1; // (手办互动: three failures in a row, a pair failed before)
+    figEvent([...(state.failStreak >= 3 ? ["cookFail3"] : []), ...(repeat ? ["repeatFail"] : []), "cookFail"]);
+    if (state.failStreak >= 3) state.failStreak = 0;
     toast(t(spoon ? "spoonBack" : repeat ? "noRecipeAgain" : "noRecipe", { a: ingName(a.type), b: ingName(b.type) }), !spoon);
     const p = stageXY(wok);
     if (animated) smokePuff(p.x - 40, p.y - 20); else puff(p.x - 40, p.y);
@@ -1204,9 +1220,11 @@ function finishCook(a, b, recipe, animated) {
     price: recipe.basePrice + bonus, seasonUsed: 0, seasonBonus: 0 };
   state.dishes.push(dish);
   const isNew = !state.knownRecipes.includes(recipe.id);
-  if (isNew) { state.knownRecipes.push(recipe.id); noteTastingFind(recipe); }
+  if (isNew) { state.knownRecipes.push(recipe.id); noteTastingFind(recipe); dropDeadTastings(); }
   logAction("cook", { a: a.type, b: b.type, aQuality: qName(a.q), bQuality: qName(b.q),
     result: "hit", dish: recipe.id, quality: qName(q), price: dish.price, newRecipe: isNew });
+  state.failStreak = 0;
+  figEvent([...(isNew ? [...recipeMilestones(), "newDish"] : []), ...recipe.ingredients.map(k => FIG_DISH_EVENTS[k])]); // (手办互动)
   if (isNew) {
     setTimeout(() => sfx.fanfare(), 300);
     // the new recipe pops up once the dish has popped out of the wok
@@ -1453,6 +1471,7 @@ function refreshCustomer(id) {
   const c = state.counter[slot], cost = refreshCost();
   state.coins -= cost;
   state.refreshesToday++;
+  if (state.refreshesToday === 3) figEvent("swap3"); // (手办互动)
   // a tasting request goes with its customer, and no new one comes today (the user's spec, 12/13 evening)
   if (liveTasting(c)) { endTasting(c, "cancelled", "swap"); toast(t("tastingSwapped")); }
   logAction("refresh_customer", { customer: c.type, minStars: qName(c.minQ), taste: c.taste, want: c.want || "",
@@ -1530,6 +1549,7 @@ function rollForCustomer(targetSlot = null, replaced = null) {
   logAction("customer_arrives", { roll, customer: type, minStars: qName(c.minQ), budget: c.budget, demands: c.demands,
     taste: c.taste, want: c.want || "", dislike: c.dislike || "", look: c.look, rerolled: rerolls.join("|"), swap,
     tasting: c.tasting ? c.tasting.theme : "" });
+  if (type === "critic") figEvent("critic"); // (手办互动)
   render();
   if (type === D.stageCustomer && !state.log.some(l => l.action === "customer_arrives" && l.customer === type && l !== state.log[state.log.length - 1])) {
     showTip("critic", "#scene-panel", "center");
@@ -1607,6 +1627,11 @@ function rollSeason(dish, how, fee = 0) {
     else state.dishes = state.dishes.filter(d => d !== dish);
     logAction(how === "jar" ? "jar_retry" : "season", { dish: r.id, attempt: dish.seasonUsed, roll, ticket: how === "ticket", fee,
       result: ok ? "success" : jarNext ? "failed" : "ruined", priceAfter: ok ? dish.price : 0, lostPrice: ok || jarNext ? 0 : dish.price });
+    dish.okRun = ok ? (dish.okRun || 0) + 1 : 0; // (手办互动; a failure counts when it is final: no jar, or the jar let go)
+    dish.lastRoll = roll;
+    figEvent([...(ok ? [...(dish.okRun === 2 ? ["seasonOk2"] : []), "seasonOk"]
+      : jarNext ? [] : [...(dish.q >= 2 ? ["season3Fail"] : []), ...(roll === 1 ? ["seasonOneFail"] : []), "seasonFail"]),
+      ...(how === "jar" ? ["jarRetry"] : []), ...(how === "ticket" ? ["seasonTicket"] : [])]);
     saveGame(); // the roll counts now, before the result is shown (closing the page can't undo it)
     $("season-caption").textContent = ok
       ? t("seasonOk", { n: roll, bonus, price: dish.price })
@@ -1767,6 +1792,11 @@ function serve(dishId, slot, mode = "order") {
   // food for tomorrow's market), or over with the usual order
   if (tasting) { endTasting(cust, "done", "served"); grantBags(econ("TASTING_LUCKY_BAGS_PER_COMPLETION", econ("LUCKY_BAGS_PER_COMMISSION", 1))); }
   else if (liveTasting(cust) && endTasting(cust, "cancelled", "order") === "accepted") toast(t("tastingEnded", { name: guestName(cust) }));
+  dropDeadTastings(); // (a dish that would have completed someone else's request, just sold)
+  if (!tasting && p.level === "half") { state.halfToday = state.halfDay === state.day ? (state.halfToday || 0) + 1 : 1; state.halfDay = state.day; }
+  figEvent([...(tasting ? ["tastingDone", "bagGot"] : []), ...(p.fullMatch ? ["perfect"] : []), // (手办互动)
+    ...(!tasting && p.level === "half" ? [...(state.halfToday === 2 ? ["halfPrice2"] : []), "halfPrice"] : []),
+    ...((p.steps || []).some(s => s.kind === "cap") ? ["overBudget"] : []), ...(state.servedToday >= CUSTOMERS_PER_DAY ? ["fifthGone"] : [])]);
   logAction("serve", { settled: tasting ? "tasting" : "order", customer: cust.type, look: cust.look || "", minStars: qName(cust.minQ), budget: cust.budget, taste: cust.taste,
     want: cust.want || "", dislike: cust.dislike || "", dish: recipe.id, quality: qName(dish.q),
     price: dish.price, match: p.match, mult: p.mult, wantOk: p.wantOk, disliked: p.disliked, paid: p.pay,
@@ -2007,6 +2037,7 @@ function tally(entries) {
 // (state.dayEnded) comes back to the summary.
 function closingTime() { return !!state && !state.over && !state.dayEnded && state.servedToday >= CUSTOMERS_PER_DAY; }
 function startClosing() {
+  if (state.dishes.length >= 2) figEvent("leftovers"); // (手办互动: dishes left at closing time)
   // Customers still waiting go home (none, normally: today's arrivals are all served by now).
   state.counter.forEach((c, i) => { if (c) { leaveText.set(c.id, { mood: "", kind: "closed" }); state.counter[i] = null; } });
   setSwapNudge(false);
@@ -2864,6 +2895,7 @@ let bookTab = "all", bookFood = null, bookView = "known", bookFoodsOpen = false,
 let bookSrc = null;
 function bookData() { return bookSrc || state; }
 function showRecipeBook(opts = {}) {
+  noteBookOpen(); // (手办互动: opened three times in a short while)
   bookFoodsOpen = false; // (the foods show only while one is being chosen: the user, 12/12 "食材筛选默认折叠")
   const pool = D.recipes.filter(r => bookData().poolRecipes.includes(r.id));
   const known = pool.filter(r => bookData().knownRecipes.includes(r.id));
@@ -3591,9 +3623,39 @@ function offerTasting(c) {
   state.tastingOffers = { day: state.day, n: tastingOffersToday() + 1 };
   logAction("tasting_offer", { theme: c.tasting.theme, look: c.look || "", customer: c.type, offersToday: state.tastingOffers.n });
 }
+// the recipes a request's food can still be found in: not found yet, both foods unlocked (the recipe book's 待探索 for it)
+function themeLeft(theme) {
+  return state.poolRecipes.map(recipeById).filter(r => r && r.ingredients.includes(theme) && !state.knownRecipes.includes(r.id)
+    && r.ingredients.every(i => state.unlocked.includes(i)));
+}
+// a request that can still be completed (the user, 12/16 night: "如果是没有待探索的菜是不可以上委托的"): its food has a dish
+// still to find, or, accepted, a dish found since accepting that was never sold (tastingQualifies)
+function tastingPossible(c) {
+  const tt = c && c.tasting;
+  if (!tt) return false;
+  if (themeLeft(tt.theme).length) return true;
+  return tt.state === "accepted" && (tt.qualifyingRecipeIds || []).some(id => { const r = recipeById(id); return !!r && unsoldRecipe(r); });
+}
+// requests that can no longer be completed end at once (offered or accepted): the last dish of their food found before
+// accepting, or the one found since sold to someone else; the customer orders as usual. Returns how many ended.
+function dropDeadTastings(quiet = false) {
+  const gone = state.counter.filter(c => liveTasting(c) && !tastingPossible(c));
+  for (const c of gone) endTasting(c, "cancelled", "nothing_left");
+  if (gone.length && !quiet) toast(t("tastingGone", { food: ingName(gone[0].tasting.theme) }));
+  return gone.length;
+}
+// 放弃委托 (the user, 12/16 night): an accepted request given up from its card; no lucky bag, the usual order stays
+function giveUpTasting(id) {
+  const c = state.counter.find(x => x && x.id === id);
+  if (!acceptedTasting(c) || state.over) return;
+  endTasting(c, "cancelled", "given_up");
+  toast(t("tastingGaveUp", { name: guestName(c) }));
+  render();
+}
 function acceptTasting(id) {
   const c = state.counter.find(x => x && x.id === id);
   if (!c || !c.tasting || c.tasting.state !== "offered" || state.over) return;
+  if (!tastingPossible(c)) { dropDeadTastings(); render(); return; } // (its last dish found meanwhile: nothing to accept)
   c.tasting.state = "accepted";
   c.tasting.acceptedAt = { day: state.day, known: state.knownRecipes.length }; // (what counts: recipes found after this)
   logAction("tasting_accept", { theme: c.tasting.theme });
@@ -3782,6 +3844,17 @@ function buildTastingCard(c, done) {
     btn("go red", t(ready ? "tastingServe" : "ok"), () => { done(); if (ready) serveClicked(c.id, { tasting: true }); });
   }
   box.appendChild(btns);
+  if (tt.state === "accepted") {
+    // (放弃委托: the user, 12/16 night; a second tap confirms, so a slip of the finger never loses a request)
+    const quit = el("button", "toffer-quit", t("tastingGiveUp"));
+    quit.type = "button";
+    quit.onclick = () => {
+      if (!quit.classList.contains("sure")) { quit.classList.add("sure"); quit.textContent = t("tastingGiveUpSure"); return; }
+      done();
+      giveUpTasting(c.id);
+    };
+    box.appendChild(quit);
+  }
   return box;
 }
 // ---------- the God of Food's shrine: offerings, magic tools, lucky bags, mystery stew, the Temple Fair (12/15) ----------
@@ -4010,6 +4083,7 @@ function offerCoins(n) {
   state.shrine = { ...(state.shrine || {}), given: before + give };
   const got = TOOLS.filter(x => x.cost > before && x.cost <= before + give);
   logAction("offering", { coins: give, given: before + give, tools: got.map(x => x.id).join("|") });
+  figEvent(got.length && before + give >= TOOLS[TOOLS.length - 1].cost ? "allTools" : got.length ? "toolGot" : "offering"); // (手办互动)
   sfx.pop();
   bumpCoins();
   render();
@@ -4047,17 +4121,17 @@ function toolUseCounts() {
 // 供奉 with every tool owned (the user's picture of 12/16 evening): the God of Food (the bun from the shrine's picture) in the
 // middle with rays behind him, a gold ring through the five tools (the first one unlocked on top, then clockwise; their places
 // in style.css), each with how many times it has been used, 五件厨具已集齐 and what was offered in all
+const OFFER_CLOUD_SVG = '<svg viewBox="0 0 200 60" aria-hidden="true"><path d="M14 52c-10 0-12-14-2-17 0-11 13-15 20-8 4-12 20-15 28-6 6-12 25-14 34-3'
+  + ' 8-10 26-9 31 2 8-7 24-4 25 7 10-2 18 6 14 14 8 2 9 11 2 11z" fill="#FFF9EE" stroke="#F0C76A" stroke-width="3" stroke-linejoin="round"/>'
+  + '<path d="M38 44c6-4 14-4 18 1M92 42c7-5 17-5 21 1M140 44c5-4 12-3 15 1" fill="none" stroke="#F3D493" stroke-width="2.5" stroke-linecap="round"/></svg>';
 function drawOfferDone(page) {
   const ring = el("div", "offer-ring"), uses = toolUseCounts(), g = D.ui.shrineGod, god = el("div", "offer-god");
   ring.append(el("i", "offer-oval"), el("i", "offer-rays"), el("i", "offer-cloud c1"), el("i", "offer-cloud c2"), el("i", "offer-cloud c3"));
   for (let k = 0; k < 7; k++) ring.appendChild(fsStar("offer-spark s" + k));
-  const pic = uiImg(D.ui.shrine, "offer-god-pic");
+  const pic = uiImg(g || D.ui.shrine, "offer-god-pic"), cloud = el("i", "offer-god-cloud");
   pic.alt = t("shrineTitle");
-  if (g) {
-    const [x0, y0, x1] = g.box, bw = x1 - x0;
-    Object.assign(pic.style, { width: (g.size[0] / bw * 100).toFixed(2) + "%", left: (-x0 / bw * 100).toFixed(2) + "%", top: (-y0 / bw * 100).toFixed(2) + "%" });
-  }
-  god.appendChild(pic);
+  cloud.innerHTML = OFFER_CLOUD_SVG; // (he sits on a cloud, as in the user's picture)
+  god.append(pic, cloud);
   const given = el("span", "offer-done-given"), [a, b] = t("offerDoneGiven", { n: "\u0001" }).split("\u0001");
   given.append(a, el("b", "", shrineGiven()), b || "");
   ring.append(god, el("b", "offer-done-title", t("offerDoneTitle")), given);
@@ -4321,6 +4395,7 @@ function jarGiveUp(dish) {
     const r = recipeById(dish.recipeId);
     state.dishes = state.dishes.filter(d => d !== dish);
     logAction("jar_give_up", { dish: r.id, retries: Math.max(0, (dish.jarRetry || 1) - 1), lostPrice: dish.price });
+    figEvent([...(dish.q >= 2 ? ["season3Fail"] : []), ...(dish.lastRoll === 1 ? ["seasonOneFail"] : []), "seasonFail"]);
     toast(t("jarLost", { name: dishName(r) }), true);
     faceAll("disgust", FACE_MS);
   }
@@ -4351,7 +4426,14 @@ function buildConverter(done, run) {
   f.appendChild(g1);
   f.appendChild(el("p", "tc-step", t("convTo", { q: qName(outQ) })));
   const g2 = el("div", "tc-foods all");
-  for (const k of state.unlocked) if (k !== run.from) g2.appendChild(foodPickBtn(k, run.to === k, () => { run.to = k; openNextModal(); }));
+  // (a food you have none of, in the pantry or the wok, is marked 没有: the user, 12/16 night)
+  const have = k => onHand().some(i => i.type === k) || state.pot.some(i => i && i.type === k);
+  for (const k of state.unlocked) {
+    if (k === run.from) continue;
+    const b = foodPickBtn(k, run.to === k, () => { run.to = k; openNextModal(); });
+    if (!have(k)) { b.classList.add("missing"); b.appendChild(el("i", "tc-food-miss", t("convMissing"))); b.title += " · " + t("convMissing"); }
+    g2.appendChild(b);
+  }
   f.appendChild(g2);
   f.appendChild(cardButtons([[t("cancel"), "cream", done], [t("convGo"), "red", () => { if (doConvert(run)) done(); }, !(run.from && run.to)]]));
   return f;
@@ -4366,6 +4448,7 @@ function doConvert(run) {
   for (let i = 0; i < econ("CONVERTER_OUTPUT_UNITS", 1); i++) addIngredient(run.to, outQ);
   spendTool("converter");
   logAction("convert", { from: run.from, to: run.to, units: n });
+  figEvent("converter");
   sfx.merge();
   toast(t("convDone", { n, a: ingName(run.from), b: ingName(run.to) }));
   render(stackKey(run.to, outQ));
@@ -4461,6 +4544,7 @@ function doResearch(run) {
   if (juicer) { state.inventory = state.inventory.filter(i => !feed.includes(i)); spendTool("juicer"); }
   else addItem("juice", -econ("ITEM_USE_COST", 1));
   logAction("rule_out", { by: run.kind, food: run.food, pairs: picked.join("|"), feed: feed.map(i => i.type).join("|") });
+  if (juicer) figEvent("juicer"); // (手办互动)
   run.result = picked;
   sfx.success();
   render();
@@ -4618,6 +4702,8 @@ function doStew(run) {
     return { a: p.a, b: p.b, res: "miss" };
   });
   logAction("stew", { foods: run.foods.join("|"), newRecipes: finds, misses: misses.join("|") });
+  if (finds.length) dropDeadTastings();
+  if (finds.length) figEvent([...recipeMilestones(), "newDish"]);
   render();
   if (finds.length) { setTimeout(() => sfx.fanfare(), 200); glowRecipeBtn(); } else sfx.miss();
   openNextModal();
@@ -4789,6 +4875,7 @@ function fairMorning() {
   fr.misses = 0;
   fairStock("natural");
   preloadFair();
+  figEvent("fairOpen"); // (手办互动)
   return true;
 }
 // What a summon ticket would do now: "open" a fair (none today; with every classmate owned, a fair of Jay alone), "rotate"
@@ -4831,6 +4918,7 @@ function summonFair(plan) {
   } else {
     fairStock("summon");
     logAction("fair_summon", { plan });
+    figEvent("fairOpen");
   }
   sfx.pop();
   toast(t(plan === "rotate" ? "fairRotated" : "fairSummoned"));
@@ -4860,11 +4948,12 @@ function buyFig(i) {
   const photo = figsComplete() && !state.fair.photo;
   if (photo) state.fair.photo = true;
   logAction("figurine", { kind: slot.kind, key: slot.key, price, owned: figsOwned().length });
+  figEvent(photo ? ["allFigs"] : [...(slot.kind === "box" ? ["boxOpen"] : []), "figBought"]); // (手办互动)
   saveGame();
   bumpCoins();
   render();
   stallSold = { stamp: fairStamp(today), slot: i }; // (it leaves and its 已售 board drops when the fair shows again)
-  const card = () => fromShrine(figCardOpts({ key: slot.key, mode: "new", steamer: slot.kind !== "fig", before, after: figsOwned().length, photo,
+  const card = () => fromShrine(figCardOpts({ key: slot.key, mode: "new", steamer: slot.kind === "box", before, after: figsOwned().length, photo,
     classDone: slot.kind !== "jay" && classmatesDone() && !figsComplete() }));
   // (the brief of 12/16 evening: the figurine or steamer hops on its stand first; meanwhile nothing else is bought)
   const item = document.querySelector(`#modal-card .stall-place[data-i="${i}"] .stall-item`);
@@ -5190,7 +5279,7 @@ function buildFigAll(close, run) {
     b.type = "button";
     b.onclick = () => { run.view = "photo"; openNextModal(); };
     const pic = el("div", "fs-all-photo");
-    pic.appendChild(classPhoto());
+    pic.appendChild(classPhoto(false));
     root.append(confetti, sparks, title, el("p", "fs-all-sub", t("figAllSub")), pic, b);
   }
   f.appendChild(root);
@@ -5306,9 +5395,13 @@ function drawFairPage(page) {
     const n = today.slots.length, [c0, c1] = STALL.cloth, st = D.ui.fair.stand;
     const surf = STALL.standTop + (st.face - st.box[1]) * STALL.standW / (st.box[2] - st.box[0]); // (the stands' top faces)
     today.slots.forEach((s, i) => {
-      const cx = c0 + (c1 - c0) * (2 * i + 1) / (2 * n), fig = figBy(s.key), hid = s.kind === "box" || s.kind === "jay";
+      // (Jay stands on the shelf face up, his own picture, 44 coins: the user, 12/17 "Jay手办一直没显示出来"; until then in a gold
+      // steamer, hidden until opened, the team's 12/16 brief)
+      const cx = c0 + (c1 - c0) * (2 * i + 1) / (2 * n), fig = figBy(s.key), hid = s.kind === "box";
       const leaving = i === drop && s.sold && motion, k = fresh ? fresh.indexOf(i) : -1;
-      const place = el("div", "stall-place " + s.kind + (s.sold ? " sold" : "") + (leaving ? " drop" : "") + (k >= 0 ? " fresh" : ""));
+      // (its kind as "k-…": a bare "jay" class took the delivery scooter's .jay rule, which moved Jay's place out of sight below
+      // the stall: why his figurine never showed, the user 12/17)
+      const place = el("div", "stall-place k-" + s.kind + (s.sold ? " sold" : "") + (leaving ? " drop" : "") + (k >= 0 ? " fresh" : ""));
       place.dataset.i = i;
       place.style.setProperty("--i", i);
       if (k >= 0) place.style.setProperty("--k", k);
@@ -5323,6 +5416,7 @@ function drawFairPage(page) {
         } else {
           item = stallBox("stall-item", cx - STALL.fig / 2, surf + 14 - .99 * STALL.fig, STALL.fig, STALL.fig);
           item.appendChild(figArt(fig));
+          if (s.kind === "jay") { item.appendChild(el("b", "stall-hidden-tag", t("figHiddenTag"))); for (let t2 = 0; t2 < 4; t2++) item.appendChild(fsStar("stall-twinkle t" + t2)); }
         }
         place.appendChild(item);
       }
@@ -5343,7 +5437,7 @@ function drawFairPage(page) {
       if (!(soldOut && !showOut)) {
         const name = stallBox("stall-name", cx - 180, STALL.nameY, 360);
         name.textContent = hid ? t("fairBoxName") : figName(fig);
-        if (hid) name.title = t(s.kind === "jay" ? "fairJaySub" : "fairBoxSub");
+        if (hid) name.title = t("fairBoxSub");
         place.appendChild(name);
       }
       if (!s.sold) {
@@ -5516,12 +5610,48 @@ function keepShrineScroll() {
 function drawFigsPage(page) {
   if (counterCap() > 0) page.appendChild(counterRow());
   page.appendChild(figGrid(figsOwned(), { open: true }));
+  const foot = el("div", "figs-foot-row");
   if (state.fair.photo) {
     const b = el("button", "btn gold figs-photo", t("figsPhoto"));
     b.type = "button";
     b.onclick = () => { keepShrineScroll(); fromShrine(figAllOpts("photo")); };
-    page.appendChild(b);
-  } else page.appendChild(el("p", "figs-foot", t("figsFoot", { n: figAll().length })));
+    foot.appendChild(b);
+  } else foot.appendChild(el("p", "figs-foot", t("figsFoot", { n: figAll().length })));
+  // 柜台趣事 (the table V1.1): the talks of two or three heard so far, to play again. Always there (12/17, the user could not
+  // find it: it used to wait for the first talk heard); none heard yet, its card says how to hear one (figTalkNone).
+  const b = el("button", "btn cream figs-talks", t("figTalkBtn"));
+  b.type = "button";
+  b.onclick = () => { keepShrineScroll(); fromShrine(figTalksOpts()); };
+  foot.appendChild(b);
+  page.appendChild(foot);
+}
+// 柜台趣事: every talk of two or three figurines heard (on a click or an event), the trios and event trios by their names, a
+// pair by its two names; a row opened plays its lines again, one after the other. Nothing hidden is listed, no count shown.
+function figTalksOpts() { return { cardClass: "tool-card figtalk-card", custom: done => buildFigTalks(done) }; }
+function buildFigTalks(done) {
+  const f = document.createDocumentFragment(), seen = talksSeen().filter(id => talkRaw(id).length).sort();
+  f.appendChild(el("h1", "tc-title", t("figTalkTitle")));
+  const list = el("div", "figtalk-list");
+  if (!seen.length) list.appendChild(el("p", "figtalk-none", t("figTalkNone")));
+  for (const id of seen) {
+    const who = talkWho(id), row = el("div", "figtalk-row"), head = el("button", "figtalk-head"), faces = el("span", "figtalk-faces"), body = el("div", "figtalk-lines");
+    head.type = "button";
+    for (const k of who) faces.appendChild(figArt(figBy(k), "figtalk-face"));
+    head.append(faces, el("b", "figtalk-name", talkName(id) || who.map(k => figName(figBy(k))).join(" × ")), el("span", "figtalk-play", "▶ " + t("figTalkPlay")));
+    head.onclick = () => {
+      body.innerHTML = "";
+      talkLines(id).forEach((line, i) => {
+        const r = el("div", "figtalk-line");
+        r.style.animationDelay = (i * 1.1).toFixed(1) + "s";
+        r.append(figArt(figBy(who[i]), "figtalk-ava"), el("span", "figtalk-say", line));
+        body.appendChild(r);
+      });
+    };
+    row.append(head, body);
+    list.appendChild(row);
+  }
+  f.append(list, cardButtons([[t("shrineClose"), "red", done]]));
+  return f;
 }
 // the counter's shelf on the collection page: its stands in order, each figurine with ‹ (left), × (off) and › (right)
 function counterRow() {
@@ -5583,27 +5713,35 @@ function figGrid(owned, opts = {}) {
   box.appendChild(grid);
   return box;
 }
-// The class photo ("今天全员到齐"): the cover's room and classmates, as on the title screen, and Jay's figurine in front.
-function classPhoto() {
-  const box = el("div", "class-photo"), people = el("div", "class-photo-people");
-  box.appendChild(uiImg(D.ui.cover, "class-photo-bg"));
-  const base = D.coverPersonHeight || 46;
-  for (const row of D.coverLayout || []) {
-    const look = `customer_${row.name}.png`;
-    const pose = D.ui.coverArt ? D.ui.coverArt.replace("{name}", artShortName(row.name)) : look;
-    const h = base * (row.scale ?? 1) * (D.ui.coverArt ? 1 : lookSize(look));
-    const fig = el("div", "class-photo-person");
-    Object.assign(fig.style, { height: h + "%", left: row.x + "%", top: (row.y - h) + "%", zIndex: row.z ?? 1 });
-    const img = uiImg(pose, row.flip ? "flip" : "");
-    img.alt = lookName(look) || "";
-    img.onerror = () => { if (img.dataset.plain) return fig.remove(); img.dataset.plain = "1"; img.src = artPath(look); };
-    fig.appendChild(img);
-    people.appendChild(fig);
+// The class photo (12/17, the team's two pictures, D.ui.classPhotos): 手办合照 (the figurines on their stands) first, 角色合照
+// (the classmates) behind a switch under it; the celebration card shows the first alone (canSwitch false).
+function classPhoto(canSwitch = true) {
+  const gallery = el("div", "class-photo-gallery");
+  const box = el("div", "class-photo");
+  const pictures = D.ui.classPhotos;
+  const image = uiImg(pictures[0][0], "class-photo-bg");
+  image.alt = t(pictures[0][1]);
+  box.appendChild(image);
+  gallery.appendChild(box);
+  if (canSwitch) {
+    const controls = el("div", "class-photo-controls");
+    const buttons = pictures.map(([file, key], index) => {
+      const button = el("button", "class-photo-choice", t(key));
+      button.type = "button";
+      button.setAttribute("aria-pressed", String(index === 0));
+      button.onclick = () => {
+        image.src = artPath(file);
+        image.alt = t(key);
+        for (const choice of buttons) {
+          choice.setAttribute("aria-pressed", String(choice === button));
+        }
+      };
+      controls.appendChild(button);
+      return button;
+    });
+    gallery.appendChild(controls);
   }
-  const jay = figHidden()[0];
-  if (jay) people.appendChild(figArt(jay, "class-photo-jay"));
-  box.appendChild(people);
-  return box;
+  return gallery;
 }
 // The restaurant counter (the user, 12/16): up to COUNTER_FIGURINES figurines the player chose, in their order; one bought
 // goes up by itself while there is room, and the collection page swaps and orders them. A tap makes one hop and say its line
@@ -5617,6 +5755,7 @@ function counterFigs(fr = state && state.fair) {
 function setCounter(list, what) {
   state.fair.display = list;
   logAction("counter_figs", { ...what, now: list.join("|") });
+  figEvent("display"); // (手办互动)
   renderCounterFigs();
   saveGame();
   return true;
@@ -5685,37 +5824,159 @@ function figHop(btn) {
   const art = btn.querySelector(".fig-art");
   if (!art || !art.animate || !fxOn() || reducedMotion()) return;
   btn.classList.add("hop");
-  const a = art.animate([{ transform: "translateY(0)", easing: "cubic-bezier(.2,.7,.4,1)" }, { transform: "translateY(-9px)", offset: .38, easing: "cubic-bezier(.55,0,.8,.45)" },
-    { transform: "translateY(0)", offset: .7, easing: "cubic-bezier(.2,.7,.4,1)" }, { transform: "translateY(-2.5px)", offset: .85, easing: "ease-in" },
+  const a = art.animate([{ transform: "translateY(0)", easing: "cubic-bezier(.2,.7,.4,1)" }, { transform: "translateY(-5px)", offset: .38, easing: "cubic-bezier(.55,0,.8,.45)" },
+    { transform: "translateY(0)", offset: .7, easing: "cubic-bezier(.2,.7,.4,1)" }, { transform: "translateY(-1.5px)", offset: .85, easing: "ease-in" },
     { transform: "translateY(0)" }], { duration: 480 });
   a.onfinish = a.oncancel = () => btn.classList.remove("hop");
 }
-// A tap (the user, 12/16): a hop and one of its five lines (never the one it said last); with a partner of its pair on the
-// counter too, figurinePairChance of the time their little talk instead, one bubble after the other. No bubble while a
-// first-time tip is up (two bubbles at once), none while a talk goes on, no hop on a hop.
-function figSay(btn, key) {
-  if (figTalk || btn.classList.contains("hop")) return;
-  figHop(btn);
-  if (tipActive) return;
-  const on = counterFigs(), pairs = (S.figPairs || LANGS.en.figPairs || []).filter(x => (x.a === key && on.includes(x.b)) || (x.b === key && on.includes(x.a)));
-  if (pairs.length && Math.random() < (D.figurinePairChance ?? .3)) return figPairTalk(pick(pairs));
-  const lines = figLines(figBy(key)), fresh = lines.filter(l => l !== figLastLine[key]);
-  const line = pick(fresh.length ? fresh : lines);
-  figLastLine[key] = line;
-  showFigBubble(btn, line);
-}
-function figPairTalk(pair) {
-  const btnOf = k => document.querySelector(`#counter-figs .counter-fig-btn[data-key="${k}"]`), a = btnOf(pair.a), b = btnOf(pair.b);
-  if (!a || !b) return;
+// ----- 手办互动 (the user's table "手办互动与隐藏 Combo" V1.1, 12/16 night: data/game_data.js figTalks, the strings' figTalkLines
+// and figEventLines) -----
+// Only the figurines on the counter (up to 3) take part. A click: one of the clicked figurine's five lines, or a pair (A) or a
+// trio (B) it is in whose others are on the counter too, by the table's odds; a trio never heard yet plays first. A talk goes
+// one bubble after the other in the table's order (a line 1.5-2.4 s by its length, one alone 2.5 s), the speaker hopping; a
+// click on another figurine cuts it short. An event (C, D, single lines): the best kind the counter allows is judged once
+// (trio 70%, pair 40%, single 20%; a milestone the first time for sure), at most 2 a game day, 45 s apart, each event once a
+// day, after the player has finished what they are doing (0.5 s after; dropped after maxWaitSec). Fun only: nothing else
+// changes. The multi-figurine talks heard are kept (state.fair.talks) for 柜台趣事 in the collection.
+const FT = () => D.figTalks || { pairs: {}, trios: {}, eventPairs: {}, eventTrios: {}, eventSingles: {} };
+function figBtnOf(k) { return document.querySelector(`#counter-figs .counter-fig-btn[data-key="${k}"]`); }
+function talkRaw(id) { return (S.figTalkLines || {})[id] || (LANGS.en.figTalkLines || {})[id] || []; }
+function talkLines(id) { return /^[BD]/.test(id) ? talkRaw(id).slice(1) : talkRaw(id); }
+function talkName(id) { return /^[BD]/.test(id) ? talkRaw(id)[0] || "" : ""; }
+function talkWho(id) { const f = FT(); return f.pairs[id] || f.trios[id] || (f.eventPairs[id] || f.eventTrios[id] || []).slice(1); }
+function talksSeen() { return (state && state.fair && state.fair.talks) || []; }
+function noteTalk(id) { if (!state.fair.talks) state.fair.talks = []; if (!state.fair.talks.includes(id)) { state.fair.talks.push(id); saveGame(); } }
+let figLastTalk = null;
+// a talk: [[figurine, line], ...] in order
+function playTalk(steps, id = null) {
   hideFigBubble();
-  if (!a.classList.contains("hop")) figHop(a);
-  showFigBubble(a, pair.la, 2200);
-  const talk = { timers: [] };
-  talk.timers.push(setTimeout(() => { if (figTalk !== talk || !b.isConnected) return; figTalk = null; figHop(b); showFigBubble(b, pair.lb); figTalk = talk; }, 2400));
-  talk.timers.push(setTimeout(() => { if (figTalk === talk) figTalk = null; }, 2400 + 2800));
+  const talk = { timers: [], keys: steps.map(s => s[0]), id };
+  let at = 0;
   figTalk = talk;
-  logAction("figurine_talk", { a: pair.a, b: pair.b });
+  steps.forEach(([k, line], i) => {
+    const ms = steps.length === 1 ? 2500 : Math.min(2400, 1500 + String(line).length * 45);
+    const say = () => {
+      if (figTalk !== talk) return;
+      const b = figBtnOf(k);
+      if (!b) { hideFigBubble(); return; } // (it left the counter: the talk ends)
+      if (!b.classList.contains("hop")) figHop(b);
+      showFigBubble(b, line, ms);
+    };
+    if (i === 0) say(); else talk.timers.push(setTimeout(say, at)); // (the first at once)
+    at += ms + 250;
+  });
+  talk.timers.push(setTimeout(() => { if (figTalk === talk) figTalk = null; }, at));
+  if (id) { noteTalk(id); logAction("figurine_talk", { id }); }
 }
+const figPokes = {}; // a figurine's recent clicks (pokeTimes within pokeSec: the poke5 event)
+function figSay(btn, key) {
+  if (btn.classList.contains("hop") || (figTalk && figTalk.keys.includes(key))) return; // (its own talk goes on)
+  const f = FT(), now = Date.now(), pk = (figPokes[key] || []).filter(t0 => now - t0 < (f.pokeSec || 3) * 1000);
+  pk.push(now);
+  figPokes[key] = pk;
+  if (pk.length >= (f.pokeTimes || 5)) { figPokes[key] = []; figEvent("poke5", { who: key }); }
+  if (tipActive) { hideFigBubble(); figHop(btn); return; } // (no bubble over a first-time tip)
+  const on = counterFigs(), mine = map => Object.entries(map).filter(([, w]) => w.includes(key) && w.every(k => on.includes(k)));
+  const pairs = mine(f.pairs), trios = mine(f.trios), fresh = trios.filter(([id]) => !talksSeen().includes(id));
+  let kind = "single";
+  if (fresh.length) kind = "trio";
+  else if (pairs.length || trios.length) {
+    const odds = (f.clickOdds || {})[pairs.length && trios.length ? "both" : pairs.length ? "pairsOnly" : "triosOnly"] || [1, 0, 0], r = Math.random();
+    kind = r < odds[0] ? "single" : r < odds[0] + odds[1] ? "pair" : "trio";
+  }
+  if (kind !== "single") {
+    const list = kind === "trio" ? (fresh.length ? fresh : trios) : pairs, pool = list.filter(([id]) => id !== figLastTalk);
+    const [id, who] = pick(pool.length ? pool : list), lines = talkLines(id);
+    figLastTalk = id;
+    return playTalk(who.map((k, i) => [k, lines[i]]), id);
+  }
+  const lines = figLines(figBy(key)), fresh1 = lines.filter(l => l !== figLastLine[key]), line = pick(fresh1.length ? fresh1 : lines);
+  figLastLine[key] = line;
+  figLastTalk = null;
+  playTalk([[key, line]]);
+}
+// events
+const figPending = [];
+let figTickTimer = 0, figQuietSince = 0;
+function figEvent(keys, opts = {}) {
+  keys = [].concat(keys).filter(Boolean);
+  if (!keys.length || !state || state.over || !counterFigs().length || !D.figTalks) return;
+  figPending.push({ keys: [].concat(keys), opts, at: Date.now(), day: state.day });
+  if (figPending.length > 3) figPending.shift();
+  figTick();
+}
+// what pauses them (the table: dragging, seasoning, a popup, a tip, another talk, the day's summary)
+function figBusy() {
+  return !!dragging || !!touchDrag || seasoning || !!tipActive || !!figTalk || !!figBubble || !$("modal").classList.contains("hidden") || !!state.dayEnded;
+}
+function figTick() { clearTimeout(figTickTimer); if (figPending.length) figTickTimer = setTimeout(figCheck, 250); }
+function figCheck() {
+  const f = FT(), now = Date.now();
+  while (figPending.length && (!state || state.over || figPending[0].day !== state.day || now - figPending[0].at > (f.maxWaitSec || 15) * 1000)) figPending.shift();
+  if (!figPending.length) return;
+  if (figBusy() || !counterFigs().length) { figQuietSince = 0; return figTick(); }
+  if (!figQuietSince) figQuietSince = now;
+  if (now - figQuietSince < (f.quietMs ?? 500)) return figTick();
+  figQuietSince = 0;
+  figPlayEvent(figPending.shift());
+  figTick();
+}
+function figPlayEvent(ev) {
+  const f = FT(), now = Date.now(), on = counterFigs();
+  let lim = state.figTalk;
+  if (!lim || lim.day !== state.day) lim = state.figTalk = { day: state.day, n: 0, last: 0, done: [] };
+  if (lim.n >= (f.perDay ?? 2) || now - lim.last < (f.gapSec ?? 45) * 1000) return;
+  const keys = ev.keys.filter(k => !lim.done.includes(k));
+  if (!keys.length) return;
+  const multi = (map, kind) => Object.entries(map || {}).filter(([, v]) => keys.includes(v[0]) && v.slice(1).every(k => on.includes(k)))
+    .map(([id, v]) => ({ id, key: v[0], who: v.slice(1), kind }));
+  const trios = multi(f.eventTrios, "trio"), pairs = multi(f.eventPairs, "pair"), singles = [];
+  for (const k of keys) {
+    let who = ((f.eventSingles || {})[k] || []).filter(w => on.includes(w));
+    if (ev.opts.who && who.includes(ev.opts.who)) who = [ev.opts.who]; // (poked: the poked one answers, when it has a line)
+    for (const w of who) singles.push({ id: null, key: k, who: [w], kind: "single" });
+  }
+  const best = trios.length ? trios : pairs.length ? pairs : singles;
+  if (!best.length) return;
+  const heard = state.fair.talkMilestones || [], first = keys.find(k => (f.milestones || []).includes(k) && !heard.includes(k));
+  if (Math.random() >= (first ? 1 : (f.eventChance || {})[best[0].kind] ?? 0)) return;
+  const c = pick(best);
+  lim.n++;
+  lim.last = now;
+  lim.done.push(c.key);
+  if (first) state.fair.talkMilestones = [...heard, first];
+  const lines = c.id ? talkLines(c.id) : [((S.figEventLines || {})[c.key] || (LANGS.en.figEventLines || {})[c.key] || {})[c.who[0]] || ""];
+  playTalk(c.who.map((k, i) => [k, lines[i]]), c.id);
+  saveGame();
+}
+// idle (no input for 60 and 90 s) and the recipe book opened 3 times in 30 s
+let lastInputAt = Date.now(), idleFired = 0;
+function noteInput() { lastInputAt = Date.now(); idleFired = 0; }
+document.addEventListener("pointerdown", noteInput, true);
+document.addEventListener("keydown", noteInput, true);
+setInterval(() => {
+  if (!state || state.over || !counterFigs().length || !$("title-screen").classList.contains("gone")) return; // (playing, not on the cover)
+  const idle = (Date.now() - lastInputAt) / 1000, [a, b] = FT().idleSec || [60, 90];
+  if (idle >= b && idleFired < 2) { idleFired = 2; figEvent(["idle90", "idle"]); }
+  else if (idle >= a && idleFired < 1) { idleFired = 1; figEvent(["idle60", "idle"]); }
+}, 5000);
+const bookOpens = [];
+function noteBookOpen() {
+  const f = FT(), now = Date.now();
+  while (bookOpens.length && now - bookOpens[0] > (f.bookSec || 30) * 1000) bookOpens.shift();
+  bookOpens.push(now);
+  if (bookOpens.length >= (f.bookTimes || 3)) { bookOpens.length = 0; figEvent("book3"); }
+}
+// the recipe count's milestones (80 and 87 of 88: eight and one to go)
+function recipeMilestones() {
+  const n = state.knownRecipes.length, all = state.poolRecipes.length, m = state.fair.recipeMarks || (state.fair.recipeMarks = []);
+  const k = n >= all - 1 && !m.includes(87) ? 87 : n >= all - 8 && !m.includes(80) ? 80 : 0;
+  if (!k) return [];
+  m.push(k);
+  if (k === 87 && !m.includes(80)) m.push(80);
+  return ["recipes" + k];
+}
+const FIG_DISH_EVENTS = { onion: "dishOnion", seaweed: "dishSeaweed", durian: "dishDurian", squid: "dishSquid" }; // (做出含X的菜)
 // the bubble right over the figurine (under it only when there is no room above), its tail pointing at it, kept inside the
 // scene, as wide as its words (two lines at most); it floats up as it comes and fades after ms
 function showFigBubble(btn, text, ms = 2500) {
@@ -6264,7 +6525,8 @@ function renderDishDetail() {
   if (toolOwned("infuser") && line) {
     const why = infuseBlock(dish), add = el("button", "infuse-btn");
     add.type = "button";
-    add.append(gameIcon("infuser", "infuse-btn-icon"), el("span", "", t("infuseBtn")));
+    // (bigger, its own colour and today's uses like the Season button's: the user, 12/17 "加风味不够明显")
+    add.append(gameIcon("infuser", "infuse-btn-icon"), el("span", "", t("infuseBtnN", { used: toolUsed("infuser"), max: TOOL_BY.infuser.uses })));
     add.disabled = !!why || state.over || seasoning || !!dish.jarRetry;
     add.title = why || t("infuseBtnTitle", { fee: TOOL_BY.infuser.fee });
     add.onclick = () => askInfuse(dish.id);

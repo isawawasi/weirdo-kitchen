@@ -41,9 +41,9 @@ SIZE_UI = {"ui_wok.png": 560, "ui_awning.png": 800, "ui_cardback.png": 420, "ui_
            "ui_dish_tray.png": 900, "ui_chalkboard.png": 420,
            "ui_price_tag.png": 360,  # 14.4: the market's price tags, shown about 115 wide (a 9-slice)
            "ui_menu_paper.png": 900,  # UI brief v7 (14.16): the serve picker's and the payment card's paper (a 9-slice)
-           # the God of Food's shrine (12/15): the shrine (shown up to 260 tall; the 供奉 page shows its God of Food from it, about
-           # 230 across: 12/16 evening), the lucky bag and the stew pot (up to 110), Jay's figurine (up to 220 in a card)
-           "ui_shrine.png": 1000, "ui_lucky_bag.png": 240, "ui_mystery_stew.png": 200,
+           # the God of Food's shrine (12/15): the shrine (shown up to 260 tall), the God of Food cut out of it for the 供奉 page
+           # (about 230 across, 12/16 night), the lucky bag and the stew pot (up to 110), Jay's figurine (up to 220 in a card)
+           "ui_shrine.png": 400, "ui_shrine_god.png": 404, "ui_lucky_bag.png": 240, "ui_mystery_stew.png": 200,
            # the Temple Fair's stall (12/16 evening, the team's six pictures): the stall up to 860 wide, the awning 900, a lantern
            # 80 x 150, the 已售 board 150 wide, the sold-out board 490, a stand 175
            "ui_fair_stall.png": 1536, "ui_fair_awning.png": 1600, "ui_fair_lantern.png": 480, "ui_fair_sold.png": 512,
@@ -58,6 +58,7 @@ SIZE_UI = {"ui_wok.png": 560, "ui_awning.png": 800, "ui_cardback.png": 420, "ui_
            # the day's summary (the user's brief of 12/12): stat icons, shown 18-28 screen px
            **{f"icon_{k}.png": 96 for k in ("served", "perfect", "new_dish", "half_paid", "season_success", "season_fail",
                                             "swap", "discard", "restock", "unlock")}}
+SIZE_PHOTO = 1200      # the class photos (GAME_DATA.ui.classPhotos, 12/17): shown up to 780 wide, no transparency (JPEG)
 SIZE_POSE = 640        # UI brief v7 (15.1): the classmates' reaction poses on the cover (shown up to 500 tall)
 AVIF_QUALITY = "72"
 JPEG_QUALITY = "80"
@@ -73,6 +74,20 @@ def js_object(src):
     return json.loads(src[src.index("{"):src.rindex("}") + 1])
 
 
+_ART_FILES = None
+
+
+def art_file(name):
+    """The path of a picture under art/, in whatever folder it is (tools/organize_art.py sorts them, 12/17); None: not there."""
+    global _ART_FILES
+    if _ART_FILES is None:
+        _ART_FILES = {}
+        for folder, _dirs, files in os.walk(ART):
+            for f in files:
+                _ART_FILES.setdefault(f, os.path.join(folder, f))
+    return _ART_FILES.get(name.split("/")[-1])
+
+
 def used_art():
     """Every picture file the game can ask for."""
     menu = js_object(read("data/menu.js"))
@@ -82,7 +97,7 @@ def used_art():
     data = read("data/game_data.js")
     files |= set(re.findall(r'"([^"]+\.(?:png|jpe?g))"', data))
     files |= classmate_art(menu.get("customerLooks", []), data)
-    return sorted(f for f in files if os.path.exists(os.path.join(ART, f)))
+    return sorted(f for f in files if art_file(f))
 
 
 def classmate_art(looks, data):
@@ -115,12 +130,12 @@ def backgrounds():
 
 def convert(name):
     """(mime, bytes) of one picture, shrunk and re-encoded; cached by content."""
-    src = os.path.join(ART, name)
+    src = art_file(name)
     with open(src, "rb") as f:
         raw = f.read()
     cover = name in backgrounds()  # (the cover_<name>.png poses are see-through: AVIF like the rest)
-    if cover:
-        size, fmt, ext, opts, mime = SIZE_COVER, "jpeg", "jpg", JPEG_QUALITY, "image/jpeg"
+    if cover or name.startswith("class_photo_"):
+        size, fmt, ext, opts, mime = SIZE_COVER if cover else SIZE_PHOTO, "jpeg", "jpg", JPEG_QUALITY, "image/jpeg"
     else:
         size = SIZE_UI.get(name, SIZE_CUSTOMER if name.startswith("customer_") or is_face(name)
                            else SIZE_POSE if name.startswith("cover_") else SIZE_FOOD)
