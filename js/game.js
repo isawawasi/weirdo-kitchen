@@ -7739,135 +7739,34 @@ function init() {
   newGame(); // a fresh game waits behind the title screen (not saved until the player leaves it)
 }
 
-// ---------- the cover, in layers (UI brief 12/10), so the team can arrange it in data/game_data.js ----------
-// ui.cover fills the screen. Each coverLayout row puts a classmate with their feet at (x%, y%), drawn
-// coverPersonHeight% of the screen tall x scale x their own height (classmateSizes); a higher z is in front.
-// The title is ui.titleLogo if it is set (and loads), else "Weirdo Kitchen" in the display font. Jay
-// (ui.coverJay) rides past a back window now and then.
-// UI brief v7 (15.1): the pictures are the classmates' reaction poses (ui.coverArt; their customer picture if one
-// is missing). The cover moves a little: steam from the dish, twinkling sparkles (coverDish), everyone bobbing
-// on their own beat, and a hop for the classmate under the mouse. Still with reduced motion or __noFx.
+// ---------- the cover (the user's reference pictures, 12/17) ----------
+// The counter scene's own room (ui.coverBg), the title logo (ui.titleLogo; "Weirdo Kitchen" in the display font if it is not
+// set or does not load) and the kitchen's wok on the counter (ui.coverWok) with the bun God of Food (ui.shrineGod) rising out
+// of it (the user: "锅子出来的可以是包子神"; no classmates, no foods): the wok is drawn twice, the bun between, the front copy cut
+// to the bowl below its rim, so he sits in the wok. A golden glow and swirl behind him, steam and sparkles round him; one fair
+// lantern at the top left on a phone. Still (no bob, steam or twinkle) with reduced motion or __noFx. (The classmates
+// around the round table, the mystery dish and Jay riding past a window were the cover until 12/17.)
 function drawCover() {
-  $("cover-bg").src = artPath(D.ui.cover);
-  const cover = $("cover"), people = $("cover-people");
-  people.innerHTML = "";
+  const cover = $("cover"), pot = $("cover-pot");
   cover.classList.toggle("still", !fxOn() || reducedMotion());
-  const base = D.coverPersonHeight || 46;
-  for (const row of D.coverLayout || []) {
-    const look = `customer_${row.name}.png`;
-    const pose = D.ui.coverArt ? D.ui.coverArt.replace("{name}", artShortName(row.name)) : look;
-    // the poses are all drawn the same height, so the row's scale alone sets the size (the depth reads at once:
-    // back 0.7, middle 0.85, front 1); the older customer pictures use the classmates' own heights
-    const h = base * (row.scale ?? 1) * (D.ui.coverArt ? 1 : lookSize(look));
-    const fig = el("div", "cover-person");
-    Object.assign(fig.style, { height: h + "%", left: row.x + "%", top: (row.y - h) + "%", zIndex: row.z ?? 1 });
-    const img = uiImg(pose, row.flip ? "flip" : "");
-    img.alt = lookName(look) || "";
-    img.onerror = () => { // no pose: their customer picture; neither: they are left out
-      if (img.dataset.plain) return fig.remove();
-      img.dataset.plain = "1"; img.src = artPath(look);
-    };
-    img.onload = () => coverMask(img);
-    fig.appendChild(img);
-    people.appendChild(fig);
-  }
-  const dish = D.coverDish;
-  if (dish) { // under everyone
-    const fx = el("div", "cover-fx");
-    const steam = el("div", "cover-steam");
-    Object.assign(steam.style, { left: dish.x + "%", top: dish.y + "%" });
-    for (let i = 0; i < 3; i++) steam.appendChild(uiImg(D.ui.steam || "ui_steam.png", "s" + i));
-    fx.appendChild(steam);
-    const glow = el("div", "cover-glow"); // (a soft light breathing behind the "?" dish)
-    Object.assign(glow.style, { left: dish.x + "%", top: dish.y + "%" });
-    fx.appendChild(glow);
-    for (const [x, y] of dish.sparkles || []) {
-      const spark = el("span", "cover-spark");
-      Object.assign(spark.style, { left: x + "%", top: y + "%" });
-      spark.style.setProperty("--tw", (1.6 + Math.random() * 1.2).toFixed(2) + "s");
-      spark.style.setProperty("--tw-at", (-Math.random() * 3).toFixed(2) + "s");
-      fx.appendChild(spark);
-    }
-    people.prepend(fx);
-  }
-  if (!coverHover.on) { // the classmate under the mouse hops (only on what they are drawn, not their picture's box)
-    coverHover.on = true;
-    $("title-screen").addEventListener("pointermove", e => {
-      const fig = e.target.closest("button") ? null : coverPersonAt(e.clientX, e.clientY);
-      if (fig === coverHover.fig) return;
-      coverHover.fig = fig;
-      if (!fig || cover.classList.contains("still")) return;
-      const img = fig.querySelector("img");
-      img.classList.remove("hop"); void img.offsetWidth; img.classList.add("hop");
-    });
-    $("title-screen").addEventListener("animationend", e => e.target.classList.remove("hop"));
-  }
-  coverHops();
+  $("cover-bg").src = artPath(D.ui.coverBg || D.ui.sceneBg);
+  $("cover-lantern").src = artPath(D.ui.coverLantern || "ui_fair_lantern.png");
+  pot.innerHTML = "";
+  const steam = el("div", "cover-steam");
+  for (let i = 0; i < 3; i++) steam.appendChild(uiImg(D.ui.steam || "ui_steam.png", "s" + i));
+  const wok = D.ui.coverWok || D.ui.wokSide || "ui_wok_side.png";
+  const god = uiImg(D.ui.shrineGod || "ui_shrine_god.png", "cv-god");
+  god.alt = "";
+  pot.append(el("i", "cv-glow"), el("i", "cv-swirl"), el("b", "cv-q", "?"), steam, uiImg(wok, "cv-pan"), god, uiImg(wok, "cv-pan front"));
+  for (let i = 0; i < 5; i++) pot.appendChild(el("span", "cover-spark k" + i));
   const title = $("cover-title");
   title.textContent = "Weirdo Kitchen";
+  title.classList.remove("has-logo"); // (not "logo": the phone layout hides the top bar's .logo)
   if (D.ui.titleLogo) {
     const logo = uiImg(D.ui.titleLogo);
     logo.alt = "Weirdo Kitchen";
-    logo.onload = () => { title.textContent = ""; title.appendChild(logo); title.classList.add("logo"); };
+    logo.onload = () => { title.textContent = ""; title.appendChild(logo); title.classList.add("has-logo"); };
   }
-  const jay = D.coverJay;
-  if (jay && jay.window && D.ui.delivery) {
-    const [l, tp, r, b] = jay.window;
-    const win = el("div", "cover-window");
-    Object.assign(win.style, { left: l + "%", top: tp + "%", width: (r - l) + "%", height: (b - tp) + "%" });
-    win.style.setProperty("--every", (jay.every || 12) + "s");
-    win.appendChild(uiImg(D.ui.delivery));
-    people.appendChild(win);
-  }
-}
-
-const coverHover = { on: false, fig: null };
-// The classmates stand still and one of them hops now and then, never everyone moving at once (the user, 12/12 night);
-// none with reduced motion, none once the cover is gone.
-let coverHopTimer = 0, coverHopLast = null;
-function coverHops() {
-  clearTimeout(coverHopTimer);
-  const tick = () => {
-    if (!$("title-screen").classList.contains("gone") && !$("cover").classList.contains("still")) {
-      const figs = [...$("cover-people").querySelectorAll(".cover-person")].filter(f => f !== coverHover.fig && f !== coverHopLast);
-      const fig = figs[Math.floor(Math.random() * figs.length)];
-      if (fig) {
-        coverHopLast = fig;
-        const img = fig.querySelector("img");
-        img.classList.remove("hop"); void img.offsetWidth; img.classList.add("hop");
-      }
-    }
-    coverHopTimer = setTimeout(tick, 2200 + Math.random() * 1800);
-  };
-  coverHopTimer = setTimeout(tick, 1800);
-}
-const coverMasks = new WeakMap(); // cover picture -> where it is drawn (a small alpha map)
-function coverMask(img) {
-  try {
-    const w = 48, h = Math.max(1, Math.round(48 * img.naturalHeight / img.naturalWidth));
-    const c = document.createElement("canvas");
-    c.width = w; c.height = h;
-    const g = c.getContext("2d");
-    g.drawImage(img, 0, 0, w, h);
-    const d = g.getImageData(0, 0, w, h).data, a = new Uint8Array(w * h);
-    for (let i = 0; i < w * h; i++) a[i] = d[i * 4 + 3];
-    coverMasks.set(img, { w, h, a });
-  } catch (e) { /* a picture the page can't read back: its whole box counts */ }
-}
-function coverPersonAt(x, y) { // the front-most classmate drawn at this point of the screen
-  const figs = [...$("cover-people").querySelectorAll(".cover-person")]
-    .map((fig, i) => ({ fig, z: +fig.style.zIndex || 0, i })).sort((p, q) => q.z - p.z || q.i - p.i);
-  for (const { fig } of figs) {
-    const img = fig.querySelector("img"), r = img.getBoundingClientRect();
-    if (x < r.left || x > r.right || y < r.top || y > r.bottom) continue;
-    const m = coverMasks.get(img);
-    if (!m) return fig;
-    let u = (x - r.left) / r.width;
-    if (img.classList.contains("flip")) u = 1 - u;
-    const px = Math.min(m.w - 1, Math.floor(u * m.w)), py = Math.min(m.h - 1, Math.floor((y - r.top) / r.height * m.h));
-    if (m.a[py * m.w + px] > 100) return fig;
-  }
-  return null;
 }
 
 // ---------- title screen (the user, 12/12 night) ----------
@@ -8074,7 +7973,6 @@ function goHome() {
     hideDishTip();
     drawTitle();
     $("title-screen").classList.remove("gone");
-    coverHops();
   };
   homeWait = setInterval(go, 100);
   go();

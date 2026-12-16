@@ -1751,3 +1751,23 @@ cells show too (until now the pantry showed "…" alone).
 - 12/17, the user: "趣事按钮去哪里了". 柜台趣事 waited for the first talk of two or three heard, so in a new game (or before any
   talk) the collection page had no button. It is always there now; with nothing heard its card shows figTalkNone (点点柜台上的手办，
   它们聊过的趣事会记在这里。). test_figs 134 checks.
+- 12/17, the cover after the user's reference picture ("参考这个布局做封面 不需要有食材 但是要有锅子 都用现成的素材就行 logo在
+  参考图2"): a warm cream wall with a window's soft light, a honey wooden table across the bottom third (both drawn in
+  style.css), the logo on top (art/kitchen/ui_title_logo.png, the user's picture 2, `ui.titleLogo`), the kitchen's own wok
+  (ui_wok_side.png, `ui.coverWok`) on the table with its shadow, steam (ui_steam.png) and a soft "?" rising and four gold
+  sparkles; 继续营业 / 开始营业 as a red pill, the progress under it, 怎么玩 | 通关记录 | 新游戏 in one row (a column before),
+  the save note small in the bottom left corner (bottom centre on a phone). Upright phones: the same in a column, the table's
+  edge following the buttons, the logo halfway between the top and the steam; sideways: the computer's cover two thirds its
+  size. The classmates around the round table, the mystery dish and Jay riding past the window are no longer on the cover
+  (coverLayout, coverDish, coverJay removed from the data; ui.cover stays as the counter scene's fallback wall). The cover's
+  logo class is "has-logo": the phone layout hides the top bar's `.logo`, which hid the cover's logo too.
+- 12/17, the cover again after the user's second reference picture ("参考这个 但是不要人物，锅子出来的可以是包子神 都用现有的素材
+  搭建"; before it, "用灶台的那个锅 然后你文字啥的都居中一点" had put the kitchen's stove under the wok for a while): the counter
+  scene's own room (`ui.coverBg` = restaurant_counter_plain_wall.png: wooden frames, lanterns, steamers, the counter) instead
+  of the drawn wall and table; the logo on top; the kitchen's wok on the counter, the bowl in the middle of the screen, with
+  the bun God of Food (ui_shrine_god.png) rising out of it: the wok drawn twice, the bun between, the front copy cut along the
+  front half of the rim (an ellipse measured from the picture: centre 32% / 41.9%, 30% / 22.5%), so he sits inside; a golden
+  glow, a gently rocking golden swirl, steam, a soft "?" behind his shoulder, gold sparkles. No classmates, no foods. The
+  progress and the save note are light on the counter's dark wood, the save note centred under the buttons. Upright phones:
+  the room drawn as tall as the stage (its middle), one fair lantern (`ui.coverLantern`) at the top left; sideways: two thirds
+  of the computer's size. The stove version and the drawn wall/table/window are gone.

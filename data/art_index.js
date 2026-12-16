@@ -226,6 +226,7 @@ window.ART_DIRS = {
 "ui_stamps.png": "kitchen",
 "ui_steam.png": "kitchen",
 "ui_stove.png": "kitchen",
+"ui_title_logo.png": "kitchen",
 "ui_wok.png": "kitchen",
 "ui_wok_side.png": "kitchen",
 "xiaolong_disgust.png": "characters",

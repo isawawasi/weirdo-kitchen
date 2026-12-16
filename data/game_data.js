@@ -34,11 +34,15 @@ window.GAME_DATA = {
     awning: "ui_awning.png",
     lock: "ui_lock.png",
     cardBack: "ui_cardback.png",
-    // The title screen's background: the round-table room. The classmates and the title are drawn over it
-    // (coverLayout below), so the team can move people without redrawing the picture (UI brief 12/10).
+    // The round-table room, the cover's background until 12/17: now only the counter scene's back wall if sceneBg is missing.
     cover: "restaurant_round_table_background_v2.png",
-    // A drawn title logo for the cover, e.g. "title_logo.png" in art/. Empty: "Weirdo Kitchen" in the display font.
-    titleLogo: "",
+    // The cover (the user's second reference picture, 12/17, existing art only): the counter scene's room, the title logo (the
+    // user's picture), the kitchen's wok on the counter with the bun God of Food (shrineGod) rising out of it, and on a phone
+    // one fair lantern at the top left. No logo: "Weirdo Kitchen" in the display font.
+    coverBg: "restaurant_counter_plain_wall.png",
+    titleLogo: "ui_title_logo.png",
+    coverWok: "ui_wok_side.png",
+    coverLantern: "ui_fair_lantern.png",
     // Jay rides in on his scooter with every order (2026-12-04). Not a customer, so not "customer_".
     delivery: "delivery_jay.png",
     // Order slips (UI brief v5, Feier's chosen style): each order is a slip clipped with a clothespin to one red
@@ -176,46 +180,13 @@ window.GAME_DATA = {
     coverWallFraction: 0.45
   },
 
-  // The title screen, in layers (UI brief 12/10): ui.cover, then the ten classmates placed by this table,
-  // then the title and the Start button. One line per classmate; change the numbers to move people:
-  //   name  = the picture art/customer_<name>.png
-  //   x     = the middle of the classmate, in % of the screen's width from the left
-  //   y     = where the feet are, in % of the screen's height from the top
-  //   scale = 1 for the front row, smaller further back (with the old customer pictures each classmate's own
-  //           height, classmateSizes, is applied on top; the cover poses (ui.coverArt) are all drawn alike)
-  //   flip  = true to face the other way
-  //   z     = depth: 1 back, 2 middle, 3 front (front covers back)
-  coverPersonHeight: 46, // % of the screen's height for a front-row classmate (scale 1)
-  // UI brief v7 (15.1): the pictures are the reaction poses (ui.coverArt, cover_<short name>.png); everyone looks
-  // at the mystery dish, so the left side faces right and the right side faces left (flip). Back row behind the
-  // table's ends (~0.7), middle row beside it (~0.85), front row in the bottom corners (1; cut at the bottom only).
-  // The top ~20% (the title) and the bottom middle (Start) stay clear of faces.
-  // (flip: the poses of Yuchen, Sicheng, Fonda, Xiaolong, Feier face right; Boke, Ty, Max face left; Junyu and
-  // Jessie face right, so on the right side they are flipped)
-  coverLayout: [
-    { name: "yuchen_wang", x: 21,   y: 57, scale: 0.7,  flip: false, z: 1 },
-    { name: "sicheng",     x: 29,   y: 55, scale: 0.7,  flip: false, z: 1 },
-    { name: "boke",        x: 71,   y: 55, scale: 0.7,  flip: false, z: 1 },
-    { name: "ty",          x: 79,   y: 57, scale: 0.7,  flip: false, z: 1 },
-    { name: "fonda",       x: 11,   y: 76, scale: 0.85, flip: false, z: 2 },
-    { name: "xiaolong",    x: 32,   y: 81, scale: 0.85, flip: false, z: 2 },
-    { name: "max",         x: 68,   y: 81, scale: 0.85, flip: false, z: 2 },
-    { name: "junyu",       x: 89,   y: 76, scale: 0.85, flip: true,  z: 2 },
-    { name: "feier",       x: 8,    y: 104, scale: 1,   flip: false, z: 3 },
-    { name: "jessie",      x: 92,   y: 102, scale: 1,   flip: true,  z: 3 }
-  ],
-  // (15.1) the mystery dish on the cover: steam rises from (x, y) (% of the screen; the plate), and sparkles
-  // twinkle at the points in sparkles. null = a still cover.
-  coverDish: { x: 50.5, y: 40.5, sparkles: [[45, 16.5], [41.5, 24.5], [58.5, 23.5], [44.5, 33], [56, 34.5], [53.5, 11]] },
+  // (The cover's ten classmates around the round table (coverLayout), its mystery dish (coverDish) and Jay riding past a
+  // window (coverJay) went with the new cover of 12/17: the logo and the wok, ui.titleLogo / ui.coverWok.)
   // the short names the newer art files use (yuchen_wang -> yuchen_wait.png, cover_yuchen.png)
   classmateArtNames: { yuchen_wang: "yuchen" },
   // the names the game shows, where they differ from the picture's file name (the user, 12/12 night: "Fonda叫Fangda 然后
   // Yuchen Wang改为Yuchen"); the files, the faces and saved games keep the old file names
   classmateNames: { fonda: "Fangda", yuchen_wang: "Yuchen" },
-  // Optional: Jay on his scooter rides past a back window of the cover now and then. window = the part of
-  // ui.cover he is seen through [left, top, right, bottom] in % of the screen; every = seconds between rides.
-  // null = no Jay on the cover.
-  coverJay: { window: [85.2, 33.6, 92.2, 42.6], every: 12 },
 
   // The Temple Fair's figurines (the team's sheet of 12/15, tab 04_Temple_Fair: the fair is in the God of Food's shrine), in
   // their order on the collection shelf: the classmates (regular designs, FIGURINE_REGULAR_DESIGNS = 10; key = their picture

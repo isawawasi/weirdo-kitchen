@@ -34,11 +34,12 @@ SIZE_UI = {"ui_wok.png": 560, "ui_awning.png": 800, "ui_cardback.png": 420, "ui_
            # UI brief v5: order slips (shown 236 wide), their sheets (only pieces are shown), the stir-fry wok
            "ui_order_slip.png": 480, "ui_tasting_slip.png": 480, "icon_tasting.png": 128,  # (tasting requests, 12/13)
            "ui_clothespin.png": 160, "ui_order_string.png": 1100, "ui_stamps.png": 1100,
-           "ui_pen_marks.png": 700, "ui_wok_side.png": 520, "ui_flame.png": 420, "ui_steam.png": 260, "ui_smoke.png": 320,
+           "ui_pen_marks.png": 700, "ui_wok_side.png": 900,  # (the wok also stands on the cover, 560 wide, 12/17) "ui_flame.png": 420, "ui_steam.png": 260, "ui_smoke.png": 320,
            # UI brief v6: the panels as things (the wooden frame is stretched round whole panels; the shelf sheet's
            # board is shown 440 wide; the cubby 184; the stove 340; the tray about 600; the chalkboard 210x280)
            "panel_wood_frame.png": 640, "ui_market_shelf.png": 900, "ui_pantry_cubby.png": 300, "ui_stove.png": 520,
            "ui_dish_tray.png": 900, "ui_chalkboard.png": 420,
+           "ui_title_logo.png": 1200,  # the cover's logo (the user's picture, 12/17), shown up to 740 wide
            "ui_price_tag.png": 360,  # 14.4: the market's price tags, shown about 115 wide (a 9-slice)
            "ui_menu_paper.png": 900,  # UI brief v7 (14.16): the serve picker's and the payment card's paper (a 9-slice)
            # the God of Food's shrine (12/15): the shrine (shown up to 260 tall), the God of Food cut out of it for the 供奉 page
@@ -140,13 +141,24 @@ def convert(name):
         size = SIZE_UI.get(name, SIZE_CUSTOMER if name.startswith("customer_") or is_face(name)
                            else SIZE_POSE if name.startswith("cover_") else SIZE_FOOD)
         fmt, ext, opts, mime = "avif", "avif", AVIF_QUALITY, "image/avif"
-    key = hashlib.sha1(raw + f"{size}{fmt}{opts}".encode()).hexdigest()[:16]
+    key = hashlib.sha1(raw + f"{size}{fmt}{opts}even".encode()).hexdigest()[:16]
     out = os.path.join(CACHE, f"{key}.{ext}")
     if not os.path.exists(out):
-        subprocess.run(["sips", "-Z", str(size), "-s", "format", fmt, "-s", "formatOptions", opts, src, "--out", out],
+        # Both sides even (12/17): Chrome showed nothing for some of sips' AVIF pictures with an odd side (the cover's logo
+        # at 1200 x 519, the fair's awning at 1600 x 533; 1200 x 520 shows), while it still knew their size, so nothing
+        # failed visibly. The longest side is `size` (never enlarged), each side rounded down to an even number.
+        w, h = picture_size(src)
+        f = min(1.0, size / max(w, h))
+        w2, h2 = max(2, round(w * f) // 2 * 2), max(2, round(h * f) // 2 * 2)
+        subprocess.run(["sips", "-z", str(h2), str(w2), "-s", "format", fmt, "-s", "formatOptions", opts, src, "--out", out],
                        check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     with open(out, "rb") as f:
         return mime, f.read()
+
+
+def picture_size(path):
+    r = subprocess.run(["sips", "-g", "pixelWidth", "-g", "pixelHeight", path], check=True, capture_output=True, text=True).stdout
+    return int(re.search(r"pixelWidth: (\d+)", r).group(1)), int(re.search(r"pixelHeight: (\d+)", r).group(1))
 
 
 def fonts_css():
