@@ -1771,3 +1771,24 @@ cells show too (until now the pantry showed "…" alone).
   progress and the save note are light on the counter's dark wood, the save note centred under the buttons. Upright phones:
   the room drawn as tall as the stage (its middle), one fair lantern (`ui.coverLantern`) at the top left; sideways: two thirds
   of the computer's size. The stove version and the drawn wall/table/window are gone.
+- 12/17, the testers' table "尚未解决的游戏问题" (GDD p.41, 39 edge cases) — fixed, with test_stuck (24 checks; 14 fail on the old code):
+  P0 a dish the Flavor Infuser made right seemed refused when merged (readyBestQ lost `extraTastes`: now `readyCandidates`, each
+  dish and each merge with either added taste); P0 a ready dish merged up with freshly cooked ones was only tried one star
+  short with one dish (now `canMakeDish` adds up the ready dishes below the stars wanted as 2^q units and costs the rest as
+  the dishes the missing units' binary digits say, `starsCost` placing owned items tier by tier, merging smaller ones, buying
+  the rest); P0 the Ingredient Converter (`converterTrades`) and the infuser (`infuserReady`/`infusedFor`) are tried before a
+  loss; P0 at 87/88 (every food unlocked) the game does not end while the last recipes' foods are affordable (`canFinishMenu`;
+  cooking it wins); these say so once a day in a toast (`stuckToolHint` / `stuckMenuHint`); P1 buying a figurine checks the day
+  at once (the loss waited for a reload); P1 the lucky bag leaves out the Inspiration Juice when no food has a wrong pair left
+  to rule out (`juiceTargets`; 252 in 500 draws before) and the Recipe Lens with no recipe left among the unlocked foods.
+- 12/17, the user: "取消免费兜底": `D.emergencyRescue = false` in data/game_data.js turns the once-a-day emergency rescue off
+  whatever the Economy sheet says (FREE_FALLBACK_ENABLED is still 1 there; test_smooth switches it on to check it still works).
+- 12/17, English: 继续营业 is "Keep the kitchen going" (smaller on an upright phone); "dearer" → "more expensive".
+- 12/17, the user: "合照上面的northeastern的logo相关的去掉吧": both class photos edited (originals kept outside the project): the
+  projector's "Northeastern University" and the red banner's paw on the figurine photo, the podium's sign and the "N" street
+  banners on the classmates' photo, painted out with the colours around them (a canvas script; nothing new drawn).
+- 12/17: English "rule out" → "cross out" everywhere (the Juicer/Juice lines and buttons, "Crossed out ✗" on the wok, the
+  recipe book's list); it fits on the computer and the phone. The 合成升星 tip (the user's copy) came only with the first food
+  bought, and a game starts with 3 of each food: now also after a cook and when a customer wants 2★ or more, whichever comes
+  first (`mergeTipWhenUseful`), pointing at the pantry or, on a phone showing the market, the Pantry tab; English "Double-click
+  (or double-tap)". test_stuck 27 checks.

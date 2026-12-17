@@ -1944,6 +1944,8 @@ html[lang="en"] #stage.portrait.roomy .serve-stamp:not(.merge) .stamp-text { fon
 #stage.portrait .cover-steam img.s1 { left: 92px; }
 #stage.portrait #title-screen .title-actions { bottom: 7%; gap: 12px; }
 #stage.portrait #title-screen .title-actions #start-btn { min-width: 460px; font-size: 50px; padding: 14px 56px; }
+/* (English runs longer: "Keep the kitchen going", the user 12/17, fits the phone with room either side) */
+html[lang="en"] #stage.portrait:not(.land) #title-screen .title-actions #start-btn { font-size: 42px; padding: 14px 36px; letter-spacing: 1px; }
 #stage.portrait #title-progress { font-size: 27px; }
 #stage.portrait #title-screen .title-row { gap: 12px; }
 #stage.portrait #title-screen .title-row .btn { min-width: 0; width: 208px; font-size: 28px; padding: 12px 10px; }

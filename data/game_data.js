@@ -250,6 +250,9 @@ window.GAME_DATA = {
   },
 
   counterSlotsFallback: 3, // only used if COUNTER_CAPACITY is missing from the Economy sheet
+  // The once-a-day emergency rescue (free foods just before a loss, the Economy sheet's FREE_FALLBACK_*): off (the user,
+  // 12/17: "取消免费兜底"), whatever the sheet says. true = as the sheet says.
+  emergencyRescue: false,
 
   // Customer types. Budgets come from the Economy sheet (<KEY>_BUDGET); "key" is the prefix used
   // there. Each arriving customer looks like a random classmate (art/customer_<name>.png); "art" is

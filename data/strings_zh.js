@@ -124,6 +124,8 @@ window.STRINGS_ZH = {
   refreshCost: "{n} 金币",
   refreshTitle: "请 {name} 离开，换一位点单不一样的新客人（{cost}）。每天第一次免费，之后每次更贵。",
   swapHint: "现在卖不出去了：点客人身上的 ↻ 换一位新客人。",
+  stuckToolHint: "还有办法：试试食神神龛里的「{name}」。",
+  stuckMenuHint: "菜谱只差最后 {n} 道了：做出来就通关！",
   rollResult: "{n} → {name}",
   rollLocked: "{n} → {name}还没开放，重掷……",
   shop: "今日市场",
