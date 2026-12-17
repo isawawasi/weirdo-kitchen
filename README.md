@@ -1907,3 +1907,31 @@ cells show too (until now the pantry showed "…" alone).
   - measured with the CPU slowed 4x in a phone window: a move's refresh 15.5 -> 12.1 ms (the pantry's fit 6.6 -> 3.1 ms),
     long tasks 116 (8.3 s) -> 43 (3.1 s) over 57 days of play, saves written 1517 -> 154 times; on a Mac the worst refresh
     75 -> 14 ms. test_speed (test only) checks all of it; every other suite passes.
+- 12/17 night, the user on what a browser that can't show AVIF sees: "还是要显示原图 不能穿模 或者是显示文字". Testing
+  it (Chrome with AVIF switched off; the AVIF files broken; every small copy failing to download) found what they feared: a
+  food whose small copy failed was swapped for its original and then, all the same, for `artEl`'s coloured stand-in with its
+  name (its own onerror ran after the swap) and stayed so for that food; the panels' frames, the figurines' silhouettes and
+  the customers' shadows (pictures used from CSS, no error event) went blank; a failed diner background fell back to the
+  drawn wall; and the first visit reloaded once. Now:
+  - `artFormat` decides before the game starts (`init` waits for it, a few ms the first time): a 4 x 4 see-through AVIF made
+    by the same encoder is drawn and its pixels read back; a browser that can't show it right gets the originals from the
+    first picture on, with no reload. Kept as wk_avif = "1|" or "0|" + the browser's name (an updated browser is asked
+    again; no answer within 1.5 s = the originals that time, asked again next time).
+  - a copy that fails all the same is swapped for its original and not used again (`smallFailed`): the page's listener runs
+    before the picture's own onerror (`artRetry`, then `stopImmediatePropagation`), so the stand-in with the name is only for
+    a missing original, as before; the <img> stays hidden while its original loads (`data-art-wait`). Pictures used from CSS
+    go through `artCss` (tried once on the side; the original if the copy fails). Images not on the page (the diner
+    background, the cover wall, the round faces in 厨房回忆) retry the original before their own fallback.
+  - until a small copy has loaded once, an <img> given it (`setArt`, used wherever a picture goes into an <img>) is hidden
+    (`data-art-wait`, taken off when it loads); it shows nothing while loading anyway, and a copy seen once shows at once
+    from then on. Without this a failed copy was drawn broken for a frame or two before its error event. (Tried first: a
+    stylesheet listing the copies not seen yet; rewriting it each time a picture loaded meant more long tasks on a slowed
+    phone, 41-56 against 31-47 over 57 days.) `artCss` does nothing more for a copy already seen loaded.
+  - food pictures carry their name as aria-label instead of alt text: Chrome draws a failed picture's alt text in a box
+    shrunk to the text.
+  - checked in a real-time headless Chrome, title -> kitchen -> fair -> figurines, every frame watched: in all three failure
+    cases (10 runs) no reload, no stand-in with a name, no broken picture in any frame, every picture the original; normally
+    every picture still the small copy. Same in a phone window. test_speed (now 12 checks, five window sizes) and the other
+    suites pass; test pages set wk_avif so the game starts at once there. No cost in play: with the CPU slowed 4x in a phone
+    window, 57 days, three rounds side by side, long tasks 25.3 against 26.0 before, 1.77 s against 1.80 s, a refresh
+    10.25 ms against 10.14 ms.

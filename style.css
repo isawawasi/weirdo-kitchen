@@ -3,6 +3,9 @@
    then the pantry right under it; right = the diner (customers behind the counter, ready dishes on the
    countertop in front of them), with the wok and a short "today" box below. Spacing is on an 8px grid.
    Color: paper and wood everywhere; red and gold only for things you can click and key info. */
+/* a picture whose smaller copy hasn't shown yet: loading for the first time (js/game.js setArt), or failed and its original
+   loading (artRetry); its place kept, nothing broken shown */
+img[data-art-wait] { visibility: hidden !important; }
 :root {
   --paper: #F7EEDC;
   --paper-2: #EFE1C6;

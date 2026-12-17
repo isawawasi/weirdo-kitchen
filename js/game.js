@@ -176,46 +176,131 @@ function recipeTastes(r) { return [...new Set(r.ingredients.map(i => D.ingredien
 // tools/organize_art.py: the pictures are sorted into folders since 12/17), else art/<file>
 // Smaller copies of the pictures (12/17 night, the team's note on lag: the 252 PNGs are 68 MB): data/art_small.js
 // (tools/build_small_art.py) lists for each picture a copy shrunk to the size the game shows it at (AVIF; the backgrounds
-// JPEG). A browser that can't show AVIF gets the originals: it is found out once (a tiny AVIF picture; then remembered in
-// localStorage, "wk_avif") and the page loads again that first time; a copy that fails all the same in an <img> is swapped
-// for its original (the listener below).
-const ART_SMALL = (() => {
-  const map = window.ART_SMALL;
-  if (!map || window.EMBEDDED_ART || !Object.keys(map).length) return null;
+// JPEG). They are used only where they show; anywhere else the original shows (the user, 12/17 night: "还是要显示原图
+// 不能穿模 或者是显示文字"):
+//  - before the game starts (artFormat; init waits for it), a tiny see-through AVIF made the same way is drawn and its
+//    pixels read back; a browser that can't show it right gets the originals from the first picture on, with no reload.
+//    The answer is kept in localStorage ("wk_avif", with the browser's name, so an updated browser is asked again);
+//  - a copy that fails all the same (a lost download, a picture this browser can't decode) is swapped for its original and
+//    not used again (smallFailed): an <img> stays hidden meanwhile (data-art-wait, style.css), so there is never a broken
+//    picture, its alt text, or artImg's coloured stand-in with the food's name (that one is only for a missing original);
+//    a picture used from CSS (no error event there) is tried once on the side (artCss).
+const ART_SMALL = window.ART_SMALL && !window.EMBEDDED_ART && Object.keys(window.ART_SMALL).length ? window.ART_SMALL : null;
+let artSmallOn = false; // (artFormat decides it before init)
+const smallFailed = new Set(); // pictures whose smaller copy didn't load: their originals from then on
+function artFormat(start) {
+  if (!ART_SMALL) return start();
+  const ua = navigator.userAgent;
   let known = null;
   try { known = localStorage.getItem("wk_avif"); } catch (e) { known = null; }
-  if (known === "0") return null;
-  if (known !== "1") {
-    const probe = new Image();
-    const found = ok => {
-      let kept = false;
-      try { localStorage.setItem("wk_avif", ok ? "1" : "0"); kept = true; } catch (e) { kept = false; }
-      if (!ok && kept) location.reload();
-    };
-    probe.onload = () => found(probe.naturalWidth > 0);
-    probe.onerror = () => found(false);
-    probe.src = "data:image/avif;base64,AAAAIGZ0eXBhdmlmAAAAAE1pUHJhdmlmbWlhZm1pZjEAAAEhbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAAAAAAAkZGluZgAAABxkcmVmAAAAAAAAAAEAAAAMdXJsIAAAAAEAAAAOcGl0bQAAAAAAAQAAACNpaW5mAAAAAAABAAAAFWluZmUCAAAAAAEAAGF2MDEAAAAAgWlwcnAAAABgaXBjbwAAABNjb2xybmNseAACAAIABoAAAAAMY2xsaQDLAEAAAAAUaXNwZQAAAAAAAAACAAAAAgAAAAlpcm90AAAAABBwaXhpAAAAAAMICAgAAAAMYXYxQ4EADAAAAAAZaXBtYQAAAAAAAAABAAEGgQIDBYaEAAAAHmlsb2MAAAAARAAAAQABAAAAAQAAAVEAAAAmAAAAAW1kYXQAAAAAAAAANhIACgwAAAAABn/8CBAQNCAyFBABkgAIIIIgAGjTBnfTPiLRD37I";
-  }
-  return map;
-})();
+  if (known === "1|" + ua || known === "0|" + ua) { artSmallOn = known[0] === "1"; return start(); }
+  let started = false;
+  const decide = (ok, keep) => {
+    if (keep) { try { localStorage.setItem("wk_avif", (ok ? "1|" : "0|") + ua); } catch (e) { /* (asked again next time) */ } }
+    if (started) return;
+    started = true;
+    artSmallOn = ok;
+    start();
+  };
+  const probe = new Image();
+  probe.onload = () => {
+    let ok = probe.naturalWidth === 4 && probe.naturalHeight === 4;
+    try { // (4 x 4: the left half see-through, the right half red)
+      const c = document.createElement("canvas");
+      c.width = c.height = 4;
+      const g = c.getContext("2d");
+      g.drawImage(probe, 0, 0);
+      const px = g.getImageData(0, 0, 4, 4).data, at = (x, y) => px.slice((y * 4 + x) * 4, (y * 4 + x) * 4 + 4);
+      const clear = at(0, 1), red = at(3, 1);
+      ok = ok && clear[3] < 64 && red[3] > 192 && red[0] > 160 && red[1] < 96;
+    } catch (e) { /* (no canvas to read: the size alone) */ }
+    decide(ok, true);
+  };
+  probe.onerror = () => decide(false, true);
+  setTimeout(() => decide(false, false), 1500); // (no answer: the originals this time, asked again next time)
+  probe.src = "data:image/avif;base64,AAAAIGZ0eXBhdmlmAAAAAE1pUHJhdmlmbWlhZm1pZjEAAAG3bWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAAAAAAAkZGluZgAAABxkcmVmAAAAAAAAAAEAAAAMdXJsIAAAAAEAAAAOcGl0bQAAAAAAAQAAADhpaW5mAAAAAAACAAAAFWluZmUCAAAAAAEAAGF2MDEAAAAAFWluZmUCAAABAAIAAGF2MDEAAAAAGmlyZWYAAAAAAAAADmF1eGwAAgABAAEAAADaaXBycAAAALFpcGNvAAAAE2NvbHJuY2x4AAIAAgAGgAAAAAxjbGxpAMsAQAAAABRpc3BlAAAAAAAAAAQAAAAEAAAACWlyb3QAAAAAEHBpeGkAAAAAAwgICAAAAA5waXhpAAAAAAEIAAAAN2F1eEMAAAAAdXJuOm1wZWc6aGV2YzoyMDE1OmF1eGlkOjEAAAAADAAAAAhOAaUEAAH+QAAAAAxhdjFDgQAMAAAAAAxhdjFDgQAcAAAAACFpcG1hAAAAAAAAAAIAAQaBAgMFiIQAAgUDBoeJhAAAACxpbG9jAAAAAEQAAAIAAQAAAAEAAAHnAAAALgACAAAAAQAAAhUAAAAkAAAAAW1kYXQAAAAAAAAAYhIACgwAAAAAj5//AgQEDQgyHBABogAYYYYoQbJEpm4A9/GS/y1seDacV7AsU9wSAAoJAAAAAI+f/wVAMhUQAY4AIIoKb2tG7DdqNzxjW+9t2lo=";
+}
 function artPath(file) {
   if (window.EMBEDDED_ART && window.EMBEDDED_ART[file]) return window.EMBEDDED_ART[file];
-  if (ART_SMALL && ART_SMALL[file]) return "art/" + ART_SMALL[file].split("/").map(encodeURIComponent).join("/");
+  if (artSmallOn && ART_SMALL[file] && !smallFailed.has(file)) return smallPath(file);
   return artOriginal(file);
 }
+function smallPath(file) { return "art/" + ART_SMALL[file].split("/").map(encodeURIComponent).join("/"); }
 function artOriginal(file) {
   const dir = window.ART_DIRS && window.ART_DIRS[file];
   return "art/" + (dir ? dir.split("/").map(encodeURIComponent).join("/") + "/" : "") + file.split("/").map(encodeURIComponent).join("/");
 }
-if (ART_SMALL) {
-  let back = null; // (a copy's address -> its picture)
-  document.addEventListener("error", e => {
-    const img = e.target;
-    if (!img || img.tagName !== "IMG" || !img.src.includes("/art/small/")) return;
-    if (!back) back = new Map(Object.keys(ART_SMALL).map(k => [new URL(artPath(k), location.href).href, k]));
-    const name = back.get(img.src);
-    if (name) img.src = artOriginal(name);
-  }, true);
+// the picture whose smaller copy is at `src` (a full address), marked as failed; null if `src` is not a smaller copy
+let smallBack = null;
+function smallLost(src) {
+  if (!artSmallOn || !src || !src.includes("/art/small/")) return null;
+  if (!smallBack) smallBack = new Map(Object.keys(ART_SMALL).map(k => [new URL(smallPath(k), location.href).href, k]));
+  const name = smallBack.get(src);
+  if (name) smallFailed.add(name);
+  return name || null;
+}
+// A picture (an <img> or an Image()) whose smaller copy failed: hidden until its original has loaded. False if it wasn't
+// a smaller copy (then the caller's own fallback, as before).
+function artRetry(img) {
+  const name = smallLost(img.src);
+  if (!name) return false;
+  img.setAttribute("data-art-wait", "");
+  img.addEventListener("load", () => img.removeAttribute("data-art-wait"), { once: true });
+  img.src = artOriginal(name);
+  return true;
+}
+// Until a smaller copy has loaded once, an <img> given it (setArt) is hidden (a picture still loading shows nothing anyway),
+// so a copy that fails is never drawn broken in the frame before its error event reaches artRetry; a copy seen once shows
+// at once from then on. (A mark on the picture itself: a stylesheet listing the copies not seen yet restyled the whole
+// page each time one loaded.)
+const smallSeenSet = new Set(); // smaller copies' paths (as artPath gives them) seen loaded
+function smallSeen(path) { if (path) smallSeenSet.add(path); }
+function setArt(img, file) {
+  const path = artPath(file);
+  if (artSmallOn && path.startsWith("art/small/") && !smallSeenSet.has(path)) img.setAttribute("data-art-wait", "");
+  else if (img.hasAttribute("data-art-wait")) img.removeAttribute("data-art-wait");
+  img.src = path;
+}
+document.addEventListener("load", e => {
+  const img = e.target;
+  if (!img || img.tagName !== "IMG") return;
+  smallSeen(img.getAttribute("src"));
+  if (img.hasAttribute("data-art-wait")) img.removeAttribute("data-art-wait");
+}, true);
+// every <img> on the page: before its own onerror, which is for a missing original (artImg's stand-in, a face's plain picture)
+document.addEventListener("error", e => {
+  const img = e.target;
+  if (img && img.tagName === "IMG" && artRetry(img)) e.stopImmediatePropagation();
+}, true);
+// A picture used from CSS (`prop` of `style`, e.g. "background-image" or "--pic"): set now; if its smaller copy turns out
+// not to load (tried once per picture), its original instead, unless something else was set there since.
+const smallChecks = new Map(); // picture -> Promise of whether its smaller copy loads (only while that is not known yet)
+const cssArtSet = new WeakMap(); // style -> { prop: the url artCss set there last, while its check is pending }
+function artCss(style, prop, file) {
+  const path = artPath(file), url = `url("${path}")`;
+  style.setProperty(prop, url);
+  let m = cssArtSet.get(style);
+  if (m) m[prop] = url; // (a newer picture here: an older check still pending must not replace it)
+  // (nothing more for an original, or a copy already seen loaded: the usual case, e.g. every sprite after the first)
+  if (!artSmallOn || !path.startsWith("art/small/") || smallSeenSet.has(path)) return;
+  let check = smallChecks.get(file);
+  if (!check) {
+    check = new Promise(done => {
+      const im = new Image();
+      im.onload = () => { if (im.naturalWidth > 0) smallSeen(path); done(im.naturalWidth > 0); };
+      im.onerror = () => done(false);
+      im.src = path;
+    });
+    smallChecks.set(file, check);
+  }
+  if (!m) cssArtSet.set(style, m = {});
+  m[prop] = url;
+  check.then(ok => {
+    smallChecks.delete(file);
+    if (ok) return;
+    smallFailed.add(file);
+    if (m[prop] === url) style.setProperty(prop, `url("${artOriginal(file)}")`);
+  });
 }
 
 let nextId = 1;
@@ -249,10 +334,12 @@ function artEl(file, label, color, qualityIdx = 0, opaque = false) {
     showPlaceholder();
   } else {
     const img = document.createElement("img");
-    img.src = artPath(file);
-    img.alt = label;
+    setArt(img, file);
+    // (the name for screen readers only: a picture that fails draws its alt text instead, in a box shrunk to the text)
+    img.alt = "";
+    img.setAttribute("aria-label", label);
     img.draggable = false;
-    img.onerror = () => { missingArt.add(file); showPlaceholder(); };
+    img.onerror = () => { if (artRetry(img)) return; missingArt.add(file); showPlaceholder(); };
     box.appendChild(img);
     addStars();
   }
@@ -305,7 +392,7 @@ function fitArt(box) {
 }
 function uiImg(file, cls = "") {
   const img = document.createElement("img");
-  img.src = artPath(file); img.alt = ""; img.draggable = false;
+  setArt(img, file); img.alt = ""; img.draggable = false;
   if (cls) img.className = cls;
   return img;
 }
@@ -1453,8 +1540,8 @@ function setFace(node, c, mood) { // swap the customer's picture for one of thei
   const img = node && node.querySelector(".body .art img");
   if (!img || !c) return;
   // the counter's shadow on them is masked by their picture (style.css --pic), so it follows the face
-  const use = file => { img.src = artPath(file); node.style.setProperty("--pic", `url("${artPath(file)}")`); };
-  img.onerror = () => { img.onerror = null; use(c.look); };
+  const use = file => { setArt(img, file); artCss(node.style, "--pic", file); };
+  img.onerror = () => { if (artRetry(img)) return; img.onerror = null; use(c.look); };
   use(faceFile(c.look, mood));
 }
 // How big a classmate's picture is drawn (data/game_data.js classmateSizes), so heights differ.
@@ -3246,13 +3333,16 @@ function memoCard(label, cls) {
 // 12/14: "只保留人脸", Ty's light bulb showed in the tasting request's card, then "Yes, use it there" for 厨房回忆 too);
 // their plain picture if the face is missing, and anyone not listed there, keep the usual crop (style.css)
 function memoAvatar(look, cls = "memo-ava") {
-  const a = el("span", cls), file = faceFile(look, "happy"), face = artPath(file);
-  a.style.backgroundImage = `url("${face}")`;
+  const a = el("span", cls), file = faceFile(look, "happy");
+  artCss(a.style, "background-image", file);
   const crop = file !== look && (D.classmateFaces || {})[classmateKey(look)];
   if (crop) cropToFace(a, crop);
   const probe = new Image();
-  probe.onerror = () => { a.style.backgroundImage = `url("${artPath(look)}")`; a.style.backgroundSize = a.style.backgroundPosition = ""; };
-  probe.src = face;
+  probe.onerror = () => {
+    if (artRetry(probe)) return; // (its smaller copy failed: artCss shows the original face)
+    artCss(a.style, "background-image", look); a.style.backgroundSize = a.style.backgroundPosition = "";
+  };
+  probe.src = artPath(file);
   return a;
 }
 // The background of a round picture set so that the face's middle (crop.x, crop.y: parts of the picture's width and
@@ -4659,7 +4749,7 @@ function drawOfferDone(page) {
   ring.append(el("i", "offer-oval"), el("i", "offer-rays"), el("i", "offer-cloud c1"), el("i", "offer-cloud c2"), el("i", "offer-cloud c3"));
   for (let k = 0; k < 7; k++) ring.appendChild(fsStar("offer-spark s" + k));
   const pic = uiImg(g || D.ui.shrine, "offer-god-pic"), cloud = el("i", "offer-god-cloud");
-  pic.alt = t("shrineTitle");
+  pic.setAttribute("aria-label", t("shrineTitle")); // (alt stays "": see artEl)
   cloud.innerHTML = OFFER_CLOUD_SVG; // (he sits on a cloud, as in the user's picture)
   god.append(pic, cloud);
   const given = el("span", "offer-done-given"), [a, b] = t("offerDoneGiven", { n: "\u0001" }).split("\u0001");
@@ -5347,14 +5437,14 @@ function figArt(f, cls = "", dark = false) {
     box.textContent = "";
     const look = `customer_${f.key}.png`, pose = D.ui.coverArt ? D.ui.coverArt.replace("{name}", artShortName(f.key)) : look;
     const img = uiImg(pose, "fig-pose");
-    img.onerror = () => { if (img.dataset.plain) return; img.dataset.plain = "1"; img.src = artPath(look); };
+    img.onerror = () => { if (artRetry(img) || img.dataset.plain) return; img.dataset.plain = "1"; setArt(img, look); };
     box.append(el("i", "fig-base"), img);
   };
   if (f.art && dark) {
     // (one not owned: a soft tan silhouette of its picture, the user's picture of 12/16)
-    const sil = el("i", "fig-sil"), url = `url("${artPath(f.art)}")`;
-    sil.style.webkitMaskImage = url;
-    sil.style.maskImage = url;
+    const sil = el("i", "fig-sil");
+    artCss(sil.style, "-webkit-mask-image", f.art);
+    artCss(sil.style, "mask-image", f.art);
     if (f.drop) sil.style.translate = `0 ${f.drop}%`;
     box.appendChild(sil);
   } else if (f.art) {
@@ -6263,7 +6353,7 @@ function classPhoto(canSwitch = true) {
   const box = el("div", "class-photo");
   const pictures = D.ui.classPhotos;
   const image = uiImg(pictures[0][0], "class-photo-bg");
-  image.alt = t(pictures[0][1]);
+  image.setAttribute("aria-label", t(pictures[0][1])); // (alt stays "": see artEl)
   box.appendChild(image);
   gallery.appendChild(box);
   if (canSwitch) {
@@ -6273,8 +6363,8 @@ function classPhoto(canSwitch = true) {
       button.type = "button";
       button.setAttribute("aria-pressed", String(index === 0));
       button.onclick = () => {
-        image.src = artPath(file);
-        image.alt = t(key);
+        setArt(image, file);
+        image.setAttribute("aria-label", t(key));
         for (const choice of buttons) {
           choice.setAttribute("aria-pressed", String(choice === button));
         }
@@ -7635,13 +7725,13 @@ function createGuest(c, slot) {
   const ct = D.customerTypes[c.type];
   const node = el("div", "guest walking");
   node.style.left = doorX() + "%";
-  node.style.setProperty("--pic", `url("${artPath(c.look)}")`); // for the counter's shadow on them (style.css)
+  artCss(node.style, "--pic", c.look); // for the counter's shadow on them (style.css)
   placeGuest(node, c);
   const body = el("div", "body");
   body.appendChild(artEl(c.look, typeName(c.type), ct.color, 0, !lookName(c.look)));
   node.append(body);
   setFace(node, c, "wait"); // UI brief v7 (15.2): the waiting face; the others are loaded now so they swap at once
-  for (const mood of ["happy", "disgust"]) { const pre = new Image(); pre.src = artPath(faceFile(c.look, mood)); }
+  for (const mood of ["happy", "disgust"]) { const pre = new Image(); pre.onerror = () => smallLost(pre.src); pre.onload = () => smallSeen(pre.getAttribute("src")); pre.src = artPath(faceFile(c.look, mood)); }
   makeDropTarget(node, d => d.kind === "dish", d => dropServe(c.id, d.id), d => markMatch(slipNodes.get(c.id), c, d));
   return node;
 }
@@ -7660,13 +7750,14 @@ function createGuest(c, slot) {
 const slipNodes = new Map(); // customer id -> slip node
 function spriteStyle(name) {
   const s = D.ui.sprites[name], [W, H] = D.ui.sheetSizes[s.sheet], [x, y, w, h] = s.rect;
-  return { backgroundImage: `url("${artPath(D.ui[s.sheet])}")`, backgroundRepeat: "no-repeat",
+  return { backgroundRepeat: "no-repeat",
     backgroundSize: `${W / w * 100}% ${H / h * 100}%`,
     backgroundPosition: `${w < W ? x / (W - w) * 100 : 0}% ${h < H ? y / (H - h) * 100 : 0}%` };
 }
 function sprite(name, cls) {
   const n = el("span", "sprite " + (cls || ""));
   Object.assign(n.style, spriteStyle(name));
+  artCss(n.style, "background-image", D.ui[D.ui.sprites[name].sheet]);
   return n;
 }
 // a rubber stamp: the red stamp art (tinted to another hue if given) with words on it
@@ -7976,7 +8067,7 @@ function loadSceneArt() {
       if (slipNodes.has(id)) slipNodes.get(id).style.left = slotX(slot) + "%";
     }
   };
-  bg.onerror = loadCoverWall;
+  bg.onerror = () => { if (!artRetry(bg)) loadCoverWall(); }; // (a smaller copy that failed: the original, not the drawn wall)
   if (D.ui.sceneBg) bg.src = artPath(D.ui.sceneBg); else loadCoverWall();
 }
 function loadCoverWall() {
@@ -7991,6 +8082,7 @@ function loadCoverWall() {
     $("scene-counter").style.top = wall.style.height;
     wall.classList.add("has-art");
   };
+  img.onerror = () => artRetry(img);
   img.src = artPath(D.ui.cover);
 }
 
@@ -8210,12 +8302,12 @@ function applyPanelArt() {
   const style = $("stage").style;
   for (const [name, key] of [["--panel-frame", "panelFrame"], ["--tray-art", "dishTray"],
     ["--chalkboard", "chalkboard"], ["--price-tag", "priceTag"], ["--order-slip", "orderSlip"], ["--menu-paper", "menuPaper"]]) {
-    if (D.ui[key]) style.setProperty(name, `url("${artPath(D.ui[key])}")`);
+    if (D.ui[key]) artCss(style, name, D.ui[key]);
   }
-  if (D.ui.stove) $("stove-img").src = artPath(D.ui.stove);
-  if (D.ui.tastingIcon && $("tasting-status-icon")) $("tasting-status-icon").src = artPath(D.ui.tastingIcon);
-  if (D.ui.shrine && $("shrine-icon")) $("shrine-icon").src = artPath(D.ui.shrine); // (the shrine's two buttons, 12/15)
-  if (D.ui.shrine && $("shrine-spot-img")) $("shrine-spot-img").src = artPath(D.ui.shrine);
+  if (D.ui.stove) setArt($("stove-img"), D.ui.stove);
+  if (D.ui.tastingIcon && $("tasting-status-icon")) setArt($("tasting-status-icon"), D.ui.tastingIcon);
+  if (D.ui.shrine && $("shrine-icon")) setArt($("shrine-icon"), D.ui.shrine); // (the shrine's two buttons, 12/15)
+  if (D.ui.shrine && $("shrine-spot-img")) setArt($("shrine-spot-img"), D.ui.shrine);
   $("stage").classList.toggle("framed", !!D.ui.panelFrame);
   $("stage").classList.toggle("tag-art", !!D.ui.priceTag);
 }
@@ -8415,11 +8507,11 @@ function initStaticText() {
     b.setAttribute("aria-label", t("langLabel"));
     b.title = t("langLabel");
   }
-  $("coin-icon").src = artPath(D.ui.coin);
-  $("wok-img").src = artPath(D.ui.wokSide || D.ui.wok);
-  $("flame-img").src = artPath(D.ui.flame);
-  document.querySelectorAll("#steam img").forEach(img => { img.src = artPath(D.ui.steam); });
-  $("awning-img").src = artPath(D.ui.awning);
+  setArt($("coin-icon"), D.ui.coin);
+  setArt($("wok-img"), D.ui.wokSide || D.ui.wok);
+  setArt($("flame-img"), D.ui.flame);
+  document.querySelectorAll("#steam img").forEach(img => setArt(img, D.ui.steam));
+  setArt($("awning-img"), D.ui.awning);
 }
 
 function init() {
@@ -8493,8 +8585,8 @@ function init() {
 function drawCover() {
   const cover = $("cover"), pot = $("cover-pot");
   cover.classList.toggle("still", !fxOn() || reducedMotion());
-  $("cover-bg").src = artPath(D.ui.coverBg || D.ui.sceneBg);
-  $("cover-lantern").src = artPath(D.ui.coverLantern || "ui_fair_lantern.png");
+  setArt($("cover-bg"), D.ui.coverBg || D.ui.sceneBg);
+  setArt($("cover-lantern"), D.ui.coverLantern || "ui_fair_lantern.png");
   pot.innerHTML = "";
   const steam = el("div", "cover-steam");
   for (let i = 0; i < 3; i++) steam.appendChild(uiImg(D.ui.steam || "ui_steam.png", "s" + i));
@@ -8727,7 +8819,7 @@ function goHome() {
 // all); never the originals.
 let shrineArtFetched = false;
 function prefetchShrineArt() {
-  if (shrineArtFetched || !ART_SMALL) return;
+  if (shrineArtFetched || !artSmallOn) return;
   shrineArtFetched = true;
   const files = [];
   const walk = v => { if (typeof v === "string") files.push(v); else if (v && typeof v === "object") Object.values(v).forEach(walk); };
@@ -8735,9 +8827,11 @@ function prefetchShrineArt() {
   for (const [k, v] of Object.entries(D.ui)) if (/^fair/i.test(k)) walk(v);
   figAll().forEach(f => walk(f.art));
   // (all at once: the downloads and the decoding are the browser's own work, off the game's thread)
-  for (const f of new Set(files)) if (ART_SMALL[f]) {
+  for (const f of new Set(files)) if (ART_SMALL[f] && !smallFailed.has(f)) {
     const im = new Image();
     im.decoding = "async";
+    im.onerror = () => smallLost(im.src); // (then the page itself takes the original)
+    im.onload = () => smallSeen(im.getAttribute("src"));
     im.src = artPath(f);
     if (im.decode) im.decode().catch(() => {});
   }
@@ -8775,4 +8869,4 @@ function nextTipReposition() {
   if (tip && tipActive) { const [target, side] = tipTarget(tipActive); placeTip(tip, target, side); }
 }
 
-init();
+artFormat(init); // (once the smaller pictures are known to show: see artFormat)
