@@ -130,6 +130,8 @@ window.STRINGS_ZH = {
   stuckMenuStewHint: "菜谱只差最后 {n} 道了：做出来就通关！也可以用「{name}」一次试几种搭配。",
   stuckOfferHint: "还有办法：给食神供奉金币，凑够了就能解锁能帮你的魔法厨具。",
   stuckRechargeHint: "还有办法：用「{ticket}」给「{name}」再充一次，然后用它。",
+  stuckBagHint: "还有办法：打开福袋，选「{name}」。",
+  stuckBagsHint: "还有办法：打开福袋，选「{a}」和「{b}」。",
   rollResult: "{n} → {name}",
   rollLocked: "{n} → {name}还没开放，重掷……",
   shop: "今日市场",

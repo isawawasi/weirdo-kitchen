@@ -2792,10 +2792,7 @@ function checkStuck() {
   // fee (the 12/14 sheet: "then a swap including food costs"; until then the fee and the food were each checked alone).
   // (12/17 evening, the testers' third round: or the converter after the swap, e.g. a 3★ Food Critic waiting, three Coffees on
   // hand: a student swapped in takes the 1★ dish that two of them traded for its other food make)
-  if (waiting.length && refreshAffordable()) {
-    const left = state.coins - refreshCost(), conv = toolReach("converter", left);
-    if (state.dishes.length || canMakeDish(0, undefined, left) || (conv && canMakeDish(0, undefined, left - conv.pay, undefined, conv.uses))) return hintSwap();
-  }
+  if (swapHelps(waiting)) return hintSwap();
   // a shrine tool, or the last recipes (12/17, the testers' cases); a search of the last recipes not finished at once goes on
   // in the background, and only its end can end the game (the testers' fourth round, 12/17 night)
   const way = stuckWayOut(waiting, canRollMore);
@@ -2803,10 +2800,20 @@ function checkStuck() {
   if (way) return hintWayOut(way);
   stuckEnd();
 }
-// No way out: the day's emergency rescue, if it is on and still to come (see emergencyRescue: the check runs again when its
-// card closes), else the loss.
-function stuckEnd() {
+function swapHelps(waiting) {
+  if (!waiting.length || !refreshAffordable()) return false;
+  const left = state.coins - refreshCost(), conv = toolReach("converter", left);
+  return !!(state.dishes.length || canMakeDish(0, undefined, left) || (conv && canMakeDish(0, undefined, left - conv.pay, undefined, conv.uses)));
+}
+// No way out: the lucky bags still to open (bagWayOut), then the day's emergency rescue, if it is on and still to come (see
+// emergencyRescue: the check runs again when its card closes), else the loss. `bagsDone`: the bags were checked already.
+function stuckEnd(bagsDone = false) {
   if (state.over || seasoning || customerRolling) return;
+  if (!bagsDone) {
+    const way = bagWayOut();
+    if (way && way.pending) return followUpStuck(way.pending, true);
+    if (way) return hintWayOut(way);
+  }
   if (rescueLeft()) return emergencyRescue();
   const waiting = state.counter.filter(Boolean), canRollMore = canArrive();
   const need = canRollMore ? 0 : Math.min(...waiting.map(c => c.minQ));
@@ -2815,14 +2822,14 @@ function stuckEnd() {
 }
 // The search of the last recipes, finished in the background (12/17 night: a search cut short must never end the game): about
 // 12 ms at a time; it stops when the game changes (that change is checked afresh), hints the way it finds, or, having found
-// none, goes on to stuckEnd.
+// none, goes on to stuckEnd. Each search in `pending`: { gen, needs, way } (way: the hint if it finds one; else the menu's).
 let stuckFollow = null;
 const MENU_STEPS = 200; // (the plans a check tries at once: some 30 ms at most)
 function stuckSig() {
   return JSON.stringify([state.day, state.coins, state.inventory, state.pot, state.dishes, state.counter.map(c => c && c.id), state.market,
     state.items, state.knownRecipes.length, state.refreshesToday, state.rescuesToday, state.shrine, state.toolUses]);
 }
-function followUpStuck(pending) {
+function followUpStuck(pending, bagsDone = false) {
   const job = stuckFollow = { st: state, sig: stuckSig() };
   const step = () => {
     if (stuckFollow !== job) return;
@@ -2831,16 +2838,44 @@ function followUpStuck(pending) {
     while (pending.length && performance.now() < until) {
       const r = pending[0].gen.next();
       if (!r.done) continue;
-      if (r.value !== false) { stuckFollow = null; return hintWayOut({ kind: "menu", needs: pending[0].needs }); }
+      if (r.value !== false) { stuckFollow = null; return hintWayOut(pending[0].way || { kind: "menu", needs: pending[0].needs }); }
       pending.shift();
     }
     if (pending.length) { setTimeout(step, 0); return; }
     stuckFollow = null;
-    stuckEnd();
+    stuckEnd(bagsDone);
   };
   setTimeout(step, 0);
 }
 
+// The lucky bags still to open (12/17 night, the user: "算进去"): one may give the Recharge Ticket or the Mystery Stew Ticket
+// that saves the day (each bag gives one of its rewards; the others don't change what can be cooked or found). A bag's rewards
+// are drawn now if they weren't yet, and kept, as when it is first shown; then the swap, the tools and the last recipes are
+// checked again with each mix of tickets the bags could give (only those no other mix beats: more tickets never hurt).
+// { kind: "bag", recharge, stew } (the hint), or { kind: "bag", pending } for searches still to finish, or null.
+function bagWayOut() {
+  if (!state.bags || !state.bags.length) return null;
+  let drew = false;
+  for (const b of state.bags) if (!Array.isArray(b.options) || !b.options.length) { b.options = drawBagOptions(); drew = true; }
+  if (drew) saveGame();
+  let mixes = [[0, 0]];
+  for (const b of state.bags) {
+    const next = [];
+    for (const [r, st] of mixes) for (const id of b.options) next.push([r + (id === "recharge" ? 1 : 0), st + (id === "stew" ? 1 : 0)]);
+    mixes = next.filter(([r, st], i) => !next.some(([r2, s2], j) => r2 >= r && s2 >= st && (r2 > r || s2 > st || j < i)));
+  }
+  const waiting = state.counter.filter(Boolean), canRollMore = canArrive(), pending = [];
+  for (const [recharge, stew] of mixes) {
+    if (!recharge && !stew) continue;
+    const saved = state.items, way = { kind: "bag", recharge, stew };
+    let found = null;
+    state.items = { ...freshItems(), ...(saved || {}), recharge: itemCount("recharge") + recharge, stew: itemCount("stew") + stew };
+    try { found = swapHelps(waiting) || stuckWayOut(waiting, canRollMore); } finally { state.items = saved; }
+    if (found && found.pending) pending.push(...found.pending.map(p => ({ ...p, way })));
+    else if (found) return way;
+  }
+  return pending.length ? { kind: "bag", pending } : null;
+}
 // What can still save a day nothing else can (12/17, the testers' edge cases; 12/17 evening, their second round: with a
 // Recharge Ticket, an offering still to finish, foods in the wok or still to buy): the Flavor Infuser adding a customer's
 // taste to a dish ready or to be made ("infuser"), the Ingredient Converter making a food that is missing ("converter"; both
@@ -2883,7 +2918,10 @@ function hintWayOut(way) {
   if (state.wayHinted === state.day) return;
   state.wayHinted = state.day;
   const left = state.poolRecipes.filter(id => !state.knownRecipes.includes(id)).length;
-  if (way.kind === "menu") toast(t(itemCount("stew") ? "stuckMenuStewHint" : "stuckMenuHint", { n: left, name: itemWords("stew").name }), true);
+  if (way.kind === "bag") {
+    const names = [...(way.recharge ? ["recharge"] : []), ...(way.stew ? ["stew"] : [])].map(id => itemWords(id).name);
+    toast(names.length > 1 ? t("stuckBagsHint", { a: names[0], b: names[1] }) : t("stuckBagHint", { name: names[0] }), true);
+  } else if (way.kind === "menu") toast(t(itemCount("stew") ? "stuckMenuStewHint" : "stuckMenuHint", { n: left, name: itemWords("stew").name }), true);
   else if (way.needs === "offer") toast(t("stuckOfferHint"), true);
   else if (way.needs === "recharge") toast(t("stuckRechargeHint", { name: toolWords(way.kind).name, ticket: itemWords("recharge").name }), true);
   else toast(t("stuckToolHint", { name: toolWords(way.kind).name }), true);
@@ -5214,7 +5252,7 @@ function buildBag(done, run) {
     toast(t("bagGot", { name: itemWords(run.choice).name }));
     render();
     const next = state.bags[0];
-    if (!next || state.over) return done();
+    if (!next || state.over) { done(); return checkStuck(); } // (a stuck day is checked again with the reward taken)
     if (!Array.isArray(next.options) || !next.options.length) { next.options = drawBagOptions(); saveGame(); }
     run.bag = next; run.choice = null;
     openNextModal(); // (the next bag, in the same card)

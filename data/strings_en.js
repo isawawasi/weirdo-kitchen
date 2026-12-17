@@ -137,6 +137,8 @@ window.STRINGS_EN = {
   stuckMenuStewHint: "Only {n} recipe(s) left to find: find them and you win! A {name} can test several pairs at once.",
   stuckOfferHint: "There's still a way: give coins to the God of Food to unlock a magic tool that can help.",
   stuckRechargeHint: "There's still a way: use a {ticket} on the {name}, then use it.",
+  stuckBagHint: "There's still a way: open a lucky bag and pick the {name}.",
+  stuckBagsHint: "There's still a way: open your lucky bags and pick the {a} and the {b}.",
   rollResult: "{n} → {name}",
   rollLocked: "{n} → {name} not open yet, rolling again...",
   shop: "Today's market",

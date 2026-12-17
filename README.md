@@ -1855,5 +1855,12 @@ cells show too (until now the pantry showed "…" alone).
   - `convertedHands`, `CONV_PLANS`, `starsCost`, `menuCost`, `cookAllCost` and `infusedFor` are gone.
   - test_stuck 70 checks (the 6 new problems fail on the code before); test_exact (test only) compares the check with an
     exhaustive search of every move on random small days: 10,600 days agree; on 12,000 such days the code before was wrong 269
-    times (267 early losses, 2 wrong hints to go on), on 2,400 with many trades 10 times. Timed in the browser: a dish check about 35 ms at worst, the last recipes about 50 ms at once, the
-    hardest case tried (20 recipes left, 6 stew tickets, 10 trades) then 0.7 s in the background.
+    times (267 early losses, 2 wrong hints to go on), on 2,400 with many trades 10 times. Timed in the browser: a dish check
+    about 35 ms at worst, the last recipes about 50 ms at once, the hardest case tried (20 recipes left, 6 stew tickets, 10
+    trades) then 0.7 s in the background.
+  - then the lucky bags still to open (the user: "算进去"): `bagWayOut` draws a bag's rewards if it was never shown (and keeps
+    them, as when it is first shown), and checks the swap, the tools and the last recipes again with each mix of Recharge and
+    Mystery Stew Tickets the bags could give (one reward a bag; mixes another one beats are skipped). It comes after the tools
+    and the last recipes and before the emergency rescue (`stuckEnd`). Hint: "还有办法：打开福袋，选「厨具充能券」。"
+    (`stuckBagHint`; `stuckBagsHint` when both tickets are needed). Taking the last bag's reward checks the day again at once.
+    test_stuck 77 checks.
