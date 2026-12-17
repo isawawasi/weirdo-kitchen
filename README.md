@@ -1792,3 +1792,10 @@ cells show too (until now the pantry showed "…" alone).
   bought, and a game starts with 3 of each food: now also after a cook and when a customer wants 2★ or more, whichever comes
   first (`mergeTipWhenUseful`), pointing at the pantry or, on a phone showing the market, the Pantry tab; English "Double-click
   (or double-tap)". test_stuck 27 checks.
+- 12/17, the user: "Junyu的手办图有更新 你刷新一下" / "记得剪影也同步修改" / "合照里的替换上去吧": the team's new
+  art/figurines/figure_junyu.png (Junyu holding two plush dolls; the old one had a puff of air on the left) is in the game. Its
+  top and wooden base sit where the other ten's do, so no `drop`. A figurine not owned yet is drawn from its own picture (a CSS
+  mask, `.fig-sil`), so the silhouette changed with it. On the figurine class photo the old Junyu was painted out (each row
+  filled from the colours on either side, taking only the projector screen's own colour beside its dark frame and its seam,
+  the seam carried down to the new head) and the new picture put in its place at the old one's size (0.695 of 400 px, at
+  827,142), found by matching the old picture to the photo; the photo before this is kept outside the project.
