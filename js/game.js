@@ -2437,21 +2437,23 @@ function lossCtx(owned = foodsOnHand()) {
 }
 // The coins one kind of food takes today: its uses (`need`, as coverUnits takes them), with m trades into it (each bringing
 // outN foods of tier outQ) and s trades out of it (each taking n foods of tier inQ). Infinity: not enough in the market.
-// kindTable(ctx, k, need)(m, s), worked out once each (m, s up to LOSS_W - 1 trades).
+// kindTable(ctx, k, need)(m, s), worked out once each (m, s up to LOSS_W - 1 trades). (Only the cells asked for are kept:
+// 12/17 night, a full 61 x 61 table for each kind and use made garbage enough for the browser's clean-up pauses to show.)
 const LOSS_W = 61;
 function kindTable(ctx, k, need) {
   const key = k + "|" + need.join(",");
   let t = ctx.memo.get(key);
   if (t) return t;
-  const vals = new Float64Array(LOSS_W * LOSS_W).fill(NaN), offer = state.market.find(x => x.type === k), price = marketPrice(k);
+  const vals = new Map(), offer = state.market.find(x => x.type === k), price = marketPrice(k);
   t = (m, s) => {
-    const i = m * LOSS_W + s;
-    if (vals[i] === vals[i]) return vals[i];
+    const i = m * LOSS_W + s, hit = vals.get(i);
+    if (hit !== undefined) return hit;
     const h = (ctx.have[k] || Array(QUALITY_COUNT).fill(0)).slice(), d = need.slice();
     h[ctx.outQ] += m * ctx.outN;
     d[QUALITY_COUNT + ctx.inQ] += s * ctx.n;
-    const u = coverUnits(h, d);
-    return (vals[i] = !u ? 0 : offer && offer.stock >= u ? u * price : Infinity);
+    const u = coverUnits(h, d), v = !u ? 0 : offer && offer.stock >= u ? u * price : Infinity;
+    vals.set(i, v);
+    return v;
   };
   ctx.memo.set(key, t);
   return t;
