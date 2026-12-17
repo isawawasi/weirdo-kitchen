@@ -1890,3 +1890,20 @@ cells show too (until now the pantry showed "…" alone).
     `fitPantry` (about 40%: it measures the pantry and market several times, each forcing the page's layout), `saveGame`
     (about 20%, growing with the game: 240 KB of save at day 57) and `refreshOrders`; memory 3-28 MB of script, 500-1150 page
     elements, no leak; the art is 252 PNGs, 68 MB (268 MB decoded if all shown; the one-file version shrinks them to 5 MB).
+- 12/17 night, the user: "三项都做" (the three speed-ups the measuring found), and "庙会和手办收藏这俩页面加载很卡":
+  - `fitPantry` measures again only when something it depends on changed (the piles and their labels, the market's shelf,
+    the layout, the language, the fonts) or the pantry's own box changed size (a ResizeObserver); tabs and the window force
+    it. Checked: after every step of three days' play, in five window sizes, what it set equals a forced measure.
+  - a move's save waits until the moves pause for `SAVE_DELAY` (400 ms, `saveSoon`); leaving or hiding the page saves at
+    once; `saveGame` itself still saves at once.
+  - smaller pictures online: `tools/build_small_art.py` shrinks every picture the game uses the way the one-file version does
+    (AVIF; the backgrounds and class photos JPEG) into art/small/ and lists them in data/art_small.js (234 pictures, 68 MB of
+    PNG in the artifact -> 5.2 MB). `artPath` takes the copy; a browser that can't show AVIF is found out once (wk_avif) and
+    gets the originals (one reload the first time); a copy that fails in an <img> is swapped for its original. The one-file
+    build writes an empty list (its pictures are inside it). Run the tool again after a picture changes.
+  - the shrine's pictures (the fair's stall, the figurines, the class photos, the tools and rewards) are fetched and decoded
+    4 s after the game starts (`prefetchShrineArt`, the small copies only): the fair's page needed 2.4 MB of downloads the
+    first time it opened, the figurines' 1.2 MB; now 133 KB and 150 KB, already fetched.
+  - measured with the CPU slowed 4x in a phone window: a move's refresh 15.5 -> 12.1 ms (the pantry's fit 6.6 -> 3.1 ms),
+    long tasks 116 (8.3 s) -> 43 (3.1 s) over 57 days of play, saves written 1517 -> 154 times; on a Mac the worst refresh
+    75 -> 14 ms. test_speed (test only) checks all of it; every other suite passes.

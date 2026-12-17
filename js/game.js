@@ -174,10 +174,48 @@ function recipeTastes(r) { return [...new Set(r.ingredients.map(i => D.ingredien
 // the page instead, in window.EMBEDDED_ART.
 // a picture's address: the one-file build's embedded copy, else art/<its folder>/<file> (data/art_index.js, written by
 // tools/organize_art.py: the pictures are sorted into folders since 12/17), else art/<file>
+// Smaller copies of the pictures (12/17 night, the team's note on lag: the 252 PNGs are 68 MB): data/art_small.js
+// (tools/build_small_art.py) lists for each picture a copy shrunk to the size the game shows it at (AVIF; the backgrounds
+// JPEG). A browser that can't show AVIF gets the originals: it is found out once (a tiny AVIF picture; then remembered in
+// localStorage, "wk_avif") and the page loads again that first time; a copy that fails all the same in an <img> is swapped
+// for its original (the listener below).
+const ART_SMALL = (() => {
+  const map = window.ART_SMALL;
+  if (!map || window.EMBEDDED_ART || !Object.keys(map).length) return null;
+  let known = null;
+  try { known = localStorage.getItem("wk_avif"); } catch (e) { known = null; }
+  if (known === "0") return null;
+  if (known !== "1") {
+    const probe = new Image();
+    const found = ok => {
+      let kept = false;
+      try { localStorage.setItem("wk_avif", ok ? "1" : "0"); kept = true; } catch (e) { kept = false; }
+      if (!ok && kept) location.reload();
+    };
+    probe.onload = () => found(probe.naturalWidth > 0);
+    probe.onerror = () => found(false);
+    probe.src = "data:image/avif;base64,AAAAIGZ0eXBhdmlmAAAAAE1pUHJhdmlmbWlhZm1pZjEAAAEhbWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAcGljdAAAAAAAAAAAAAAAAAAAAAAkZGluZgAAABxkcmVmAAAAAAAAAAEAAAAMdXJsIAAAAAEAAAAOcGl0bQAAAAAAAQAAACNpaW5mAAAAAAABAAAAFWluZmUCAAAAAAEAAGF2MDEAAAAAgWlwcnAAAABgaXBjbwAAABNjb2xybmNseAACAAIABoAAAAAMY2xsaQDLAEAAAAAUaXNwZQAAAAAAAAACAAAAAgAAAAlpcm90AAAAABBwaXhpAAAAAAMICAgAAAAMYXYxQ4EADAAAAAAZaXBtYQAAAAAAAAABAAEGgQIDBYaEAAAAHmlsb2MAAAAARAAAAQABAAAAAQAAAVEAAAAmAAAAAW1kYXQAAAAAAAAANhIACgwAAAAABn/8CBAQNCAyFBABkgAIIIIgAGjTBnfTPiLRD37I";
+  }
+  return map;
+})();
 function artPath(file) {
   if (window.EMBEDDED_ART && window.EMBEDDED_ART[file]) return window.EMBEDDED_ART[file];
+  if (ART_SMALL && ART_SMALL[file]) return "art/" + ART_SMALL[file].split("/").map(encodeURIComponent).join("/");
+  return artOriginal(file);
+}
+function artOriginal(file) {
   const dir = window.ART_DIRS && window.ART_DIRS[file];
   return "art/" + (dir ? dir.split("/").map(encodeURIComponent).join("/") + "/" : "") + file.split("/").map(encodeURIComponent).join("/");
+}
+if (ART_SMALL) {
+  let back = null; // (a copy's address -> its picture)
+  document.addEventListener("error", e => {
+    const img = e.target;
+    if (!img || img.tagName !== "IMG" || !img.src.includes("/art/small/")) return;
+    if (!back) back = new Map(Object.keys(ART_SMALL).map(k => [new URL(artPath(k), location.href).href, k]));
+    const name = back.get(img.src);
+    if (name) img.src = artOriginal(name);
+  }, true);
 }
 
 let nextId = 1;
@@ -644,7 +682,19 @@ function storageWorks() {
   try { localStorage.setItem("wk_probe", "1"); localStorage.removeItem("wk_probe"); return true; } catch (e) { return false; }
 }
 function newGameId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+// (12/17 night, the team's note on lag: every move wrote the whole save at once, some 20% of a move's refresh and growing with
+// the game. A move now asks for it (saveSoon) and it is written once the moves have paused for SAVE_DELAY ms; leaving or
+// hiding the page writes it at once. saveGame itself still saves at once.)
+const SAVE_DELAY = 400;
+let saveTimer = 0;
+function saveSoon() {
+  if (!saveOn || !state || saveTimer) return;
+  saveTimer = setTimeout(() => { saveTimer = 0; saveGame(); }, SAVE_DELAY);
+}
+window.addEventListener("pagehide", () => saveGame());
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "hidden") saveGame(); });
 function saveGame() {
+  if (saveTimer) { clearTimeout(saveTimer); saveTimer = 0; }
   if (!saveOn || !state) return;
   if (state.over) {
     if (lastSave === "over") return;
@@ -6532,7 +6582,7 @@ function render(popStack = null, popDish = null) {
   refreshOrders();
   renderShrineBtn();   // (the God of Food's shrine, 12/15)
   renderCounterFigs();
-  saveGame(); // every move ends in a render
+  saveSoon(); // every move ends in a render (saved once the moves pause)
 }
 
 function renderTopBar() {
@@ -6556,7 +6606,7 @@ function setBottomTab(id) {
   bottomTab = id;
   $("stage").dataset.bottom = id;
   renderBottomTabs();
-  if (id === "pantry") fitPantry();
+  if (id === "pantry") fitPantry(true);
   if (tipActive) drawTip();
 }
 function pantryShown() { return !portrait || bottomTab === "pantry"; }
@@ -6694,7 +6744,7 @@ function drawPantryTabs(items) {
     tab.disabled = id !== "all" && !n;
     tab.title = id === "all" ? t("pantryAllTitle", { n }) : t("pantryTabTitle", { taste: tasteName(id), n });
     tab.setAttribute("aria-pressed", id === pantryTaste ? "true" : "false");
-    tab.onclick = () => { pantryTaste = id; renderPantry(); fitPantry(); };
+    tab.onclick = () => { pantryTaste = id; renderPantry(); fitPantry(true); };
     box.appendChild(tab);
   }
 }
@@ -6808,10 +6858,32 @@ function runPileTap() { // the waiting single tap, if any: its food goes into th
 // if even that does not fit, the market's foods are drawn smaller (2 steps) so the market panel gets shorter; only
 // then (some 30 piles) the foods go below 56px.
 const CUBBY = { max: 84, min: 56, last: 36, gap: 16, rowGap: 8, label: 19, label2: 34, cols: 5, edge: 8 }; // edge: room for the badges
-function fitPantry() {
+// (12/17 night, the team's note on lag: it measured the pantry and the market at every move, each time making the browser lay
+// out the whole page several times, some 40% of a move's refresh. It now does so only when something it depends on has
+// changed: the piles and their labels, the market's shelf, the layout, the language, the fonts; or the pantry's own box
+// (a ResizeObserver, pantryWatch: on a phone the room left to it changes with the tray, for one); `force`: always, after a
+// tab or the window changed.)
+let pantryFitKey = "", pantryWatch = null;
+function fitPantry(force = false) {
   const grid = $("pantry"), shop = $("shop");
-  if (!$("stage").classList.contains("framed") || !grid.offsetParent) return;
-  const n = grid.querySelectorAll(".stack").length;
+  if (!$("stage").classList.contains("framed")) return;
+  const stacks = grid.querySelectorAll(".stack");
+  const key = [portrait, STAGE_W, STAGE_H, bottomTab, pantryTaste, lang, document.fonts ? document.fonts.status : "", stacks.length,
+    [...grid.querySelectorAll(".stack .label")].map(l => l.textContent).join("|"), shop.className.replace(/\bshort(er)?\b/g, ""),
+    [...shop.children].map(c => c.className + ":" + c.childElementCount).join(","), $("market-panel").className,
+    ($("shop-note") || {}).textContent, state && state.shopOpen, state && state.dayEnded].join("~");
+  if (!pantryWatch && window.ResizeObserver) {
+    let size = "";
+    pantryWatch = new ResizeObserver(([e]) => {
+      const now = Math.round(e.contentRect.width) + "x" + Math.round(e.contentRect.height);
+      if (now !== size) { size = now; if (state) fitPantry(true); }
+    });
+    pantryWatch.observe(grid);
+  }
+  if (!force && key === pantryFitKey) return;
+  if (!grid.offsetParent) { pantryFitKey = ""; return; } // (hidden: measured when it shows)
+  pantryFitKey = key;
+  const n = stacks.length;
   const W = grid.clientWidth;
   const biggest = Math.min(CUBBY.max, Math.floor((W - (CUBBY.cols - 1) * CUBBY.gap - 2 * CUBBY.edge) / CUBBY.cols));
   grid.style.setProperty("--cub", biggest + "px");
@@ -8128,7 +8200,7 @@ let rotateDismissed = false; // "仍然横着玩" (the sideways hint, unused sin
 function relayout() {
   loadSceneArt();
   render();
-  fitPantry();
+  fitPantry(true);
   if (tipActive) drawTip();
 }
 
@@ -8407,7 +8479,7 @@ function init() {
   applyPanelArt();
   drawRail();
   drawCover();
-  if (document.fonts) document.fonts.ready.then(() => { if (state) { renderCounter(); refreshOrders(); } }); // (names fitted in the real font)
+  if (document.fonts) document.fonts.ready.then(() => { if (state) { renderCounter(); refreshOrders(); fitPantry(true); } }); // (names and the pantry fitted in the real font)
   newGame(); // a fresh game waits behind the title screen (not saved until the player leaves it)
 }
 
@@ -8649,11 +8721,33 @@ function goHome() {
   homeWait = setInterval(go, 100);
   go();
 }
+// The shrine's pictures (the fair's stall, the figurines, the class photos, the tools and rewards) fetched and decoded while
+// the game is idle, a while after it starts (12/17 night, the user: "庙会和手办收藏这俩页面加载很卡": opened the first time,
+// those pages had some 2.4 MB / 1.2 MB of pictures to download). Only with the smaller copies (ART_SMALL, about 300 KB in
+// all); never the originals.
+let shrineArtFetched = false;
+function prefetchShrineArt() {
+  if (shrineArtFetched || !ART_SMALL) return;
+  shrineArtFetched = true;
+  const files = [];
+  const walk = v => { if (typeof v === "string") files.push(v); else if (v && typeof v === "object") Object.values(v).forEach(walk); };
+  walk([D.ui.shrine, D.ui.shrineGod, D.ui.classPhotos, D.ui.luckyBag, D.ui.mysteryStew, D.ui.blindBox, D.ui.toolArt, D.ui.itemArt]);
+  for (const [k, v] of Object.entries(D.ui)) if (/^fair/i.test(k)) walk(v);
+  figAll().forEach(f => walk(f.art));
+  // (all at once: the downloads and the decoding are the browser's own work, off the game's thread)
+  for (const f of new Set(files)) if (ART_SMALL[f]) {
+    const im = new Image();
+    im.decoding = "async";
+    im.src = artPath(f);
+    if (im.decode) im.decode().catch(() => {});
+  }
+}
 function leaveTitle() {
   saveOn = true;
   sfx.unlock();
   sfx.bell();
   $("title-screen").classList.add("gone");
+  setTimeout(prefetchShrineArt, 4000);
   setTimeout(() => {
     showTip("welcome", "#scene-panel", "center");
     showTip("buy", BUY_TIP_AT);

@@ -211,6 +211,8 @@ def main():
     scripts = re.findall(r'<script src="([^"]+)"></script>', html)
     for i, rel in enumerate(scripts):
         code = inline_js(read(rel))
+        if rel == "data/art_small.js":  # (the smaller copies online, tools/build_small_art.py: here the pictures are inside)
+            code = inline_js("window.ART_SMALL = {};")
         if rel == "js/game.js":  # the pictures go in just before the game starts
             code = inline_js(art_js) + "\n" + AVIF_CHECK + "\n" + code
         html = html.replace(f'<script src="{rel}"></script>', code, 1)
