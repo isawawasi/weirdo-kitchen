@@ -771,15 +771,17 @@ function loadGame(save) {
   // a seasoning that failed with the lucky jar, the player not having decided yet: asked again (the dish still waits)
   const jarDish = state.dishes.find(d => d.jarRetry > 0);
   if (jarDish) askJar(jarDish);
-  if (state.servedToday < CUSTOMERS_PER_DAY) checkStuck();
+  if (state.servedToday < CUSTOMERS_PER_DAY) { if (!devHoldCheck) checkStuck(); } // (devHoldCheck: a lost game loaded back in the developer mode)
   else if (state.dayEnded) showDaySummary(); // it was left on the day's summary
   // else it was left at closing time (render shows the closing slip); saves from before 12/12 that were left on the
   // summary come back there too, so their player can still shop before closing up
 
 }
 
+// one step of the game's log (state.log, saved with the game; the developer mode exports it): its day, time, action, the coins
+// after it (12/17 night) and what happened
 function logAction(action, details = {}) {
-  state.log.push({ day: state.day, time: new Date().toISOString(), action, ...details });
+  state.log.push({ day: state.day, time: new Date().toISOString(), action, coins: state.coins, ...details });
 }
 
 function addIngredient(type, q) {
@@ -2733,6 +2735,7 @@ function hintSwap() {
   setSwapNudge(true);
   if (state.stuckHinted) return;
   state.stuckHinted = true;
+  logAction("hint", { kind: "swap" });
   toast(t("swapHint"), true);
   showTip("swap", "#order-rail .slip.arrived .swap-corner", "right");
 }
@@ -2917,6 +2920,7 @@ function stuckWayOut(waiting, canRollMore) {
 function hintWayOut(way) {
   if (state.wayHinted === state.day) return;
   state.wayHinted = state.day;
+  logAction("hint", { kind: way.kind, needs: way.needs || "", ...(way.kind === "bag" ? { recharge: way.recharge, stew: way.stew } : {}) });
   const left = state.poolRecipes.filter(id => !state.knownRecipes.includes(id)).length;
   if (way.kind === "bag") {
     const names = [...(way.recharge ? ["recharge"] : []), ...(way.stew ? ["stew"] : [])].map(id => itemWords(id).name);
@@ -8141,6 +8145,173 @@ function applyPanelArt() {
   $("stage").classList.toggle("framed", !!D.ui.panelFrame);
   $("stage").classList.toggle("tag-art", !!D.ui.priceTag);
 }
+// ----- developer mode (12/17 night, the user: "自己玩的时候能导出所有步骤来分析吗 能不能有个开发者模式") -----
+// Off for players. On and off: five quick taps on the day counter (within 3 s), or ?dev=1 / ?dev=0 in the address (kept in
+// localStorage, like the language). While it is on, a DEV button by the top bar's buttons opens a card with the game so far
+// (day, coins, recipes, today's customers, steps), the latest steps, and:
+//  - 下载 JSON: one file with every step and this game's whole save (its state without the log, which is the steps);
+//  - 下载表格: the steps as a CSV table (Excel opens it: UTF-8 with a BOM), one row a step;
+//  - 复制 JSON: the same JSON copied (in a page that may not download or copy, it is shown in a box to copy by hand);
+//  - 导入存档: such a JSON (or a plain save) pasted or picked as a file, to play on from it; a game that had been lost goes
+//    back to the moment before its end, and the loss check waits for the next move, so that moment can be looked at again
+//    (a won game can't be loaded).
+// The steps are the game's own log (state.log, also in the save): each with its day, time, action and what happened, and
+// since 12/17 night the coins after it; the loss check's hints are steps too ("hint").
+const DEV_KEY = "wk_dev";
+let devMode = false;
+let devHoldCheck = false; // (loading a lost game back: the loss check waits for the next move, so that moment can be looked at)
+function devInit() {
+  try {
+    const q = new URLSearchParams(location.search).get("dev");
+    if (q === "1" || q === "0") localStorage.setItem(DEV_KEY, q);
+    devMode = localStorage.getItem(DEV_KEY) === "1";
+  } catch (e) { devMode = false; }
+  $("dev-btn").hidden = !devMode;
+  let taps = [];
+  $("stat-day").addEventListener("click", () => {
+    const now = Date.now();
+    taps = [...taps.filter(x => now - x < 3000), now];
+    if (taps.length < 5) return;
+    taps = [];
+    devMode = !devMode;
+    try { localStorage.setItem(DEV_KEY, devMode ? "1" : "0"); } catch (e) {}
+    $("dev-btn").hidden = !devMode;
+    toast(t(devMode ? "devOn" : "devOff"));
+  });
+  $("dev-btn").addEventListener("click", () => { if (state && devMode && !busyNow()) showDev(); });
+}
+// a step as one line: its number, day, local time, action, coins after it, and what happened
+function devTime(iso) {
+  const d = new Date(iso), p = n => String(n).padStart(2, "0");
+  return isNaN(d) ? "" : `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+function devDetails(l) {
+  const { day, time, action, coins, ...rest } = l;
+  return Object.entries(rest).filter(([, v]) => v !== "" && v !== null && v !== undefined)
+    .map(([k, v]) => k + "=" + (typeof v === "object" ? JSON.stringify(v) : v)).join("; ");
+}
+function devLine(l, i) {
+  const more = devDetails(l);
+  return `${i + 1}. D${l.day} ${devTime(l.time).slice(11)} ${l.action}${l.coins !== undefined ? " · " + l.coins + "¢" : ""}${more ? " · " + more : ""}`;
+}
+function devJson() {
+  const { log, ...st } = state;
+  return JSON.stringify({ game: "Weirdo Kitchen", exportedAt: new Date().toISOString(), lang: isZh() ? "zh" : "en",
+    day: state.day, coins: state.coins, over: !!state.over, recipes: knownInPool() + "/" + state.poolRecipes.length,
+    steps: log, save: { v: SAVE_VERSION, savedAt: Date.now(), nextId, state: st } }, saveReplacer, 1);
+}
+function devCsv() {
+  const cell = v => { const s = v === undefined || v === null ? "" : String(v); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  const rows = [["#", "day", "time", "time_utc", "action", "coins", "details"]];
+  state.log.forEach((l, i) => rows.push([i + 1, l.day, devTime(l.time), l.time, l.action, l.coins, devDetails(l)]));
+  return "﻿" + rows.map(r => r.map(cell).join(",")).join("\r\n");
+}
+function devFileName(ext) {
+  const d = new Date(), p = n => String(n).padStart(2, "0");
+  return `weirdo-kitchen-day${state.day}-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}.${ext}`;
+}
+function devDownload(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type })), a = el("a");
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  toast(t("devDownloaded", { name }));
+}
+// copy: the text into the box, selected, copied; where the page may not copy, the box stays for copying by hand
+function devCopy(text, box) {
+  box.hidden = false;
+  box.value = text;
+  box.focus();
+  box.select();
+  let ok = false;
+  try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+  if (ok) return toast(t("devCopied"));
+  if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(() => toast(t("devCopied")), () => toast(t("devCopyFail"), true));
+  else toast(t("devCopyFail"), true);
+}
+function showDev() {
+  showModal({ cardClass: "tool-card dev-card", custom: done => {
+    const f = document.createDocumentFragment(), log = state.log || [];
+    f.appendChild(el("h1", "tc-title", t("devTitle")));
+    f.appendChild(el("p", "tc-line dev-sum", t("devSummary", { day: state.day, coins: state.coins, found: knownInPool(), total: state.poolRecipes.length,
+      served: state.servedToday, per: CUSTOMERS_PER_DAY, n: log.length }) + (state.over ? " · " + t("devOver") : "")));
+    f.appendChild(el("p", "tc-step", t("devStepsHead", { n: Math.min(log.length, 300) })));
+    const list = el("pre", "dev-steps", log.length ? log.slice(-300).map((l, i) => devLine(l, log.length - Math.min(log.length, 300) + i)).join("\n") : t("devNoSteps"));
+    f.appendChild(list);
+    const box = el("textarea", "dev-box");
+    box.readOnly = true;
+    box.hidden = true;
+    const row1 = cardButtons([[t("devJson"), "red", () => devDownload(devFileName("json"), devJson(), "application/json")],
+      [t("devCsv"), "gold", () => devDownload(devFileName("csv"), devCsv(), "text/csv;charset=utf-8")],
+      [t("devCopy"), "cream", () => devCopy(devJson(), box)]]);
+    const row2 = cardButtons([[t("devImport"), "cream", () => { done(); showDevImport(); }],
+      [t("devTurnOff"), "cream", () => { done(); devMode = false; try { localStorage.setItem(DEV_KEY, "0"); } catch (e) {} $("dev-btn").hidden = true; toast(t("devOff")); }],
+      [t("devClose"), "red", done]]);
+    row1.classList.add("dev-btns");
+    row2.classList.add("dev-btns");
+    f.append(row1, box, el("p", "tc-note", t("devNote")), row2);
+    setTimeout(() => { list.scrollTop = list.scrollHeight; }, 0);
+    return f;
+  } });
+}
+function showDevImport() {
+  showModal({ cardClass: "tool-card dev-card", custom: done => {
+    const f = document.createDocumentFragment();
+    f.appendChild(el("h1", "tc-title", t("devImportTitle")));
+    f.appendChild(el("p", "tc-note dev-import-note", t("devImportHint")));
+    const box = el("textarea", "dev-box dev-paste");
+    box.placeholder = "{ … }";
+    const file = el("input");
+    file.type = "file";
+    file.accept = ".json,application/json,text/plain";
+    file.hidden = true;
+    file.onchange = () => {
+      const x = file.files && file.files[0];
+      if (!x) return;
+      const r = new FileReader();
+      r.onload = () => { box.value = String(r.result || ""); };
+      r.readAsText(x);
+    };
+    f.append(box, file);
+    f.appendChild(cardButtons([[t("devImportFile"), "cream", () => file.click()], [t("devBack"), "cream", () => { done(); showDev(); }],
+      [t("devImportGo"), "red", () => { const lost = /"over":\s*true/.test(box.value), day = devImport(box.value);
+        if (day === null) toast(t("devImportBad"), true); else toast(t(lost ? "devImportedLost" : "devImported", { day })); }]]));
+    return f;
+  } });
+}
+// a JSON from 下载 JSON / 复制 JSON (or a plain save) -> that game, played on from where it was; null: not one of ours
+function devImport(text) {
+  let data;
+  try { data = JSON.parse(text, saveReviver); } catch (e) { return null; }
+  const src = data && typeof data === "object" && data.save && typeof data.save === "object" ? data.save : data;
+  if (!src || typeof src !== "object" || !src.state || typeof src.state !== "object") return null;
+  const st = { ...src.state }, save = { ...src, state: st };
+  st.log = Array.isArray(st.log) ? st.log.slice() : Array.isArray(data.steps) ? data.steps.slice() : [];
+  const lost = !!st.over;
+  if (lost) { // a game that had ended: back to the moment before its end (a won one can't be played on)
+    const end = [...st.log].reverse().find(l => l && l.action === "game_end");
+    if (end && end.kind === "win") return null;
+    st.over = false;
+    while (st.log.length && st.log[st.log.length - 1] && st.log[st.log.length - 1].action === "game_end") st.log.pop();
+  }
+  if (!Number.isFinite(save.savedAt)) save.savedAt = Date.now();
+  if (!saveFits(save)) return null;
+  modalQueue.length = 0;
+  $("modal").classList.add("hidden");
+  hideDishTip();
+  stuckFollow = null;
+  if (!saveOn) leaveTitle();
+  devHoldCheck = lost;
+  try { loadGame(save); } finally { devHoldCheck = false; }
+  logAction("dev_import", { exportedAt: (data && data.exportedAt) || "", lost });
+  lastSave = null;
+  saveGame();
+  return state.day;
+}
+
 function initStaticText() {
   document.title = t("title");
   document.documentElement.lang = isZh() ? "zh-CN" : "en";
@@ -8163,6 +8334,7 @@ function initStaticText() {
   $("coin-stat").title = t("statCoins");
   $("help-btn").setAttribute("aria-label", t("helpLabel"));
   $("help-btn").title = t("helpLabel");
+  $("dev-btn").title = t("devBtnTitle");
   for (const b of [$("sound-btn"), $("title-sound-btn")]) { b.setAttribute("aria-label", t("soundLabel")); b.title = t("soundLabel"); }
   for (const b of [$("lang-btn"), $("title-lang-btn")]) {
     b.textContent = t("langButton");
@@ -8212,6 +8384,7 @@ function init() {
     b.addEventListener("click", () => { const m = sfx.toggle(); for (const x of soundBtns) x.classList.toggle("muted", m); });
   }
   $("start-btn").addEventListener("click", startClicked);
+  devInit();
   $("new-btn").addEventListener("click", askNewGame);
   $("howto-btn").addEventListener("click", showHowTo);
   $("clears-btn").addEventListener("click", showClears);

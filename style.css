@@ -3863,3 +3863,22 @@ html[lang="en"] .item-cell-name { min-height: 2.3em; display: flex; align-items:
 .figtalk-say { padding: 5px 12px; border-radius: 12px; background: #FFF8EA; border: 1px solid #B97A45; font: 600 16px/1.35 var(--body); color: #432811; }
 @media (prefers-reduced-motion: reduce) { .figtalk-line { animation: none; opacity: 1; } }
 #stage #modal .stall-buy.short.bump { animation: bump .4s; } /* (还差 X 金币 tried, 12/17) */
+
+/* the developer mode (12/17 night): the DEV button (only while it is on), its card: the latest steps, exports, a box to copy
+   or paste a JSON */
+#dev-btn[hidden] { display: none !important; }
+.top-actions .dev-btn { padding: 8px 12px; border: 2px dashed rgba(255, 240, 215, .7); font: 800 16px/1 ui-monospace, Menlo, Consolas, monospace; letter-spacing: 1px; color: var(--paper); }
+#stage.portrait .top-actions .dev-btn { padding: 11px 12px; font-size: 18px; }
+.modal-card.dev-card { width: min(980px, 92%); max-width: 980px; gap: 10px; }
+#stage.portrait .modal-card.dev-card { width: 94%; }
+.dev-sum { font-size: 18px; }
+.dev-steps { margin: 0; height: 330px; overflow: auto; padding: 8px 10px; border: 2px solid #E2C99A; border-radius: 10px; background: #FFFBF1;
+  font: 13px/1.45 ui-monospace, Menlo, Consolas, monospace; color: #3A2410; white-space: pre-wrap; word-break: break-all; text-align: left; }
+#stage.portrait .dev-steps { height: 420px; font-size: 15px; }
+.dev-box { width: 100%; box-sizing: border-box; height: 120px; padding: 6px 8px; border: 2px solid #E2C99A; border-radius: 10px; background: #FFFDF7;
+  font: 12px/1.35 ui-monospace, Menlo, Consolas, monospace; color: #3A2410; resize: vertical; }
+.dev-box[hidden] { display: none; }
+.dev-paste { height: 260px; }
+.dev-btns { flex-wrap: wrap; }
+#stage #modal .dev-btns .btn.big { font-size: 19px; padding: 10px 20px; }
+.dev-import-note { text-align: left; }

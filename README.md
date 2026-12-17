@@ -1864,3 +1864,16 @@ cells show too (until now the pantry showed "…" alone).
     and the last recipes and before the emergency rescue (`stuckEnd`). Hint: "还有办法：打开福袋，选「厨具充能券」。"
     (`stuckBagHint`; `stuckBagsHint` when both tickets are needed). Taking the last bag's reward checks the day again at once.
     test_stuck 77 checks.
+- 12/17 night, the user: "自己玩的时候能导出所有步骤来分析吗 能不能有个开发者模式" — a developer mode, off for players:
+  - on and off: five quick taps on the day counter (within 3 s), or `?dev=1` / `?dev=0` in the address (localStorage `wk_dev`).
+    While it is on, a DEV button sits first among the top bar's buttons.
+  - its card: the game so far (day, coins, recipes, today's customers, steps) and the last 300 steps, one line each (day,
+    time, action, coins after it, what happened); 下载 JSON (every step + this game's whole save, its state without the log,
+    which is the steps), 下载表格 (the steps as CSV, UTF-8 with a BOM for Excel: #, day, time, time_utc, action, coins,
+    details), 复制 JSON (in a page that may not copy, the JSON stays in a box to copy by hand), 导入存档 (paste or pick such a
+    JSON, or a plain save: the game is replaced and saved; a lost game goes back to the moment before its end and the loss
+    check waits for the next move; a won game is refused), 关闭开发者模式.
+  - the steps are the game's own log (`state.log`), which every step now also gives the coins after it (`logAction`), and the
+    loss check's hints are steps too (`hint`: swap, a tool, the menu, a lucky bag). `devInit`, `showDev`, `devJson`, `devCsv`,
+    `devImport`; `loadGame` skips its loss check while `devHoldCheck` is set.
+  - test_dev (test only): 26 checks.
