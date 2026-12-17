@@ -1877,3 +1877,16 @@ cells show too (until now the pantry showed "…" alone).
     loss check's hints are steps too (`hint`: swap, a tool, the menu, a lucky bag). `devInit`, `showDev`, `devJson`, `devCsv`,
     `devImport`; `loadGame` skips its loss check while `devHoldCheck` is set.
   - test_dev (test only): 26 checks.
+- 12/17 night, the team's note "网页卡顿 … 需要检查新旧版本的实际性能，包括内存占用、动画、界面刷新及后台计算": measured (test
+  only, scratchpad probes, real-time headless Chrome on a Mac, the automated player playing 57 days with saving on; also with the
+  CPU slowed 4x in a phone-sized window) the morning-of-12/17 version, the testers' third-round version and the live one:
+  - animations: 60 fps idle, stir-frying, customers walking in, with the recipe book, shrine or price list open, with or
+    without the popups' blurred backdrop, in every version (the slowed CPU too; a real phone's graphics chip was not measured);
+  - the loss check: 0.02-0.2 ms a check on average, never the cause;
+  - a regression of the fourth round, fixed: `kindTable` made a 61 x 61 table for each kind of food and use at every check,
+    garbage enough for the browser's clean-up pauses (long tasks 9 instead of 3, memory peak 36 MB instead of 17-28): it keeps
+    only the cells asked for now (long tasks 4, peak 15 MB);
+  - a refresh after a move: about 4 ms, 14 ms with the CPU slowed 4x (a move 15-35 ms there); its biggest parts are
+    `fitPantry` (about 40%: it measures the pantry and market several times, each forcing the page's layout), `saveGame`
+    (about 20%, growing with the game: 240 KB of save at day 57) and `refreshOrders`; memory 3-28 MB of script, 500-1150 page
+    elements, no leak; the art is 252 PNGs, 68 MB (268 MB decoded if all shown; the one-file version shrinks them to 5 MB).
