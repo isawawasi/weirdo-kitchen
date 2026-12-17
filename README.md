@@ -1818,3 +1818,17 @@ cells show too (until now the pantry showed "…" alone).
     "本阶段的新菜", and how many were carried over (`carriedRecipes`, from the log's last unlock).
   - test_stuck 50 checks, 16 of them failing on the code before (each with a counter-case that still ends the game);
     test_figs, test_shrine, test_tasting, test_smooth pass.
+- 12/17 evening, the testers' third round (the user: "修"):
+  - P0 three trades in a row (10 Coffee, 1 Scallop, two Recharge Tickets → a 3★ dish) were missed: `convertedHands` tried at
+    most two. Now every use counts (at most 8; 4 when more than 4 kinds are wanted), fewer trades first, at most `CONV_PLANS`
+    (3000) ways. A trade takes another food's pair (cheapest first) or one wanted kind into another.
+  - P0 84/88: two trades, a stew finding three, the last one cooked: `canFinishMenu` tried only one trade with more than three
+    recipes left. Now all of them; for the last recipes trades go only to a kind with fewer on hand than needed, and a wanted
+    kind is traded away only beyond its need (else the ways to try ran into the millions). The worst true loss checked takes
+    about 0.2 s, once.
+  - P0 a swap then a trade (a 3★ Food Critic, three Coffees, a free swap: a student swapped in takes the 1★ dish two of them
+    traded for Scallop make): the swap check now counts the converter after the swap's fee.
+  - P1 two infused dishes merged seemed to have no added taste, so the infuser seemed able to add the critic's: `readyCandidates`
+    now lists what some of a recipe's dishes really merge into (their units add up to one dish), keeping one of their added
+    tastes whenever any had one (never none then); the merge-up path of `canMakeDish` likewise. `readyBestQ` is gone.
+  - test_stuck 59 checks (the 4 new problems fail on the code before).
