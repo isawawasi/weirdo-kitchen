@@ -1799,3 +1799,22 @@ cells show too (until now the pantry showed "…" alone).
   filled from the colours on either side, taking only the projector screen's own colour beside its dark frame and its seam,
   the seam carried down to the new head) and the new picture put in its place at the old one's size (0.695 of 400 px, at
   827,142), found by matching the old picture to the photo; the photo before this is kept outside the project.
+- 12/17 evening, the user: "免费兜底机制为啥取消了，这几个bug修一下" and "不要取消免费兜底", with the testers' second round:
+  - the emergency rescue is on again (`D.emergencyRescue = true`: as the Economy sheet says). In the testers' 384 runs the
+    clear rate had fallen from 89.1% to 53.9%, every failure at the spot where the rescue used to come first.
+  - P0 the Ingredient Converter more than one step away: the loss check now counts foods in the wok, buying the second 1★ food
+    of a pair, a Recharge Ticket for one more use (up to two trades are tried), and an offering still to finish when the coins
+    in hand cover it (`toolReach`, `convertedHands`, `canMakeDish(..., convUses)`); the Flavor Infuser likewise, and both tools
+    together (the converter's food, then the infuser's taste). New hints: an offering first names no tool (a tool's name shows
+    only once owned, `stuckOfferHint`); a Recharge Ticket first names the ticket (`stuckRechargeHint`).
+  - P0 the Mystery Stew: with every food unlocked, finding the last recipes counts a stew that finds two or three of them at
+    once (86/88: the last two share a food, three 1★ foods are enough; `menuCost`, `stewSets`, `cookAllCost`).
+  - P1 柜台趣事: the talks heard, the milestone lines used and the 80/87 recipe marks are kept in the save (`loadGame` rebuilt
+    `state.fair` without them).
+  - P2 the figurines' noCoins line: a market crate you can't afford is greyed but clickable (`.poor`, `aria-disabled`); a try
+    buys nothing, says "金币不够：X 要 N 金币。" and starts the line's draw (20% for a single line, the team's table). The fair's
+    还差 N 金币 button likewise.
+  - P2 the recipe panel's tooltip said "found since the last unlock" for recipes carried over from the stage before: now
+    "本阶段的新菜", and how many were carried over (`carriedRecipes`, from the log's last unlock).
+  - test_stuck 50 checks, 16 of them failing on the code before (each with a counter-case that still ends the game);
+    test_figs, test_shrine, test_tasting, test_smooth pass.

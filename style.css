@@ -982,8 +982,8 @@ html[lang="en"] .price-col { flex-direction: column-reverse; gap: 0; }
   display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px;
   transition: transform .12s, filter .12s;
 }
-.crate:hover:not(:disabled) { transform: translateY(-3px); filter: brightness(1.05); }
-.crate:active:not(:disabled) { transform: translateY(2px); }
+.crate:hover:not(:disabled):not(.poor) { transform: translateY(-3px); filter: brightness(1.05); }
+.crate:active:not(:disabled):not(.poor) { transform: translateY(2px); }
 .crate .art { width: 48px; height: 48px; position: absolute; top: 4px; left: 50%; margin-left: -24px; }
 .crate .price {
   display: flex; align-items: center; gap: 4px; background: var(--gold); color: var(--ink);
@@ -999,7 +999,7 @@ html[lang="en"] .price-col { flex-direction: column-reverse; gap: 0; }
 .crate .stock { font-size: 12px; font-weight: 800; color: var(--paper); white-space: nowrap; }
 .crate .stock.low { color: var(--gold-light); }
 .crate .cname { font-size: 11px; font-weight: 800; line-height: 1.05; color: var(--paper); text-align: center; max-width: 100%; overflow-wrap: anywhere; } /* long names wrap to 2 lines */
-.crate:disabled { cursor: not-allowed; filter: saturate(.5) brightness(.85); }
+.crate:disabled, .crate.poor { cursor: not-allowed; filter: saturate(.5) brightness(.85); } /* (.poor: greyed, still clickable) */
 /* today's known recipe: its two crates in one gold frame, a "+" between them and a tag with the dish
    (playtest 12/9: the old "Safe pick" tag wasn't understood) */
 .crate-pair { grid-column: span 2; position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;
@@ -1417,14 +1417,14 @@ html[lang^="zh"] .tip-line .seg { white-space: nowrap; }
 .shelf-post.right { right: 4px; }
 #stage.framed .crate { width: var(--slot); flex: none; padding: 0; border-radius: 0; background: none; box-shadow: none;
   justify-content: flex-start; gap: 0; }
-#stage.framed .crate:hover:not(:disabled), #stage.framed .crate:active:not(:disabled), #stage.framed .crate:disabled { transform: none; filter: none; }
+#stage.framed .crate:hover:not(:disabled), #stage.framed .crate:active:not(:disabled), #stage.framed .crate:disabled, #stage.framed .crate.poor { transform: none; filter: none; }
 /* the food: its picture fills the square (by what is drawn in it, see fitArt in js/game.js), a soft shadow under it */
 .crate-pic { position: relative; z-index: 2; width: var(--pic, 72px); height: var(--pic, 72px); flex: none; transition: transform .12s; }
 .crate-pic::after { content: ""; position: absolute; z-index: -1; left: 10%; right: 10%; bottom: -5px; height: 11px; border-radius: 50%;
   background: radial-gradient(closest-side, rgba(70, 30, 6, .5), rgba(70, 30, 6, 0)); }
 #stage.framed .crate .art { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; }
-#stage.framed .crate:hover:not(:disabled) .crate-pic { transform: translateY(-4px); }
-#stage.framed .crate:active:not(:disabled) .crate-pic { transform: translateY(1px); }
+#stage.framed .crate:hover:not(:disabled):not(.poor) .crate-pic { transform: translateY(-4px); }
+#stage.framed .crate:active:not(:disabled):not(.poor) .crate-pic { transform: translateY(1px); }
 .crate.sold-out .crate-pic .art { filter: grayscale(1) opacity(.5); }
 .crate.poor .crate-pic .art { filter: saturate(.55) opacity(.8); }
 /* a food your pantry has none of (the user, 12/12 night: "每日市场会高亮你食材柜里没有的食材"): a warm light behind it
@@ -3169,7 +3169,7 @@ html[lang="en"] .offer-medal-n { font-size: 19px; }
 #stage #modal .stall-buy { display: inline-flex; align-items: center; justify-content: center; gap: .3em; width: min(156px, 26cqw); height: min(46px, 7.4cqw);
   margin: 0; padding: 0 .55em; border-radius: 999px; font-size: min(21px, max(16px, 3.4cqw)); white-space: nowrap;
   box-shadow: 0 0 0 3px #FFE3A6, 0 6px 0 2px var(--red-dark), 0 8px 14px rgba(52, 30, 14, .35); }
-#stage #modal .stall-buy.short { background: #B9A58E; color: #FFF8EE; font-size: min(19px, max(15px, 3.1cqw)); filter: none; opacity: 1; box-shadow: 0 0 0 3px #EFE2CC, 0 5px 0 2px #8C7860; }
+#stage #modal .stall-buy.short { background: #B9A58E; color: #FFF8EE; font-size: min(19px, max(15px, 3.1cqw)); filter: none; opacity: 1; box-shadow: 0 0 0 3px #EFE2CC, 0 5px 0 2px #8C7860; cursor: not-allowed; }
 .stall-coin { width: 1.15em; height: 1.15em; }
 .stall-price { font: 800 1.05em/1 var(--display); }
 .stall-buy-word { font-weight: 800; }
@@ -3862,3 +3862,4 @@ html[lang="en"] .item-cell-name { min-height: 2.3em; display: flex; align-items:
 .figtalk-ava { width: 38px; height: 38px; }
 .figtalk-say { padding: 5px 12px; border-radius: 12px; background: #FFF8EA; border: 1px solid #B97A45; font: 600 16px/1.35 var(--body); color: #432811; }
 @media (prefers-reduced-motion: reduce) { .figtalk-line { animation: none; opacity: 1; } }
+#stage #modal .stall-buy.short.bump { animation: bump .4s; } /* (还差 X 金币 tried, 12/17) */

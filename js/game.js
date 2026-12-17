@@ -746,6 +746,14 @@ function loadGame(save) {
   state.fair.display = Array.isArray(f0 && f0.display) ? [...new Set(f0.display.filter(k => own.includes(k)))].slice(0, cap) : cap ? own.slice(-cap) : [];
   state.fair.figsSeen = f0 && Number.isFinite(f0.figsSeen) ? Math.max(0, Math.min(own.length, f0.figsSeen)) : own.length;
   state.fair.fairSeen = f0 && typeof f0.fairSeen === "string" ? f0.fairSeen : null;
+  // what the figurines have said (手办互动): the talks of two or three heard (柜台趣事), the milestone lines and the recipe
+  // count's marks (80, 87) already used. (12/17 evening, the testers: these were dropped here, so 柜台趣事 lost its talks on
+  // a reload and a milestone line could come again.)
+  const ft = FT(), talkIds = new Set([ft.pairs, ft.trios, ft.eventPairs, ft.eventTrios].flatMap(m => Object.keys(m || {})));
+  const strs = a => Array.isArray(a) ? [...new Set(a.filter(x => typeof x === "string"))] : [];
+  if (f0 && Array.isArray(f0.talks)) state.fair.talks = strs(f0.talks).filter(id => talkIds.has(id));
+  if (f0 && Array.isArray(f0.talkMilestones)) state.fair.talkMilestones = strs(f0.talkMilestones);
+  if (f0 && Array.isArray(f0.recipeMarks)) state.fair.recipeMarks = [...new Set(f0.recipeMarks.filter(x => x === 80 || x === 87))];
   const waiting = state.counter.filter(Boolean).slice(0, COUNTER_SLOTS); // fit the counter to this version's spots
   state.counter = Array.from({ length: COUNTER_SLOTS }, (_, i) => waiting[i] || null);
   // today's arrivals = served + waiting (saves made before 12/9 also counted swaps; a roll under way had not come)
@@ -894,7 +902,12 @@ function buy(type) {
   const offer = state.market.find(m => m.type === type);
   const price = marketPrice(type);
   if (!offer || offer.stock <= 0) return;
-  if (state.coins < price) { figEvent("noCoins"); return; } // (手办互动)
+  if (state.coins < price) { // (a greyed crate tried: nothing bought; the figurines' noCoins line may come, 手办互动)
+    toast(t("buyPoor", { name: ingName(type), n: price }));
+    bumpCoins();
+    figEvent("noCoins");
+    return;
+  }
   state.coins -= price;
   offer.stock--;
   const item = addIngredient(type, 0);
@@ -2369,11 +2382,17 @@ function collectLeftovers(dishes, spots) {
 //  - merge it up from the ready dishes of that recipe below minQ: they hold 2^q one-star "units"; the rest is cooked as the
 //    dishes the binary digits of the missing units say (each digit s a dish of s+1 stars), and they all merge into one. The
 //    merged dish keeps one added taste (mergeDishes): either of theirs.
-function canMakeDish(minQ, takes = () => true, coins = state.coins, owned = foodsOnHand()) {
+// `convUses` (12/17 evening, the testers): the Ingredient Converter may first make up to that many of the recipe's foods
+// (see convertedHands).
+function canMakeDish(minQ, takes = () => true, coins = state.coins, owned = foodsOnHand(), convUses = 0) {
   const makeable = r => state.poolRecipes.includes(r.id) && r.ingredients.every(i => state.unlocked.includes(i));
   for (const r of D.recipes) {
     if (!makeable(r)) continue;
-    if (takes({ recipeId: r.id, q: minQ }) && starsCost(r, [minQ], owned) <= coins) return true;
+    let hands = null; // (the conversions for this recipe's foods, worked out once, when needed)
+    const fits = stars => convUses > 0
+      ? (hands || (hands = convertedHands(owned, convUses, r.ingredients))).some(h => h.cost <= coins && h.cost + starsCost(r, stars, h.owned, h.spent) <= coins)
+      : starsCost(r, stars, owned) <= coins;
+    if (takes({ recipeId: r.id, q: minQ }) && fits([minQ])) return true;
     if (minQ === 0) continue;
     const ready = state.dishes.filter(d => d.recipeId === r.id && d.q < minQ);
     if (!ready.length) continue;
@@ -2383,15 +2402,15 @@ function canMakeDish(minQ, takes = () => true, coins = state.coins, owned = food
     if (missing <= 0) return true; // (they merge up by themselves)
     const stars = [];
     for (let q = minQ - 1; q >= 0; q--) if (missing & (2 ** q)) stars.push(q);
-    if (starsCost(r, stars, owned) <= coins) return true;
+    if (fits(stars)) return true;
   }
   return false;
 }
 function foodsOnHand() { return [...state.inventory, ...state.pot.filter(Boolean)]; }
 // The coins for the foods of recipe r at each of these star tiers (one item of each food per tier; highest first), from
 // `owned` first: for each tier an item of that tier, else the smallest bigger one, else smaller ones merged up; what is still
-// missing is bought at 1★ today (Infinity: not enough in the market).
-function starsCost(r, stars, owned) {
+// missing is bought at 1★ today (Infinity: not enough in the market; `spent`: units of it already bought for something else).
+function starsCost(r, stars, owned, spent = {}) {
   let coins = 0;
   for (const type of r.ingredients) {
     const pool = owned.filter(i => i.type === type).map(i => i.q).sort((a, b) => a - b);
@@ -2406,7 +2425,7 @@ function starsCost(r, stars, owned) {
     }
     if (!buy) continue;
     const offer = state.market.find(m => m.type === type);
-    if (!offer || offer.stock < buy) return Infinity;
+    if (!offer || offer.stock - (spent[type] || 0) < buy) return Infinity;
     coins += buy * marketPrice(type);
   }
   return coins;
@@ -2424,31 +2443,96 @@ function readyCandidates() {
   }
   return out;
 }
-// The Flavor Infuser can still add a taste to a dish today (owned, a use left, its fee in hand)
-function infuserReady(coins = state.coins) { return toolOwned("infuser") && toolLeft("infuser") > 0 && coins >= TOOL_BY.infuser.fee; }
 // the dish with this customer's taste added, if the infuser could add it (one added taste a dish)
 function infusedFor(d, c) { return !(d.extraTastes || []).length && !dishTastes(d).includes(c.taste) ? { ...d, extraTastes: [c.taste] } : null; }
-// The Ingredient Converter's possible trades today: two identical 1★ foods on hand for one 1★ food of any unlocked kind
-// (each: the foods on hand after it), or none
-function converterTrades() {
-  if (!toolOwned("converter") || !(toolLeft("converter") > 0)) return [];
+// Can this shrine tool still be used today? (12/17 evening, the testers: the loss check only knew a tool owned with a use
+// left, so a Recharge Ticket or an offering still to finish was missed.) null: no; else { pay, uses }: the coins to offer
+// first (what is still missing to the tool; 0 once owned) and the uses today: those left (all of them for a tool not owned
+// yet) and one more for each Recharge Ticket (a tool used up today can be recharged).
+function toolReach(id, coins = state.coins) {
+  const x = TOOL_BY[id];
+  if (!x || !state) return null;
+  const pay = toolOwned(id) ? 0 : state.day >= econ("SHRINE_OPEN_DAY", 1) ? Math.max(0, x.cost - shrineGiven()) : Infinity;
+  if (!(pay <= coins)) return null;
+  const uses = Math.min(toolLeft(id), 9) + (x.uses > 0 ? rechargeTickets() : 0);
+  return uses > 0 ? { pay, uses, left: Math.min(toolLeft(id), 9) } : null;
+}
+function rechargeTickets() { return Math.floor(itemCount("recharge") / Math.max(1, econ("ITEM_USE_COST", 1))); }
+// The foods on hand after up to `uses` trades of the Ingredient Converter (at most 2 are tried), each making one 1★ food of a
+// kind in `wanted` from two identical 1★ foods: ones on hand (the pantry, the wok, on the way) or bought today. (12/17
+// evening, the testers: only two already in the pantry were tried, once, so taking them back from the wok, buying the
+// second one, a Recharge Ticket for a second trade, were all missed.) Each { owned, cost, spent }: the foods, the coins for
+// the foods bought for the trades, and those units by food (the market's stock is less by them). The first: no trade.
+function convertedHands(owned, uses, wanted, spent = {}) {
   const n = TOOL_BY.converter.units || 2, inQ = convQ(), outQ = Math.max(0, econ("CONVERTER_OUTPUT_STARS", 1) - 1);
-  const owned = foodsOnHand(), out = [];
-  for (const from of convFoods()) {
-    const gone = onHand().filter(i => i.type === from && i.q === inQ).slice(0, n);
-    const rest = owned.filter(i => !gone.includes(i));
-    for (const to of state.unlocked) if (to !== from)
-      out.push([...rest, ...Array.from({ length: econ("CONVERTER_OUTPUT_UNITS", 1) }, () => ({ type: to, q: outQ }))]);
+  const outN = econ("CONVERTER_OUTPUT_UNITS", 1), to = wanted.filter(k => state.unlocked.includes(k));
+  const out = [{ owned, cost: 0, spent }];
+  let layer = out;
+  for (let u = 0; u < Math.min(uses, 2); u++) {
+    const next = [];
+    for (const h of layer) for (const from of state.unlocked) {
+      const have = h.owned.filter(i => i.type === from && i.q === inQ).slice(0, n), buy = n - have.length;
+      let cost = h.cost, sp = h.spent;
+      if (buy > 0) {
+        const offer = state.market.find(m => m.type === from);
+        if (inQ !== 0 || !offer || offer.stock - (sp[from] || 0) < buy) continue; // (the market sells 1★ foods)
+        cost += buy * marketPrice(from);
+        sp = { ...sp, [from]: (sp[from] || 0) + buy };
+      }
+      const rest = h.owned.filter(i => !have.includes(i));
+      for (const k of to) if (k !== from) next.push({ owned: [...rest, ...Array.from({ length: outN }, () => ({ type: k, q: outQ }))], cost, spent: sp });
+    }
+    out.push(...next);
+    layer = next;
   }
   return out;
 }
-// Finding every recipe still missing wins (hasWon) once every food is unlocked: can the player still cook each of them once
-// (one item of each of its two foods, any stars), from the foods on hand and today's market, with the coins they have?
-// (12/17: at 87/88 the game could end although the last dish was in reach.)
-function canFinishMenu(owned = foodsOnHand(), coins = state.coins) {
+// Finding every recipe still missing wins (hasWon) once every food is unlocked: can the player still find each of them,
+// from the foods on hand and today's market, with the coins they have? (12/17: at 87/88 the game could end although the last
+// dish was in reach; 12/17 evening, the testers: at 86/88 one Mystery Stew could find the last two, and the converter could
+// make a food that was missing.) `convUses`: converter trades first (see convertedHands).
+function canFinishMenu(owned = foodsOnHand(), coins = state.coins, convUses = 0) {
   if (!state.pool.every(i => state.unlocked.includes(i))) return false;
   const left = state.poolRecipes.filter(id => !state.knownRecipes.includes(id)).map(recipeById);
-  if (!left.length) return false;
+  if (!left.length || left.length > 24) return false; // (24: far more than any stuck day could still find)
+  const tickets = Math.floor(itemCount("stew") / Math.max(1, econ("STEW_TICKETS", 1)));
+  const wanted = [...new Set(left.flatMap(r => r.ingredients))];
+  const hands = convUses > 0 ? convertedHands(owned, left.length > 3 ? 1 : convUses, wanted) : [{ owned, cost: 0, spent: {} }];
+  const budget = { n: 40000 }; // (each look at a way counts; a search this long stops there)
+  return hands.some(h => h.cost <= coins && menuCost(left, h.owned, h.spent, tickets, coins - h.cost, budget) <= coins - h.cost);
+}
+// The coins to find every recipe in `left` (Infinity: not today): each cooked once (one food of each of its two kinds, any
+// stars, on hand or bought), or, with a Mystery Stew Ticket, found in a stew: three kinds of 1★ food test their three pairs at
+// once (doStew), so a stew that finds two or three of them takes fewer foods than cooking them (a stew finding one never does).
+function menuCost(left, owned, spent, tickets, coins, budget) {
+  if (!left.length) return 0;
+  budget.n--;
+  let best = cookAllCost(left, owned, spent);
+  if (best <= coins || !tickets || budget.n <= 0 || stewTypes() !== 3 || econ("STEW_MAX_PAIRS", 3) < 3) return best;
+  const per = econ("STEW_UNITS_PER_TYPE", 1), q = stewQ(), most = econ("STEW_MAX_NEW_RECIPES", 3);
+  for (const set of stewSets(left)) {
+    if (budget.n <= 0) break;
+    const found = left.filter(r => r.ingredients.every(k => set.includes(k))).slice(0, most);
+    if (found.length < 2) continue;
+    let cost = econ("STEW_COIN_COST", 0), have = owned, sp = spent;
+    for (const k of set) {
+      const mine = have.filter(x => x.type === k && x.q === q).slice(0, per), buy = per - mine.length;
+      have = have.filter(x => !mine.includes(x));
+      if (!buy) continue;
+      const offer = state.market.find(m => m.type === k);
+      if (q !== 0 || !offer || offer.stock - (sp[k] || 0) < buy) { cost = Infinity; break; }
+      cost += buy * marketPrice(k);
+      sp = { ...sp, [k]: (sp[k] || 0) + buy };
+    }
+    if (!(cost <= coins)) continue;
+    const rest = left.filter(r => !found.includes(r));
+    best = Math.min(best, cost + menuCost(rest, have, sp, tickets - 1, coins - cost, budget));
+    if (best <= coins) return best;
+  }
+  return best;
+}
+// each recipe in `left` cooked once: the coins for the foods still to buy (Infinity: not enough in the market)
+function cookAllCost(left, owned, spent) {
   const need = {};
   for (const r of left) for (const i of r.ingredients) need[i] = (need[i] || 0) + 1;
   let cost = 0;
@@ -2456,10 +2540,21 @@ function canFinishMenu(owned = foodsOnHand(), coins = state.coins) {
     const buy = Math.max(0, n - owned.filter(i => i.type === type).length);
     if (!buy) continue;
     const offer = state.market.find(m => m.type === type);
-    if (!offer || offer.stock < buy) return false;
+    if (!offer || offer.stock - (spent[type] || 0) < buy) return Infinity;
     cost += buy * marketPrice(type);
   }
-  return cost <= coins;
+  return cost;
+}
+// the sets of three foods a stew could take that hold two or more of these recipes (two recipes sharing a food)
+function stewSets(left) {
+  const seen = new Set(), out = [];
+  for (let a = 0; a < left.length; a++) for (let b = a + 1; b < left.length; b++) {
+    const set = [...new Set([...left[a].ingredients, ...left[b].ingredients])].sort();
+    if (set.length !== 3 || seen.has(set.join("+"))) continue;
+    seen.add(set.join("+"));
+    out.push(set);
+  }
+  return out;
 }
 
 // Nothing to sell right now, but swapping a customer (↻) may help: once a day a toast and a tip say
@@ -2502,6 +2597,8 @@ function readyBestQ() {
 // stock (FREE_FALLBACK_CONSUMES_MARKET_STOCK = 0) and earning no sales; a card says so, and when it is closed the day is
 // checked again (FREE_FALLBACK_RECHECK_FAILURE): still nothing to do, and the game ends as before. Once a day: the next
 // day resets it (startNextDay). The two are starters, so their recipe (Garlic Strawberry Jam) is always known.
+// (12/17: switched off ("取消免费兜底"); the testers' 384 runs then cleared 53.9% instead of 89.1%, and that evening the user
+// wanted it back: "不要取消免费兜底". D.emergencyRescue = true again.)
 function rescueFoods() {
   return [["strawberry", econ("FREE_FALLBACK_STRAWBERRY_UNITS", 1)], ["garlic", econ("FREE_FALLBACK_GARLIC_UNITS", 1)]]
     .filter(([type, n]) => n > 0 && D.ingredients[type] && state.unlocked.includes(type));
@@ -2527,8 +2624,8 @@ function emergencyRescue() {
 // Stuck = no dish anyone at the counter will take (too few stars, or since the 12/11 sheet a Food Critic's refusal),
 // no free spot for a customer who might take one, and no dish that could still be made for the customers who can
 // come. If swapping a customer could still help, the player is told to; so they are if a shrine tool could still help,
-// or if the last recipes are in reach (finding them wins); then comes the day's emergency rescue if it is on (since 12/17
-// it is off: D.emergencyRescue); otherwise the game ends (there is no closing early, so the day cannot end without its
+// or if the last recipes are in reach (finding them wins); then comes the day's emergency rescue if it is on
+// (D.emergencyRescue: off for a day on 12/17, on again since the evening of 12/17); otherwise the game ends (there is no closing early, so the day cannot end without its
 // sales).
 function checkStuck() {
   if (state.over || seasoning || customerRolling) return; // a customer on the way is checked when they arrive
@@ -2554,27 +2651,45 @@ function checkStuck() {
   endGame("stuck", state.dishes.length || need > 0 || canMakeDish(0) ? "stuckPicky" : broke ? "stuckBroke" : "stuckSoldOut");
 }
 
-// What can still save a day nothing else can (12/17, the testers' edge cases): the Flavor Infuser adding a customer's taste
-// to a dish ready or to be made ("infuser"), the Ingredient Converter trading two 1★ foods for the one missing ("converter"),
-// or the recipes still to find, when finding them wins ("menu"); null: nothing.
+// What can still save a day nothing else can (12/17, the testers' edge cases; 12/17 evening, their second round: with a
+// Recharge Ticket, an offering still to finish, foods in the wok or still to buy): the Flavor Infuser adding a customer's
+// taste to a dish ready or to be made ("infuser"), the Ingredient Converter making a food that is missing ("converter"; both
+// tools together count too), or the recipes still to find, when finding them wins ("menu"); null: nothing. Each way also
+// says what it needs first: an offering ("offer") or a Recharge Ticket ("recharge"), for the hint.
 function stuckWayOut(waiting, canRollMore) {
-  const fee = TOOL_BY.infuser.fee;
-  if (infuserReady()) {
-    if (waiting.some(c => readyCandidates().some(d => { const x = infusedFor(d, c); return x && takesDish(x, c); }))) return { kind: "infuser" };
-    if (waiting.some(c => canMakeDish(c.minQ, d => { const x = infusedFor(d, c); return !!x && takesDish(x, c); }, state.coins - fee))) return { kind: "infuser" };
+  const fee = TOOL_BY.infuser.fee, inf = toolReach("infuser"), conv = toolReach("converter");
+  const infused = c => d => { const x = infusedFor(d, c); return !!x && takesDish(x, c); };
+  const first = r => r.pay > 0 ? "offer" : r.left > 0 ? "" : "recharge";
+  if (inf && state.coins - inf.pay >= fee) {
+    const way = { kind: "infuser", needs: first(inf) };
+    if (waiting.some(c => readyCandidates().some(infused(c)))) return way;
+    if (waiting.some(c => canMakeDish(c.minQ, infused(c), state.coins - inf.pay - fee))) return way;
   }
-  for (const owned of converterTrades()) {
-    if ((canRollMore && canMakeDish(0, undefined, state.coins, owned))
-      || waiting.some(c => canMakeDish(c.minQ, d => takesDish(d, c), state.coins, owned))) return { kind: "converter" };
+  if (conv) {
+    const coins = state.coins - conv.pay, way = { kind: "converter", needs: first(conv) };
+    if ((canRollMore && canMakeDish(0, undefined, coins, undefined, conv.uses))
+      || waiting.some(c => canMakeDish(c.minQ, d => takesDish(d, c), coins, undefined, conv.uses))) return way;
+    // both: the converter's food, then the infuser's taste (one offering reaches both; a Recharge Ticket serves one of them)
+    if (inf) {
+      const tickets = rechargeTickets(), uses = conv.left + tickets - (inf.left > 0 ? 0 : 1);
+      const left = state.coins - Math.max(conv.pay, inf.pay) - fee;
+      if (uses > 0 && (inf.left > 0 || tickets > 0) && left >= 0
+        && waiting.some(c => canMakeDish(c.minQ, infused(c), left, undefined, uses))) return way;
+    }
   }
-  if (canFinishMenu() || converterTrades().some(owned => canFinishMenu(owned))) return { kind: "menu" };
+  if (canFinishMenu()) return { kind: "menu" };
+  if (conv && canFinishMenu(undefined, state.coins - conv.pay, conv.uses)) return { kind: "menu", needs: first(conv) };
   return null;
 }
-// says so once a day (a toast), as the swap's hint does
+// says so once a day (a toast), as the swap's hint does. A tool not owned yet is not named (a tool's name shows only once it
+// is owned): the hint says an offering to the God of Food can still help.
 function hintWayOut(way) {
   if (state.wayHinted === state.day) return;
   state.wayHinted = state.day;
-  if (way.kind === "menu") toast(t("stuckMenuHint", { n: state.poolRecipes.filter(id => !state.knownRecipes.includes(id)).length }), true);
+  const left = state.poolRecipes.filter(id => !state.knownRecipes.includes(id)).length;
+  if (way.kind === "menu") toast(t(itemCount("stew") ? "stuckMenuStewHint" : "stuckMenuHint", { n: left, name: itemWords("stew").name }), true);
+  else if (way.needs === "offer") toast(t("stuckOfferHint"), true);
+  else if (way.needs === "recharge") toast(t("stuckRechargeHint", { name: toolWords(way.kind).name, ticket: itemWords("recharge").name }), true);
   else toast(t("stuckToolHint", { name: toolWords(way.kind).name }), true);
 }
 
@@ -5071,7 +5186,7 @@ function buyFig(i) {
   const today = fairToday(), slot = today && today.slots[i];
   if (stallBusy || figCardUp() || !slot || slot.sold || state.over || figOwned(slot.key)) return;
   const price = figPrice(slot);
-  if (state.coins < price) return;
+  if (state.coins < price) { figEvent("noCoins"); return; } // (还差 X 金币 tried: the figurines' noCoins line may come)
   const before = figsOwned().length;
   state.coins -= price;
   slot.sold = true;
@@ -5583,8 +5698,9 @@ function drawFairPage(page) {
         b.type = "button";
         if (short) b.textContent = t("fairNeed", { n: short }); // (not enough coins: 还差 X 金币 on a greyed button, the figurine in colour)
         else b.append(uiImg(D.ui.coin, "stall-coin"), el("b", "stall-price", price), el("span", "stall-buy-word", t("fairBuy")));
-        b.disabled = state.over || short > 0 || stallBusy;
-        b.onclick = () => buyFig(i);
+        b.disabled = state.over || stallBusy; // (还差 X 金币 stays clickable: a try starts the figurines' noCoins line, 12/17)
+        if (short) b.setAttribute("aria-disabled", "true");
+        b.onclick = () => { if (short) bumpEl(b); buyFig(i); };
         act.appendChild(b);
         place.appendChild(act);
       }
@@ -6248,8 +6364,15 @@ function roadView() {
   const goal = n ? n.sales : 0;
   return { stage, have: state.unlocked.length, total: state.unlocked.length + left, next, goal,
     progress: n ? Math.max(0, Math.min(1, state.earnedTotal / goal)) : 1,
-    need: n ? n.recipes : 0, found: n ? Math.min(n.found, n.recipes) : 0,
+    need: n ? n.recipes : 0, found: n ? Math.min(n.found, n.recipes) : 0, carried: n ? Math.min(n.found, n.recipes, carriedRecipes()) : 0,
     wait: !!n && state.earnedTotal >= goal && n.found < n.recipes };
+}
+// The recipes of this stage that were found before its unlock, beyond the last stage's need (UNLOCK_RECIPE_CARRYOVER), from
+// the log's last unlock. (12/17 evening, the testers: the panel's tooltip called them all "found since the last unlock".)
+function carriedRecipes() {
+  if (econ("UNLOCK_RECIPE_CARRYOVER", 1) !== 1) return 0;
+  const last = (state.log || []).filter(l => l && l.action === "unlock").pop();
+  return last ? Math.max(0, (Number(last.newRecipes) || 0) - (Number(last.recipesNeeded) || 0)) : 0;
 }
 function drawRoad(v, moveOn = false) {
   const block = $("road"), done = !v.next, fill = $("road-fill");
@@ -6278,7 +6401,7 @@ function drawRoad(v, moveOn = false) {
   // the new recipes: a cell each, lit as they are found (a cell just lit pops)
   $("road-rec-label").textContent = t(portrait ? "roadRecLabelShort" : "roadRecLabel");
   $("road-rec-num").textContent = `${v.found}/${v.need}`;
-  $("road-recipes").title = t("roadRecTitle", { f: v.found, need: v.need });
+  $("road-recipes").title = t(v.carried ? "roadRecTitleCarry" : "roadRecTitle", { f: v.found, need: v.need, c: v.carried });
   const cells = $("road-cells");
   let lit = cells.querySelectorAll(".on").length;
   if (cells.children.length !== v.need) {
@@ -7658,8 +7781,11 @@ function renderShop() {
     if (offer.stock !== Infinity) crate.title += " · " + (soldOut ? t("soldOut") : t("stockLeft", { n: offer.stock }));
     if (up) crate.title += " · " + t("priceUp", { was: info.price, now, pct: MARKUP_PCT });
     if (pair && offer.anchor) crate.title += "\n" + pairTitle;
-    crate.disabled = state.over || soldOut || state.coins < now;
+    // (not enough coins: greyed but still clickable, so a try says so and can start the figurines' noCoins line; 12/17
+    // evening, the testers: the button was disabled, so that line could never come)
+    crate.disabled = state.over || soldOut;
     crate.classList.toggle("poor", !soldOut && state.coins < now);
+    crate.setAttribute("aria-disabled", !soldOut && state.coins < now ? "true" : "false");
     crate.onclick = () => buy(offer.type);
     if (pair && offer.anchor) pair.appendChild(crate); else items.push({ node: crate, span: 1 });
   }
