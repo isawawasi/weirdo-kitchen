@@ -1832,3 +1832,28 @@ cells show too (until now the pantry showed "…" alone).
     now lists what some of a recipe's dishes really merge into (their units add up to one dish), keeping one of their added
     tastes whenever any had one (never none then); the merge-up path of `canMakeDish` likewise. `readyBestQ` is gone.
   - test_stuck 59 checks (the 4 new problems fail on the code before).
+- 12/17 night, the testers' fourth round (the user: "这几个问题你给我解释一下 然后还需要修复"): the third round's search still
+  missed ways. It listed trades one by one and stopped at 3000 ways (the testers found a way at the 7331st), at 4 trades when
+  more than 4 kinds were wanted and at 8 otherwise (they cleared with 5 and with 9), and it kept a food back by its 1★ count
+  alone (87/88: two 1★ Avocados traded for Ginger while the 2★ one cooks the last dish). The infuser was not tried on a dish
+  before a merge, and the merge-up path counted the added taste of a ready dish left out of the merge. The search is now
+  counted, not listed, and nothing cuts it off:
+  - `coverUnits`: for one kind of food, the fewest 1★ foods to buy so each use gets one (any stars, exactly a tier, merged up
+    from smaller ones); every way is tried. `kindTable` keeps its result for each number of trades into and out of that kind.
+  - the converter by how many trades go into and out of each kind, any number (`pairCost` for a dish, `menuCoins` for the last
+    recipes: every split of the trades among the kinds; a kind never both gives and takes, which never does better).
+  - a dish (`canMakeDish`, `dishWays`): which ready dishes go into a merge (only those count for its taste), the new dishes for
+    the rest in every split of tiers, each new dish with one food at exactly its tier (a dish has the lower tier of its two
+    foods); with the infuser (`inf`), the customer's taste added to a plain dish of the merge before it. `readyCandidates`
+    takes the tray by groups (no 12-dish limit).
+  - the last recipes (`menuSearch`): the plans of Mystery Stews (each finding two or more not found before), each one's foods
+    counted as above; a lower bound (each kind needs at least max(⌈c/2⌉, c − stews left) foods for its c recipes left) skips a
+    plan and all that add stews to it. This is the only part that can grow: after `MENU_STEPS` (200) plans the rest of the
+    search goes on in the background, 12 ms at a time (`followUpStuck`), and only its end can end the game (a change in the
+    game meanwhile starts the check afresh). A stew rule the search does not model (other than 3 foods and 3 pairs) counts as
+    "maybe": no loss.
+  - `convertedHands`, `CONV_PLANS`, `starsCost`, `menuCost`, `cookAllCost` and `infusedFor` are gone.
+  - test_stuck 70 checks (the 6 new problems fail on the code before); test_exact (test only) compares the check with an
+    exhaustive search of every move on random small days: 10,600 days agree; on 12,000 such days the code before was wrong 269
+    times (267 early losses, 2 wrong hints to go on), on 2,400 with many trades 10 times. Timed in the browser: a dish check about 35 ms at worst, the last recipes about 50 ms at once, the
+    hardest case tried (20 recipes left, 6 stew tickets, 10 trades) then 0.7 s in the background.

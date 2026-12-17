@@ -2374,91 +2374,243 @@ function collectLeftovers(dishes, spots) {
   }, RIDE_IN_MS);
 }
 
-// Can the player still make some dish of at least `minQ` stars from what they own plus today's market, with the coins they
-// have, at today's price? `takes(dish)`: only dishes that pass it (a dish is { recipeId, q, extraTastes }); `coins`: what may
-// be spent (less than all of it when a swap's fee comes first, see checkStuck); `owned`: the foods on hand (pantry + wok).
-// Two ways (12/17, the testers' cases: the second was only tried for one dish one star short):
-//  - cook it at minQ stars: each food an item of minQ stars or more, else smaller ones merged up, else 1★ ones bought;
-//  - merge it up from the ready dishes of that recipe below minQ: they hold 2^q one-star "units"; the rest is cooked as the
-//    dishes the binary digits of the missing units say (each digit s a dish of s+1 stars), and they all merge into one. The
-//    merged dish keeps one added taste (mergeDishes): either of theirs.
-// `convUses` (12/17 evening, the testers): the Ingredient Converter may first make up to that many of the recipe's foods
-// (see convertedHands).
-function canMakeDish(minQ, takes = () => true, coins = state.coins, owned = foodsOnHand(), convUses = 0) {
-  const makeable = r => state.poolRecipes.includes(r.id) && r.ingredients.every(i => state.unlocked.includes(i));
+// ----- the loss check's search -----
+// (12/17 night, the testers' fourth round: the search of 12/17 evening listed the converter's trades one by one and stopped
+// at 3000 ways, at 4 trades when 5 kinds of food were missing and at 8 otherwise, and kept foods back by their count alone,
+// so it missed ways: the first one at the 7331st, with 5 or 9 trades, two 1★ Avocados traded while a 2★ one cooks the last
+// dish. It now counts every way by what it takes of each food, so nothing is cut off:)
+//  - one kind of food at a time (coverUnits): which foods on hand go to which use, merged up where a use needs more stars,
+//    the rest bought at 1★; every way is tried;
+//  - the Ingredient Converter by how many trades go into and out of each kind of food, any number of them (one for each use
+//    left and each Recharge Ticket), never trade by trade;
+//  - a dish to merge: which ready dishes go in (only those: the tastes of the others don't count), which new ones are cooked
+//    for the rest, and with the Flavor Infuser the customer's taste added to a plain one before the merge;
+//  - the Mystery Stews by which recipes they find. Only this part can grow large: a search not finished at once goes on in
+//    the background, a slice at a time, and the game ends only when it has finished with no way (followUpStuck).
+const TOP_Q = QUALITY_COUNT - 1;
+const NO_NEED = Array(2 * QUALITY_COUNT).fill(0);
+// The fewest 1★ foods of one kind to buy so that each use gets one food. have[q]: the foods of that kind on hand of tier q
+// (q + 1 stars); need[q]: uses that take one of tier q or more, need[QUALITY_COUNT + q]: uses that take one of exactly tier q
+// (a new dish that must come out at exactly that tier for a merge, a stew's food, a trade's). A food goes to a use of its tier
+// or, if more stars are fine, a lower one; or smaller ones merge up to the tier a use takes (two of a tier make one of the
+// next), with bought 1★ foods making up the rest.
+function coverUnits(have, need) {
+  const memo = new Map();
+  const go = (h, d) => {
+    let t = -1, exact = false;
+    for (let q = TOP_Q; q >= 0; q--) {
+      if (d[QUALITY_COUNT + q]) { t = q; exact = true; break; }
+      if (d[q]) { t = q; break; }
+    }
+    if (t < 0) return 0;
+    const key = h.join(",") + "/" + d.join(",");
+    const hit = memo.get(key);
+    if (hit !== undefined) return hit;
+    const rest = d.slice();
+    rest[exact ? QUALITY_COUNT + t : t]--;
+    let best = Infinity;
+    for (let q = t; q <= (exact ? t : TOP_Q); q++) if (h[q] > 0) { const h2 = h.slice(); h2[q]--; best = Math.min(best, go(h2, rest)); }
+    const build = (q, h2, gap) => { // one of tier t from smaller foods (tier q and below); the gap bought as 1★ foods
+      if (q < 0 || gap === 0) { best = Math.min(best, gap + go(h2, rest)); return; }
+      for (let c = 0; c <= h2[q] && c * 2 ** q <= gap; c++) { const h3 = h2.slice(); h3[q] -= c; build(q - 1, h3, gap - c * 2 ** q); }
+    };
+    build(t - 1, h, 2 ** t);
+    memo.set(key, best);
+    return best;
+  };
+  return go(have, need);
+}
+// what a search knows: the foods on hand by kind and tier, the converter's numbers, and the coins worked out so far (kept for
+// the next search while the foods, the market and its prices stay the same: they don't depend on the coins or the trades)
+let lossCache = null;
+function lossCtx(owned = foodsOnHand()) {
+  const sig = owned.map(i => i.type + i.q).sort().join() + "|" + JSON.stringify(state.market) + "|" + state.shopOpen + "|" + state.unlocked.length;
+  if (lossCache && lossCache.sig === sig && lossCache.st === state) return lossCache.ctx;
+  const have = {};
+  for (const i of owned) (have[i.type] || (have[i.type] = Array(QUALITY_COUNT).fill(0)))[Math.min(TOP_Q, i.q)]++;
+  const ctx = { have, memo: new Map(), n: TOOL_BY.converter.units || 2, inQ: Math.min(TOP_Q, convQ()),
+    outQ: Math.max(0, Math.min(TOP_Q, econ("CONVERTER_OUTPUT_STARS", 1) - 1)), outN: Math.max(1, econ("CONVERTER_OUTPUT_UNITS", 1)) };
+  lossCache = { sig, st: state, ctx };
+  return ctx;
+}
+// The coins one kind of food takes today: its uses (`need`, as coverUnits takes them), with m trades into it (each bringing
+// outN foods of tier outQ) and s trades out of it (each taking n foods of tier inQ). Infinity: not enough in the market.
+// kindTable(ctx, k, need)(m, s), worked out once each (m, s up to LOSS_W - 1 trades).
+const LOSS_W = 61;
+function kindTable(ctx, k, need) {
+  const key = k + "|" + need.join(",");
+  let t = ctx.memo.get(key);
+  if (t) return t;
+  const vals = new Float64Array(LOSS_W * LOSS_W).fill(NaN), offer = state.market.find(x => x.type === k), price = marketPrice(k);
+  t = (m, s) => {
+    const i = m * LOSS_W + s;
+    if (vals[i] === vals[i]) return vals[i];
+    const h = (ctx.have[k] || Array(QUALITY_COUNT).fill(0)).slice(), d = need.slice();
+    h[ctx.outQ] += m * ctx.outN;
+    d[QUALITY_COUNT + ctx.inQ] += s * ctx.n;
+    const u = coverUnits(h, d);
+    return (vals[i] = !u ? 0 : offer && offer.stock >= u ? u * price : Infinity);
+  };
+  ctx.memo.set(key, t);
+  return t;
+}
+// the coins for the foods of j trades taken from the kinds not in `skip` (best[j], j = 0..U; Infinity: not possible)
+function tradeFeed(ctx, skip, U) {
+  let best = Array(U + 1).fill(Infinity);
+  best[0] = 0;
+  for (const k of state.unlocked) {
+    if (skip.includes(k)) continue;
+    const next = best.slice(), tk = kindTable(ctx, k, NO_NEED);
+    for (let s = 1; s <= U; s++) {
+      const c = tk(0, s);
+      if (c === Infinity) break;
+      for (let j = 0; j + s <= U; j++) if (best[j] + c < next[j + s]) next[j + s] = best[j] + c;
+    }
+    best = next;
+  }
+  return best;
+}
+// The coins for recipe r's two foods, `nx` and `ny` (as coverUnits takes them), with up to U trades: into either food, from
+// the other one or from any other kind (never both into and out of one kind: a trade straight from the one to the other
+// does better). Stops at the first way within `limit`.
+function pairCost(ctx, r, nx, ny, U, feed, limit) {
+  const units = d => d.reduce((s, c, i) => s + c * 2 ** (i % QUALITY_COUNT), 0);
+  const tx = kindTable(ctx, r.ingredients[0], nx), ty = kindTable(ctx, r.ingredients[1], ny);
+  let best = tx(0, 0) + ty(0, 0);
+  if (best <= limit || U <= 0) return best;
+  const capX = Math.min(U, units(nx)), capY = Math.min(U, units(ny));
+  for (let mx = 0; mx <= capX; mx++) for (let my = 0; my <= capY && mx + my <= U; my++) {
+    const T = mx + my;
+    if (!T) continue;
+    for (let sx = 0; sx <= (mx ? 0 : my); sx++) for (let sy = 0; sy <= (my ? 0 : mx); sy++) {
+      const o = feed[T - sx - sy];
+      if (o === Infinity) continue;
+      const c = o + tx(mx, sx) + ty(my, sy);
+      if (c < best) { best = c; if (best <= limit) return best; }
+    }
+  }
+  return best;
+}
+// the ways to split `units` one-star units into new dishes of tiers below `below` (counts by tier)
+function tierSplits(units, below) {
+  const out = [];
+  const go = (t, left, cnt) => {
+    if (t === 0) { out.push([left, ...cnt.slice(1)]); return; }
+    for (let c = 0; c * 2 ** t <= left; c++) { const c2 = cnt.slice(); c2[t] = c; go(t - 1, left - c * 2 ** t, c2); }
+  };
+  if (below > 0) go(below - 1, units, Array(QUALITY_COUNT).fill(0));
+  return out;
+}
+// The coins for new dishes of recipe r: `cnt[t]` dishes of exactly tier t each (to be merged), or with cnt null one dish of
+// tier minQ or more. A dish has the lower tier of its two foods, so a dish of exactly tier t needs one of its foods at exactly
+// tier t (either one: every split is tried) and the other at tier t or more.
+function newDishCost(ctx, r, cnt, minQ, U, feed, limit) {
+  const base = () => NO_NEED.slice();
+  if (!cnt) { const n = base(); n[minQ] = 1; return pairCost(ctx, r, n, n.slice(), U, feed, limit); }
+  let best = Infinity;
+  const go = (t, nx, ny) => {
+    if (best <= limit) return;
+    if (t < 0) { best = Math.min(best, pairCost(ctx, r, nx, ny, U, feed, limit)); return; }
+    for (let j = 0; j <= cnt[t]; j++) { // j of them with Food 1 at exactly tier t, the rest with Food 2
+      const ax = nx.slice(), ay = ny.slice();
+      ax[QUALITY_COUNT + t] += j; ax[t] += cnt[t] - j;
+      ay[QUALITY_COUNT + t] += cnt[t] - j; ay[t] += j;
+      go(t - 1, ax, ay);
+    }
+  };
+  go(TOP_Q, base(), base());
+  return best;
+}
+// Can the player still get a dish of at least `minQ` stars from what they own, the dishes on the tray and today's market, with
+// the coins they have, at today's price? `takes(dish)`: only dishes that pass it (a dish is { recipeId, q, extraTastes }; an
+// added taste never makes it refused); `coins`: what may be spent (less than all of it when a swap's fee or an offering comes
+// first, see checkStuck); `owned`: the foods on hand (pantry + wok). `convUses`: Ingredient Converter trades (12/17 evening, the
+// testers). `inf` ({ taste, fee } or null, 12/17 night): the Flavor Infuser may add that taste to one plain dish for the fee,
+// before a merge too (the testers' fourth round). Every way counts: a ready dish; ready dishes merged (only those in the merge
+// count for its added taste: the testers' fourth round); ready dishes and new ones merged; new ones alone.
+function canMakeDish(minQ, takes = () => true, coins = state.coins, owned = foodsOnHand(), convUses = 0, inf = null) {
+  const ctx = lossCtx(owned), U = Math.max(0, Math.min(convUses, 60));
+  const taste = inf && unlockedTastes().includes(inf.taste) ? inf.taste : null;
   for (const r of D.recipes) {
-    if (!makeable(r)) continue;
-    let hands = null; // (the conversions for this recipe's foods, worked out once, when needed)
-    const fits = stars => convUses > 0
-      ? (hands || (hands = convertedHands(owned, convUses, r.ingredients))).some(h => h.cost <= coins && h.cost + starsCost(r, stars, h.owned, h.spent) <= coins)
-      : starsCost(r, stars, owned) <= coins;
-    if (takes({ recipeId: r.id, q: minQ }) && fits([minQ])) return true;
-    if (minQ === 0) continue;
-    const ready = state.dishes.filter(d => d.recipeId === r.id && d.q < minQ);
-    if (!ready.length) continue;
-    // (all of them go into the merge: if any had an added taste, the merged dish keeps one of theirs, never none)
-    const had = [...new Set(ready.flatMap(d => d.extraTastes || []))], extras = had.length ? had.map(x => [x]) : [[]];
-    if (!extras.some(extraTastes => takes({ recipeId: r.id, q: minQ, extraTastes }))) continue;
-    const missing = 2 ** minQ - ready.reduce((n, d) => n + 2 ** d.q, 0);
-    if (missing <= 0) return true; // (they merge up by themselves)
-    const stars = [];
-    for (let q = minQ - 1; q >= 0; q--) if (missing & (2 ** q)) stars.push(q);
-    if (fits(stars)) return true;
+    if (!state.poolRecipes.includes(r.id) || !r.ingredients.every(i => state.unlocked.includes(i))) continue;
+    const plainOk = takes({ recipeId: r.id, q: minQ });
+    const okWith = x => plainOk || takes({ recipeId: r.id, q: minQ, extraTastes: [x] });
+    const fee = !plainOk && taste && !recipeTastes(r).includes(taste) && okWith(taste) ? inf.fee : null;
+    const mine = state.dishes.filter(d => d.recipeId === r.id);
+    for (const d of mine) if (d.q >= minQ && (takes(d) || (fee !== null && fee <= coins && !(d.extraTastes || []).length))) return true;
+    const below = mine.filter(d => d.q < minQ);
+    if (!plainOk && fee === null && !below.some(d => (d.extraTastes || []).some(okWith))) continue;
+    if (dishWays(ctx, r, minQ, below, plainOk, okWith, fee, coins, U)) return true;
   }
   return false;
 }
-function foodsOnHand() { return [...state.inventory, ...state.pot.filter(Boolean)]; }
-// The coins for the foods of recipe r at each of these star tiers (one item of each food per tier; highest first), from
-// `owned` first: for each tier an item of that tier, else the smallest bigger one, else smaller ones merged up; what is still
-// missing is bought at 1★ today (Infinity: not enough in the market; `spent`: units of it already bought for something else).
-function starsCost(r, stars, owned, spent = {}) {
-  let coins = 0;
-  for (const type of r.ingredients) {
-    const pool = owned.filter(i => i.type === type).map(i => i.q).sort((a, b) => a - b);
-    let buy = 0;
-    for (const s of stars) {
-      let k = pool.indexOf(s);
-      if (k < 0) k = pool.findIndex(q => q > s);
-      if (k >= 0) { pool.splice(k, 1); continue; }
-      let need = 2 ** s; // smaller ones, biggest first, never more than needed
-      for (let j = pool.length - 1; j >= 0 && need > 0; j--) if (pool[j] < s && 2 ** pool[j] <= need) { need -= 2 ** pool[j]; pool.splice(j, 1); }
-      buy += need;
-    }
-    if (!buy) continue;
-    const offer = state.market.find(m => m.type === type);
-    if (!offer || offer.stock - (spent[type] || 0) < buy) return Infinity;
-    coins += buy * marketPrice(type);
+// Recipe r at minQ: some of the ready dishes below minQ (`below`, by groups of the same tier and added taste) merged with new
+// ones cooked for the rest (their tiers adding up), or one new dish. The merged dish keeps one added taste, any one of those
+// merged in (each merge keeps the taste of the dish dropped onto, else the other's); none only if none had one. With the
+// infuser (`fee` not null), a new dish or a plain ready one in the merge can get the customer's taste first.
+function dishWays(ctx, r, minQ, below, plainOk, okWith, fee, coins, U) {
+  const full = 2 ** minQ, groups = [];
+  for (const d of below) {
+    const x = (d.extraTastes || [])[0] || null, g = groups.find(g => g.q === d.q && g.taste === x);
+    if (g) g.n++; else groups.push({ q: d.q, taste: x, n: 1 });
   }
-  return coins;
+  let feed = null, found = false;
+  const pick = (i, units, tastes, plainIn) => {
+    if (found) return;
+    if (i < groups.length) {
+      const g = groups[i];
+      for (let c = 0; c <= g.n && units + c * 2 ** g.q <= full && !found; c++)
+        pick(i + 1, units + c * 2 ** g.q, c && g.taste ? [...tastes, g.taste] : tastes, plainIn || (c > 0 && !g.taste));
+      return;
+    }
+    const missing = full - units, keep = plainOk || tastes.some(okWith);
+    if (!keep && (fee === null || !(plainIn || missing > 0))) return;
+    const limit = coins - (keep ? 0 : fee);
+    if (limit < 0) return;
+    if (!missing) { found = units > 0; return; }
+    if (!feed) feed = U > 0 ? tradeFeed(ctx, r.ingredients, U) : [0];
+    const ways = tierSplits(missing, minQ).map(c => [c]);
+    if (!units) ways.unshift([null]);
+    for (const [cnt] of ways) if (newDishCost(ctx, r, cnt, minQ, U, feed, limit) <= limit) { found = true; return; }
+  };
+  pick(0, 0, [], false);
+  return found;
 }
+function foodsOnHand() { return [...state.inventory, ...state.pot.filter(Boolean)]; }
 // The dishes on the tray as the counter could get them: each one, and each dish some of a recipe's dishes merge up into
 // (their stars add up: 2^q one-star units each, to one dish of 2^Q), with the added taste it could keep: none only if none
 // of them had one, else any one of theirs (a merged dish keeps one, the one of the dish dropped onto: mergeDishes). (12/17:
 // the merged ones lost their added taste here; 12/17 evening, the testers' third round: two infused dishes merged seemed to
-// have none, so the Flavor Infuser seemed able to add one more and the game did not end.)
+// have none.) The dishes are taken by groups of the same stars and added taste, so no tray is too full to try.
 function readyCandidates() {
   const out = [...state.dishes], seen = new Set(), byRecipe = new Map();
-  for (const d of state.dishes) byRecipe.set(d.recipeId, [...(byRecipe.get(d.recipeId) || []), d]);
-  for (const [recipeId, all] of byRecipe) {
-    const ds = all.slice(0, 12); // (a tray never holds so many of one dish)
-    for (let mask = 1; mask < 1 << ds.length; mask++) {
-      const sub = ds.filter((_, i) => mask & (1 << i));
-      if (sub.length < 2) continue;
-      const q = Math.log2(sub.reduce((n, d) => n + 2 ** d.q, 0));
-      if (!Number.isInteger(q) || q >= QUALITY_COUNT) continue;
-      const kept = [...new Set(sub.flatMap(d => d.extraTastes || []))];
-      for (const x of kept.length ? kept : [null]) {
-        const key = recipeId + "|" + q + "|" + x;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        out.push(x ? { recipeId, q, extraTastes: [x] } : { recipeId, q });
+  for (const d of state.dishes) {
+    const x = (d.extraTastes || [])[0] || null, gs = byRecipe.get(d.recipeId) || [];
+    const g = gs.find(g => g.q === d.q && g.taste === x);
+    if (g) g.n++; else gs.push({ q: d.q, taste: x, n: 1 });
+    byRecipe.set(d.recipeId, gs);
+  }
+  for (const [recipeId, gs] of byRecipe) {
+    const go = (i, units, count, kept) => {
+      if (i === gs.length) {
+        const q = Math.log2(units);
+        if (count < 2 || !Number.isInteger(q) || q > TOP_Q) return;
+        for (const x of kept.length ? kept : [null]) {
+          const key = recipeId + "|" + q + "|" + x;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          out.push(x ? { recipeId, q, extraTastes: [x] } : { recipeId, q });
+        }
+        return;
       }
-    }
+      const g = gs[i];
+      for (let c = 0; c <= g.n && units + c * 2 ** g.q <= 2 ** TOP_Q; c++)
+        go(i + 1, units + c * 2 ** g.q, count + c, c && g.taste && !kept.includes(g.taste) ? [...kept, g.taste] : kept);
+    };
+    go(0, 0, 0, []);
   }
   return out;
 }
-// the dish with this customer's taste added, if the infuser could add it (one added taste a dish)
-function infusedFor(d, c) { return !(d.extraTastes || []).length && !dishTastes(d).includes(c.taste) ? { ...d, extraTastes: [c.taste] } : null; }
 // Can this shrine tool still be used today? (12/17 evening, the testers: the loss check only knew a tool owned with a use
 // left, so a Recharge Ticket or an offering still to finish was missed.) null: no; else { pay, uses }: the coins to offer
 // first (what is still missing to the tool; 0 once owned) and the uses today: those left (all of them for a tool not owned
@@ -2472,138 +2624,101 @@ function toolReach(id, coins = state.coins) {
   return uses > 0 ? { pay, uses, left: Math.min(toolLeft(id), 9) } : null;
 }
 function rechargeTickets() { return Math.floor(itemCount("recharge") / Math.max(1, econ("ITEM_USE_COST", 1))); }
-// The foods on hand after up to `uses` trades of the Ingredient Converter, each making one 1★ food of a kind in `wanted` from
-// two identical 1★ foods: ones on hand (the pantry, the wok, on the way) or bought today. (12/17 evening, the testers: only two
-// already in the pantry were tried, once; then at most two trades; their third round: three in a row, with two Recharge
-// Tickets, were missed.) A trade takes either another food (its pairs cheapest first: those on hand cost nothing) or one of
-// the wanted kinds into another; trades are tried in every count up to `uses` (at most 8, or 4 when more than 4 kinds are
-// wanted), fewer first, at most CONV_PLANS of them. `need` (the last recipes, canFinishMenu): how many of each kind are
-// needed; then trades go only to a kind with fewer on hand, and a wanted kind is traded away only beyond its need (else there
-// were far too many ways to try). Each { owned, cost, spent }: the foods, the coins for the foods bought for the trades, and
-// the market's units they bought, by food. The first: no trade.
-const CONV_PLANS = 3000;
-function convertedHands(owned, uses, wanted, spent = {}, need = null) {
-  const n = TOOL_BY.converter.units || 2, inQ = convQ(), outQ = Math.max(0, econ("CONVERTER_OUTPUT_STARS", 1) - 1);
-  const outN = econ("CONVERTER_OUTPUT_UNITS", 1), all = [...new Set(wanted)].filter(k => state.unlocked.includes(k)), mine = new Set(all);
-  const count = k => owned.filter(i => i.type === k).length, ones = k => owned.filter(i => i.type === k && i.q === inQ).length;
-  const to = need ? all.filter(k => count(k) < (need[k] || 0)) : all;
-  uses = Math.min(uses, to.length > 4 ? 4 : 8);
-  const stockLeft = (x, sp) => { const offer = state.market.find(m => m.type === x); return inQ === 0 && offer ? offer.stock - (sp[x] || 0) : 0; };
-  const pairs = []; // (another food's pairs: the coins each takes)
-  for (const x of state.unlocked) if (!mine.has(x)) {
-    let have = owned.filter(i => i.type === x && i.q === inQ).length, stock = stockLeft(x, spent);
-    for (let k = 0; k < uses; k++) {
-      const own = Math.min(n, have), buy = n - own;
-      if (buy > stock) break;
-      have -= own;
-      stock -= buy;
-      pairs.push(buy * marketPrice(x));
-    }
-  }
-  pairs.sort((a, b) => a - b);
-  const opts = to.map(t => ({ to: t }));
-  for (const a of all) for (const b of to) if (a !== b && (need ? ones(a) >= (need[a] || 0) + n : to.length <= 3 || ones(a) >= n)) opts.push({ from: a, to: b });
-  const out = [];
-  const build = plan => {
-    const others = plan.filter(o => !o.from).length;
-    if (others > pairs.length) return;
-    let cost = pairs.slice(0, others).reduce((m, c) => m + c, 0), sp = spent, hand = owned;
-    for (const o of plan) if (o.from) {
-      const have = hand.filter(i => i.type === o.from && i.q === inQ).slice(0, n), buy = n - have.length;
-      if (buy > 0) {
-        if (buy > stockLeft(o.from, sp)) return;
-        cost += buy * marketPrice(o.from);
-        sp = { ...sp, [o.from]: (sp[o.from] || 0) + buy };
-      }
-      hand = hand.filter(i => !have.includes(i));
-    }
-    for (const o of plan) for (let i = 0; i < outN; i++) hand = [...hand, { type: o.to, q: outQ }];
-    out.push({ owned: hand, cost, spent: sp });
-  };
-  build([]);
-  let layer = [{ plan: [], start: 0 }], tried = 1;
-  for (let size = 1; size <= uses && layer.length; size++) { // (one trade, then two, ...)
-    const next = [];
-    for (const { plan, start } of layer) for (let i = start; i < opts.length; i++) {
-      const o = opts[i];
-      if (o.from && plan.some(p => p.from === o.to && p.to === o.from)) continue; // (a food traded both ways: never useful)
-      const p2 = [...plan, o];
-      next.push({ plan: p2, start: i });
-      build(p2);
-      if (++tried >= CONV_PLANS) return out;
-    }
-    layer = next;
-  }
-  return out;
-}
-// Finding every recipe still missing wins (hasWon) once every food is unlocked: can the player still find each of them,
+// Finding every recipe still missing wins (hasWon) once every food is unlocked: can the player still find each of them today,
 // from the foods on hand and today's market, with the coins they have? (12/17: at 87/88 the game could end although the last
-// dish was in reach; 12/17 evening, the testers: at 86/88 one Mystery Stew could find the last two, and the converter could
-// make a food that was missing.) `convUses`: converter trades first (see convertedHands).
-function canFinishMenu(owned = foodsOnHand(), coins = state.coins, convUses = 0) {
+// dish was in reach; 12/17 evening, the testers: Mystery Stews and the converter; 12/17 night, their fourth round: any number
+// of trades.) `convUses`: converter trades. Runs to the end (true / false; null: a stew rule the search does not know, so
+// maybe); `steps` (stuckWayOut) stops it after that many plans: undefined then, and the search (`.gen`) goes on later.
+function canFinishMenu(owned = foodsOnHand(), coins = state.coins, convUses = 0) { return stepSearch(menuSearch(owned, coins, convUses), Infinity); }
+function stepSearch(gen, steps) {
+  for (let i = 0; i < steps; i++) { const r = gen.next(); if (r.done) return r.value; }
+  return undefined;
+}
+// The plans: some Mystery Stews (each one three kinds of 1★ food testing their three pairs at once, doStew), the other
+// recipes cooked once each (one food of each of its two kinds, any stars). A plan's stews are taken in the order of
+// stewSets, each finding two or more recipes not found by the ones before (a stew finding one does no better than cooking
+// it). For each plan the coins: each kind of food by what its uses take, with the converter's trades shared out among the
+// kinds (menuCoins). Yields after each plan.
+function* menuSearch(owned, coins, convUses) {
   if (!state.pool.every(i => state.unlocked.includes(i))) return false;
   const left = state.poolRecipes.filter(id => !state.knownRecipes.includes(id)).map(recipeById);
-  if (!left.length || left.length > 24) return false; // (24: far more than any stuck day could still find)
+  if (!left.length) return false;
+  const ctx = lossCtx(owned), U = Math.max(0, Math.min(convUses, 60));
   const tickets = Math.floor(itemCount("stew") / Math.max(1, econ("STEW_TICKETS", 1)));
-  const wanted = [...new Set(left.flatMap(r => r.ingredients))];
-  const need = {};
-  for (const r of left) for (const k of r.ingredients) need[k] = (need[k] || 0) + 1;
-  const hands = convUses > 0 ? convertedHands(owned, convUses, wanted, {}, need) : [{ owned, cost: 0, spent: {} }];
-  const budget = { n: 40000 }; // (each look at a way counts; a search this long stops there)
-  return hands.some(h => h.cost <= coins && menuCost(left, h.owned, h.spent, tickets, coins - h.cost, budget) <= coins - h.cost);
-}
-// The coins to find every recipe in `left` (Infinity: not today): each cooked once (one food of each of its two kinds, any
-// stars, on hand or bought), or, with a Mystery Stew Ticket, found in a stew: three kinds of 1★ food test their three pairs at
-// once (doStew), so a stew that finds two or three of them takes fewer foods than cooking them (a stew finding one never does).
-function menuCost(left, owned, spent, tickets, coins, budget) {
-  if (!left.length) return 0;
-  budget.n--;
-  let best = cookAllCost(left, owned, spent);
-  if (best <= coins || !tickets || budget.n <= 0 || stewTypes() !== 3 || econ("STEW_MAX_PAIRS", 3) < 3) return best;
-  const per = econ("STEW_UNITS_PER_TYPE", 1), q = stewQ(), most = econ("STEW_MAX_NEW_RECIPES", 3);
-  for (const set of stewSets(left)) {
-    if (budget.n <= 0) break;
-    const found = left.filter(r => r.ingredients.every(k => set.includes(k))).slice(0, most);
-    if (found.length < 2) continue;
-    let cost = econ("STEW_COIN_COST", 0), have = owned, sp = spent;
-    for (const k of set) {
-      const mine = have.filter(x => x.type === k && x.q === q).slice(0, per), buy = per - mine.length;
-      have = have.filter(x => !mine.includes(x));
-      if (!buy) continue;
-      const offer = state.market.find(m => m.type === k);
-      if (q !== 0 || !offer || offer.stock - (sp[k] || 0) < buy) { cost = Infinity; break; }
-      cost += buy * marketPrice(k);
-      sp = { ...sp, [k]: (sp[k] || 0) + buy };
+  const per = econ("STEW_UNITS_PER_TYPE", 1), sq = Math.min(TOP_Q, stewQ()), fee = econ("STEW_COIN_COST", 0);
+  const kinds = stewTypes(), modeled = kinds <= 2 || (kinds === 3 && econ("STEW_MAX_PAIRS", 3) >= 3 && econ("STEW_MAX_NEW_RECIPES", 3) >= 3);
+  // the coins for a plan's foods within what is left after the stews' fees; `bound`: instead, a lower bound for every plan
+  // that adds more stews to it (up to `more` of them): a stew's food of a kind serves at most two of its recipes, so each kind
+  // needs at least max(⌈c/2⌉, c - more) foods, of any stars, for the c recipes left with it (and the stews' own as they are)
+  const plan = (stews, found, bound = false, more = 0) => {
+    const need = {}, count = {}, limit = coins - fee * stews.length;
+    const add = (k, i, n) => { (need[k] || (need[k] = NO_NEED.slice()))[i] += n; };
+    for (const r of left) if (!found.has(r)) for (const k of r.ingredients) count[k] = (count[k] || 0) + 1;
+    for (const k in count) add(k, 0, bound ? Math.max(Math.ceil(count[k] / 2), count[k] - more) : count[k]);
+    for (const s of stews) for (const k of s.set) add(k, QUALITY_COUNT + sq, per);
+    return limit >= 0 && menuCoins(ctx, need, U, limit) <= limit;
+  };
+  if (plan([], new Set())) return true;
+  yield;
+  if (!tickets || kinds <= 2) return false;
+  if (!modeled) return null;
+  const sets = stewSets(left), minNew = econ("STEW_MIN_UNKNOWN_PAIRS", 1);
+  // (a plan and those that add stews to it are skipped together when even the bound is out of reach)
+  function* more(from, stews, found) {
+    if (stews.length >= tickets) return false;
+    for (let i = from; i < sets.length; i++) {
+      const s = sets[i], fresh = s.finds.filter(r => !found.has(r));
+      if (fresh.length < 2 || fresh.length + s.untried < minNew || coins < fee * (stews.length + 1)) continue;
+      const found2 = new Set([...found, ...fresh]), stews2 = [...stews, s];
+      const reach = plan(stews2, found2, true, tickets - stews2.length);
+      yield;
+      if (!reach) continue;
+      if (plan(stews2, found2)) return true;
+      yield;
+      if (yield* more(i + 1, stews2, found2)) return true;
     }
-    if (!(cost <= coins)) continue;
-    const rest = left.filter(r => !found.includes(r));
-    best = Math.min(best, cost + menuCost(rest, have, sp, tickets - 1, coins - cost, budget));
-    if (best <= coins) return best;
+    return false;
   }
+  if (!plan([], new Set(), true, tickets)) return false;
+  return yield* more(0, [], new Set());
+}
+// the coins for the foods of a plan: `need` by kind (as coverUnits takes it), with up to U converter trades shared out among
+// the kinds (a kind takes trades in or gives them out, never both; how many each, every split counted), or Infinity
+function menuCoins(ctx, need, U, limit) {
+  const kinds = state.unlocked, tabs = kinds.map(k => kindTable(ctx, k, need[k] || NO_NEED)), base = tabs.map(t => t(0, 0));
+  const sum = base.reduce((s, c) => s + c, 0);
+  if (sum <= limit || U <= 0) return sum;
+  const units = d => d.reduce((s, c, i) => s + c * 2 ** (i % QUALITY_COUNT), 0);
+  const cap = Math.min(U, kinds.reduce((s, k) => s + units(need[k] || NO_NEED), 0)), W = cap + 1;
+  let f = new Float64Array(W * W).fill(Infinity);
+  f[0] = 0;
+  kinds.forEach((k, ki) => {
+    const d = need[k] || NO_NEED, opts = [[0, 0, base[ki]]];
+    for (let m = 1; m <= Math.min(cap, units(d)); m++) opts.push([m, 0, tabs[ki](m, 0)]);
+    for (let s = 1; s <= cap; s++) { const c = tabs[ki](0, s); if (c === Infinity) break; opts.push([0, s, c]); }
+    const g = new Float64Array(W * W).fill(Infinity);
+    for (let M = 0; M < W; M++) for (let S = 0; S < W; S++) {
+      const v = f[M * W + S];
+      if (v === Infinity) continue;
+      for (const [m, s, c] of opts) if (M + m < W && S + s < W && v + c < g[(M + m) * W + S + s]) g[(M + m) * W + S + s] = v + c;
+    }
+    f = g;
+  });
+  let best = Infinity;
+  for (let T = 0; T < W; T++) best = Math.min(best, f[T * W + T]);
   return best;
 }
-// each recipe in `left` cooked once: the coins for the foods still to buy (Infinity: not enough in the market)
-function cookAllCost(left, owned, spent) {
-  const need = {};
-  for (const r of left) for (const i of r.ingredients) need[i] = (need[i] || 0) + 1;
-  let cost = 0;
-  for (const [type, n] of Object.entries(need)) {
-    const buy = Math.max(0, n - owned.filter(i => i.type === type).length);
-    if (!buy) continue;
-    const offer = state.market.find(m => m.type === type);
-    if (!offer || offer.stock - (spent[type] || 0) < buy) return Infinity;
-    cost += buy * marketPrice(type);
-  }
-  return cost;
-}
-// the sets of three foods a stew could take that hold two or more of these recipes (two recipes sharing a food)
+// the sets of three foods a stew could take that hold two or more of these recipes, with the recipes each could find and
+// how many of its pairs are no recipe and not tried yet (they count for STEW_MIN_UNKNOWN_PAIRS too)
 function stewSets(left) {
   const seen = new Set(), out = [];
   for (let a = 0; a < left.length; a++) for (let b = a + 1; b < left.length; b++) {
     const set = [...new Set([...left[a].ingredients, ...left[b].ingredients])].sort();
     if (set.length !== 3 || seen.has(set.join("+"))) continue;
     seen.add(set.join("+"));
-    out.push(set);
+    const pairs = [[set[0], set[1]], [set[0], set[2]], [set[1], set[2]]];
+    out.push({ set, finds: left.filter(r => r.ingredients.every(k => set.includes(k))),
+      untried: pairs.filter(([p, q]) => !findRecipe(p, q) && !triedPair(p, q)).length });
   }
   return out;
 }
@@ -2658,9 +2773,11 @@ function emergencyRescue() {
 // no free spot for a customer who might take one, and no dish that could still be made for the customers who can
 // come. If swapping a customer could still help, the player is told to; so they are if a shrine tool could still help,
 // or if the last recipes are in reach (finding them wins); then comes the day's emergency rescue if it is on
-// (D.emergencyRescue: off for a day on 12/17, on again since the evening of 12/17); otherwise the game ends (there is no closing early, so the day cannot end without its
-// sales).
+// (D.emergencyRescue: off for a day on 12/17, on again since the evening of 12/17); otherwise the game ends (there is no
+// closing early, so the day cannot end without its sales). Every check here tries every way (see "the loss check's search");
+// the last recipes' search may finish in the background, and the game ends only once it has.
 function checkStuck() {
+  stuckFollow = null; // (a search still going on in the background from an earlier check: this one starts afresh)
   if (state.over || seasoning || customerRolling) return; // a customer on the way is checked when they arrive
   setSwapNudge(false);
   const waiting = state.counter.filter(Boolean);
@@ -2679,14 +2796,49 @@ function checkStuck() {
     const left = state.coins - refreshCost(), conv = toolReach("converter", left);
     if (state.dishes.length || canMakeDish(0, undefined, left) || (conv && canMakeDish(0, undefined, left - conv.pay, undefined, conv.uses))) return hintSwap();
   }
-  // a shrine tool, or the last recipes (12/17, the testers' cases)
+  // a shrine tool, or the last recipes (12/17, the testers' cases); a search of the last recipes not finished at once goes on
+  // in the background, and only its end can end the game (the testers' fourth round, 12/17 night)
   const way = stuckWayOut(waiting, canRollMore);
+  if (way && way.pending) return followUpStuck(way.pending);
   if (way) return hintWayOut(way);
-  // the day's emergency rescue, if it is on and still to come (see emergencyRescue): the check runs again when its card closes
+  stuckEnd();
+}
+// No way out: the day's emergency rescue, if it is on and still to come (see emergencyRescue: the check runs again when its
+// card closes), else the loss.
+function stuckEnd() {
+  if (state.over || seasoning || customerRolling) return;
   if (rescueLeft()) return emergencyRescue();
+  const waiting = state.counter.filter(Boolean), canRollMore = canArrive();
   const need = canRollMore ? 0 : Math.min(...waiting.map(c => c.minQ));
   const broke = state.market.some(m => m.stock > 0 && state.coins < marketPrice(m.type));
   endGame("stuck", state.dishes.length || need > 0 || canMakeDish(0) ? "stuckPicky" : broke ? "stuckBroke" : "stuckSoldOut");
+}
+// The search of the last recipes, finished in the background (12/17 night: a search cut short must never end the game): about
+// 12 ms at a time; it stops when the game changes (that change is checked afresh), hints the way it finds, or, having found
+// none, goes on to stuckEnd.
+let stuckFollow = null;
+const MENU_STEPS = 200; // (the plans a check tries at once: some 30 ms at most)
+function stuckSig() {
+  return JSON.stringify([state.day, state.coins, state.inventory, state.pot, state.dishes, state.counter.map(c => c && c.id), state.market,
+    state.items, state.knownRecipes.length, state.refreshesToday, state.rescuesToday, state.shrine, state.toolUses]);
+}
+function followUpStuck(pending) {
+  const job = stuckFollow = { st: state, sig: stuckSig() };
+  const step = () => {
+    if (stuckFollow !== job) return;
+    if (state !== job.st || state.over || seasoning || customerRolling || stuckSig() !== job.sig) { stuckFollow = null; return; }
+    const until = performance.now() + 12;
+    while (pending.length && performance.now() < until) {
+      const r = pending[0].gen.next();
+      if (!r.done) continue;
+      if (r.value !== false) { stuckFollow = null; return hintWayOut({ kind: "menu", needs: pending[0].needs }); }
+      pending.shift();
+    }
+    if (pending.length) { setTimeout(step, 0); return; }
+    stuckFollow = null;
+    stuckEnd();
+  };
+  setTimeout(step, 0);
 }
 
 // What can still save a day nothing else can (12/17, the testers' edge cases; 12/17 evening, their second round: with a
@@ -2696,12 +2848,13 @@ function checkStuck() {
 // says what it needs first: an offering ("offer") or a Recharge Ticket ("recharge"), for the hint.
 function stuckWayOut(waiting, canRollMore) {
   const fee = TOOL_BY.infuser.fee, inf = toolReach("infuser"), conv = toolReach("converter");
-  const infused = c => d => { const x = infusedFor(d, c); return !!x && takesDish(x, c); };
+  const takes = c => d => takesDish(d, c), infFor = c => ({ taste: c.taste, fee });
   const first = r => r.pay > 0 ? "offer" : r.left > 0 ? "" : "recharge";
+  // (the infuser on a ready dish, on a merged one, on one of those merged before the merge (the testers' fourth round), or on
+  // a new one; canMakeDish counts the fee only where the taste is added)
   if (inf && state.coins - inf.pay >= fee) {
     const way = { kind: "infuser", needs: first(inf) };
-    if (waiting.some(c => readyCandidates().some(infused(c)))) return way;
-    if (waiting.some(c => canMakeDish(c.minQ, infused(c), state.coins - inf.pay - fee))) return way;
+    if (waiting.some(c => canMakeDish(c.minQ, takes(c), state.coins - inf.pay, undefined, 0, infFor(c)))) return way;
   }
   if (conv) {
     const coins = state.coins - conv.pay, way = { kind: "converter", needs: first(conv) };
@@ -2710,14 +2863,19 @@ function stuckWayOut(waiting, canRollMore) {
     // both: the converter's food, then the infuser's taste (one offering reaches both; a Recharge Ticket serves one of them)
     if (inf) {
       const tickets = rechargeTickets(), uses = conv.left + tickets - (inf.left > 0 ? 0 : 1);
-      const left = state.coins - Math.max(conv.pay, inf.pay) - fee;
-      if (uses > 0 && (inf.left > 0 || tickets > 0) && left >= 0
-        && waiting.some(c => canMakeDish(c.minQ, infused(c), left, undefined, uses))) return way;
+      const left = state.coins - Math.max(conv.pay, inf.pay);
+      if (uses > 0 && (inf.left > 0 || tickets > 0) && left >= fee
+        && waiting.some(c => canMakeDish(c.minQ, takes(c), left, undefined, uses, infFor(c)))) return way;
     }
   }
-  if (canFinishMenu()) return { kind: "menu" };
-  if (conv && canFinishMenu(undefined, state.coins - conv.pay, conv.uses)) return { kind: "menu", needs: first(conv) };
-  return null;
+  // the last recipes: without the converter, then with it; a search not finished at once comes back as `pending`
+  const pending = [];
+  for (const [coins, uses, needs] of [[state.coins, 0, ""], ...(conv ? [[state.coins - conv.pay, conv.uses, first(conv)]] : [])]) {
+    const gen = menuSearch(foodsOnHand(), coins, uses), r = stepSearch(gen, MENU_STEPS);
+    if (r === undefined) pending.push({ gen, needs });
+    else if (r !== false) return { kind: "menu", needs };
+  }
+  return pending.length ? { kind: "menu", pending } : null;
 }
 // says so once a day (a toast), as the swap's hint does. A tool not owned yet is not named (a tool's name shows only once it
 // is owned): the hint says an offering to the God of Food can still help.
