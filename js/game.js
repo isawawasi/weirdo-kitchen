@@ -257,16 +257,23 @@ const smallSeenSet = new Set(); // smaller copies' paths (as artPath gives them)
 function smallSeen(path) { if (path) smallSeenSet.add(path); }
 function setArt(img, file) {
   const path = artPath(file);
-  if (artSmallOn && path.startsWith("art/small/") && !smallSeenSet.has(path)) img.setAttribute("data-art-wait", "");
-  else if (img.hasAttribute("data-art-wait")) img.removeAttribute("data-art-wait");
+  if (artSmallOn && path.startsWith("art/small/") && !smallSeenSet.has(path)) {
+    img.setAttribute("data-art-wait", "");
+    // (on the picture itself, not the page: a picture put on the page only once it has loaded, like the cover's logo,
+    // loads off the page, and stayed hidden when the page's listener took the mark off)
+    img.addEventListener("load", artShown, { once: true });
+  } else if (img.hasAttribute("data-art-wait")) img.removeAttribute("data-art-wait");
+  // likewise a copy that fails off the page: its original, before the picture's own onerror (added after this, or with
+  // its place kept from an earlier setArt: the same listener is added only once)
+  if (artSmallOn && path.startsWith("art/small/")) img.addEventListener("error", artFailed);
   img.src = path;
 }
-document.addEventListener("load", e => {
-  const img = e.target;
-  if (!img || img.tagName !== "IMG") return;
+function artShown(e) {
+  const img = e.currentTarget;
   smallSeen(img.getAttribute("src"));
-  if (img.hasAttribute("data-art-wait")) img.removeAttribute("data-art-wait");
-}, true);
+  img.removeAttribute("data-art-wait");
+}
+function artFailed(e) { if (artRetry(e.currentTarget)) e.stopImmediatePropagation(); }
 // every <img> on the page: before its own onerror, which is for a missing original (artImg's stand-in, a face's plain picture)
 document.addEventListener("error", e => {
   const img = e.target;

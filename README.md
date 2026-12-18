@@ -1935,3 +1935,9 @@ cells show too (until now the pantry showed "…" alone).
     suites pass; test pages set wk_avif so the game starts at once there. No cost in play: with the CPU slowed 4x in a phone
     window, 57 days, three rounds side by side, long tasks 25.3 against 26.0 before, 1.77 s against 1.80 s, a refresh
     10.25 ms against 10.14 ms.
+  - the same night, the user: "手机版的logo不见了 首页的logo快加回来", "电脑版的也不见了". The cover's logo is loaded off
+    the page and put on it only once loaded (drawCover), so the page's listener never saw it load and its data-art-wait
+    stayed: hidden for good. Now `setArt` adds the load listener (`artShown`) and an error listener (`artFailed`: its
+    original, before the picture's own onerror) to the picture itself; a failed logo copy had also left the plain text
+    "Weirdo Kitchen". cdp_art.py (test only) now also looks for the logo and for any picture loaded but still hidden: none,
+    in all four cases on a phone and a desktop.
