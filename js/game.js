@@ -1795,14 +1795,16 @@ function rollSeason(dish, how, fee = 0) {
     if (how !== "jar") dish.seasonUsed++;
     const ok = roll >= SEASON_MIN_ROLL;
     const bonus = seasonBonusFor(dish.seasonUsed, dish.price), before = dish.price;
-    const jarNext = !ok && toolOwned("jar") ? (how === "jar" ? (dish.jarRetry || 1) + 1 : 1) : 0;
+    const capped = !ok && toolOwned("jar") && jarLeft(dish) <= 0; // (a 3★ dish's jar retries all used: 12/18)
+    const jarNext = !ok && toolOwned("jar") && !capped ? (how === "jar" ? (dish.jarRetry || 1) + 1 : 1) : 0;
     if (ok) {
       dish.seasonBonus += bonus;
       dish.price += bonus;
       delete dish.jarRetry;
     } else if (jarNext) dish.jarRetry = jarNext; // (waits on the tray: pay to roll again, or let it go)
     else state.dishes = state.dishes.filter(d => d !== dish);
-    logAction(how === "jar" ? "jar_retry" : "season", { dish: r.id, attempt: dish.seasonUsed, roll, ticket: how === "ticket", fee,
+    logAction(how === "jar" ? "jar_retry" : "season", { dish: r.id, stars: dish.q + 1, attempt: dish.seasonUsed, roll, ticket: how === "ticket", fee,
+      jarUsed: dish.jarUsed || 0,
       result: ok ? "success" : jarNext ? "failed" : "ruined", priceAfter: ok ? dish.price : 0, lostPrice: ok || jarNext ? 0 : dish.price });
     dish.okRun = ok ? (dish.okRun || 0) + 1 : 0; // (手办互动; a failure counts when it is final: no jar, or the jar let go)
     dish.lastRoll = roll;
@@ -1812,7 +1814,7 @@ function rollSeason(dish, how, fee = 0) {
     saveGame(); // the roll counts now, before the result is shown (closing the page can't undo it)
     $("season-caption").textContent = ok
       ? t("seasonOk", { n: roll, bonus, price: dish.price })
-      : t(jarNext ? "seasonFailJar" : "seasonFail", { n: roll });
+      : t(jarNext ? "seasonFailJar" : capped ? "seasonFailJarCap" : "seasonFail", { n: roll, max: jarCap(dish) });
     $("season-caption").className = ok ? "ok" : "bad";
     const p = stageXY($("season-dish"));
     if (ok) { sfx.success(); sparkle(p.x, p.y, 16, 130); } else { sfx.fail(); puff(p.x, p.y, 9); if (!jarNext) faceAll("disgust", FACE_MS); }
@@ -3016,7 +3018,7 @@ function bagWayOut() {
   const waiting = state.counter.filter(Boolean), canRollMore = canArrive(), pending = [];
   for (const [recharge, stew] of mixes) {
     if (!recharge && !stew) continue;
-    const saved = state.items, way = { kind: "bag", recharge, stew };
+    const saved = state.items, way = { kind: "bag", recharge, stew, picks: bagPicks(recharge, stew) };
     let found = null;
     state.items = { ...freshItems(), ...(saved || {}), recharge: itemCount("recharge") + recharge, stew: itemCount("stew") + stew };
     try { found = swapHelps(waiting) || stuckWayOut(waiting, canRollMore); } finally { state.items = saved; }
@@ -3024,6 +3026,26 @@ function bagWayOut() {
     else if (found) return way;
   }
   return pending.length ? { kind: "bag", pending } : null;
+}
+// Which reward to take from each bag, in the order they open, for `recharge` Recharge Tickets and `stew` Mystery Stew Tickets
+// (the testers' report of 12/18 (R4): with two or more bags the hint said neither how many nor which bag gives which): a
+// bag offering only one of the two serves that one first, then the bags offering both; the earliest bags first. null: a
+// bag whose reward doesn't matter (only bags before the last one needed are named in the hint).
+function bagPicks(recharge, stew) {
+  const picks = state.bags.map(() => null), has = (b, id) => Array.isArray(b.options) && b.options.includes(id);
+  let r = recharge, s = stew;
+  state.bags.forEach((b, i) => {
+    if (has(b, "recharge") && !has(b, "stew") && r > 0) { picks[i] = "recharge"; r--; }
+    else if (has(b, "stew") && !has(b, "recharge") && s > 0) { picks[i] = "stew"; s--; }
+  });
+  state.bags.forEach((b, i) => {
+    if (picks[i]) return;
+    if (has(b, "recharge") && r > 0) { picks[i] = "recharge"; r--; }
+    else if (has(b, "stew") && s > 0) { picks[i] = "stew"; s--; }
+  });
+  let last = picks.length - 1;
+  while (last >= 0 && !picks[last]) last--;
+  return picks.slice(0, last + 1);
 }
 // What can still save a day nothing else can (12/17, the testers' edge cases; 12/17 evening, their second round: with a
 // Recharge Ticket, an offering still to finish, foods in the wok or still to buy): the Flavor Infuser adding a customer's
@@ -3063,12 +3085,23 @@ function stuckWayOut(waiting, canRollMore) {
 }
 // says so once a day (a toast), as the swap's hint does. A tool not owned yet is not named (a tool's name shows only once it
 // is owned): the hint says an offering to the God of Food can still help.
+// (Each way once a day: 12/18, a way taken one step at a time is told its next step, e.g. the bags' tickets taken, which tool the
+// Recharge Ticket is for; until then a day's second hint never showed.)
 function hintWayOut(way) {
-  if (state.wayHinted === state.day) return;
+  const sig = [way.kind, way.needs || "", ...(way.picks || []).map(x => x || "-")].join("|");
+  const seen = state.wayHinted === state.day && Array.isArray(state.waysHinted) ? state.waysHinted : [];
+  if (seen.includes(sig)) return;
   state.wayHinted = state.day;
-  logAction("hint", { kind: way.kind, needs: way.needs || "", ...(way.kind === "bag" ? { recharge: way.recharge, stew: way.stew } : {}) });
+  state.waysHinted = [...seen, sig];
+  logAction("hint", { kind: way.kind, needs: way.needs || "", ...(way.kind === "bag" ? { recharge: way.recharge, stew: way.stew,
+    picks: (way.picks || []).map(x => x || "any").join("|") } : {}) });
   const left = state.poolRecipes.filter(id => !state.knownRecipes.includes(id)).length;
-  if (way.kind === "bag") {
+  if (way.kind === "bag" && way.picks && (way.picks.length > 1 || !way.picks[0])) {
+    // (two or more bags to open, or a later one: each bag in order, the reward to take or 随便选)
+    const list = way.picks.map((id, i) => id ? t("stuckBagPick", { i: i + 1, name: itemWords(id).name }) : t("stuckBagAny", { i: i + 1 }));
+    toast(t("stuckBagsOrderHint", { n: way.picks.length, list: list.join(t("stuckBagSep")) }), true, 7000); // (long: 7 s to read it)
+  } else if (way.kind === "bag" && way.picks) toast(t("stuckBagHint", { name: itemWords(way.picks[0]).name }), true);
+  else if (way.kind === "bag") {
     const names = [...(way.recharge ? ["recharge"] : []), ...(way.stew ? ["stew"] : [])].map(id => itemWords(id).name);
     toast(names.length > 1 ? t("stuckBagsHint", { a: names[0], b: names[1] }) : t("stuckBagHint", { name: names[0] }), true);
   } else if (way.kind === "menu") toast(t(itemCount("stew") ? "stuckMenuStewHint" : "stuckMenuHint", { n: left, name: itemWords("stew").name }), true);
@@ -3189,11 +3222,76 @@ function kitchenMemories(st) {
 // The game just won, recorded once; the summary shows the record (and says so if it could not be stored).
 function recordClear() {
   const rec = clearRecord(state), list = readClears();
+  keepClearSave(state);
   if (list === null) return Object.assign(rec, { unsaved: true });
   const had = list.find(r => r.gameId === rec.gameId);
   if (had) return had;
   list.push(rec);
   return writeClears(list) ? rec : Object.assign(rec, { unsaved: true });
+}
+// The whole game of every clear (its save with every step), apart from the records, for 导出 in 通关记录 (the user, 12/17
+// night: "上一次的通关记录可以导出存档吗", "两项都加", then "不是只留最近三次 一直留着"). The game's own save is removed once it
+// is won (saveGame), so this is the only copy: one key a clear ("wk_clear_save:<gameId>"), never removed. Packed with gzip
+// where the browser can (CompressionStream), so the few MB a browser gives a site hold many. A clear is not kept only if
+// keeping it would leave too little room for the game being played (CLEAR_SAVE_ROOM characters must still fit afterwards,
+// a long game's own save being some 250-500 KB): its record then says so (full: "nospace"); kept, full: true.
+// Stored as "z|<steps>|<base64 of the gzipped JSON>" or, without gzip, "j|<steps>|<JSON>".
+const CLEAR_SAVE_PREFIX = "wk_clear_save:", CLEAR_SAVE_ROOM = 1000000;
+const OLD_CLEAR_SAVES_KEY = "wk_clear_saves"; // (for an hour on 12/17 night: the last 3 clears in one key; still read, never removed)
+async function packText(text) {
+  if (typeof CompressionStream !== "function") return null;
+  try {
+    const bytes = new Uint8Array(await new Response(new Blob([text]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer());
+    let bin = "";
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    return btoa(bin);
+  } catch (e) { return null; }
+}
+async function unpackText(b64) {
+  const bin = atob(b64), bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"))).text();
+}
+async function keepClearSave(st) {
+  const key = CLEAR_SAVE_PREFIX + st.gameId;
+  try { if (localStorage.getItem(key)) return; } catch (e) { return; }
+  // (written out now, before anything can change it; packed after)
+  const json = JSON.stringify({ savedAt: Date.now(), nextId, state: st }, saveReplacer), steps = (st.log || []).length;
+  const packed = await packText(json);
+  let kept = false;
+  try {
+    localStorage.setItem(key, packed ? `z|${steps}|${packed}` : `j|${steps}|${json}`);
+    kept = true;
+    try { localStorage.setItem("wk_room_probe", "x".repeat(CLEAR_SAVE_ROOM)); } catch (e) { kept = false; }
+    try { localStorage.removeItem("wk_room_probe"); } catch (e) { /* (not written) */ }
+    if (!kept) localStorage.removeItem(key);
+  } catch (e) { kept = false; }
+  const list = readClears(), rec = list && list.find(r => r.gameId === st.gameId);
+  if (rec) { rec.full = kept || "nospace"; writeClears(list); }
+}
+function oldClearSave(rec) {
+  try {
+    const list = JSON.parse(localStorage.getItem(OLD_CLEAR_SAVES_KEY) || "[]", saveReviver);
+    const x = Array.isArray(list) && list.find(y => y && y.gameId === rec.gameId && y.state);
+    return x ? { savedAt: x.savedAt, nextId: x.nextId, state: x.state } : null;
+  } catch (e) { return null; }
+}
+function clearSaveSteps(rec) { // this clear's whole game kept: its number of steps; else null (no unpacking)
+  let v = null;
+  try { v = localStorage.getItem(CLEAR_SAVE_PREFIX + rec.gameId); } catch (e) { v = null; }
+  if (v) { const m = /^[zj]\|(\d+)\|/.exec(v); return m ? +m[1] : null; }
+  const old = oldClearSave(rec);
+  return old ? (old.state.log || []).length : null;
+}
+async function loadClearSave(rec) { // this clear's whole game { savedAt, nextId, state }, or null
+  let v = null;
+  try { v = localStorage.getItem(CLEAR_SAVE_PREFIX + rec.gameId); } catch (e) { v = null; }
+  if (!v) return oldClearSave(rec);
+  try {
+    const i1 = v.indexOf("|"), i2 = v.indexOf("|", i1 + 1), kind = v.slice(0, i1), body = v.slice(i2 + 1);
+    const full = JSON.parse(kind === "z" ? await unpackText(body) : body, saveReviver);
+    return full && full.state ? full : null;
+  } catch (e) { return null; }
 }
 function clearNumber(rec) { // "第 N 次通关": its place among the clears, oldest first
   const list = readClears() || [];
@@ -3478,7 +3576,12 @@ function buildClears() {
       const view = el("button", "btn cream clears-view", t("clearsView"));
       view.type = "button";
       view.onclick = () => goModal(clearSummaryOpts(rec, "history"));
-      row.append(words, view);
+      const out = el("button", "btn cream clears-view clears-export", t("clearsExport"));
+      out.type = "button";
+      out.onclick = () => showClearExport(rec, order.indexOf(rec) + 1);
+      const btns = el("div", "clears-btns");
+      btns.append(out, view);
+      row.append(words, btns);
       box.appendChild(row);
     }
   }
@@ -3487,6 +3590,39 @@ function buildClears() {
   back.onclick = () => closeModal();
   all.append(el("h1", "clears-title", t("clearsTitle")), box, el("p", "clears-note", t("clearsNote")), back);
   return all;
+}
+// 导出 (12/17 night, the user: "两项都加"): one clear as a JSON file (its record; its whole save and every step when
+// keepClearSave kept it), the steps as a table, or the JSON copied (where the page can't download, as in developer mode).
+// A won game is for looking back only: developer mode's 导入存档 says it can't be played on.
+function clearExportJson(rec, n, full) {
+  const st = full ? { ...full.state } : null, steps = st ? st.log || [] : null;
+  if (st) delete st.log;
+  return JSON.stringify({ game: "Weirdo Kitchen", kind: "clear", exportedAt: new Date().toISOString(), lang: isZh() ? "zh" : "en",
+    clear: { number: n, date: clearDate(rec), ...rec }, day: rec.days, recipes: rec.found + "/" + rec.total, earned: rec.earned,
+    steps, save: st ? { v: SAVE_VERSION, savedAt: full.savedAt || rec.at, nextId: full.nextId, state: st } : null }, saveReplacer, 1);
+}
+function clearFileName(rec, n, ext) {
+  const d = new Date(rec.at), p = x => String(x).padStart(2, "0");
+  return `weirdo-kitchen-clear${n}-day${rec.days}-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}.${ext}`;
+}
+async function showClearExport(rec, n) {
+  const full = await loadClearSave(rec); // (unpacked first, a few ms: the buttons then act at once)
+  goModal({ cardClass: "tool-card dev-card clear-export", custom: () => {
+    const f = document.createDocumentFragment(), steps = full && full.state.log ? full.state.log.length : 0;
+    f.appendChild(el("h1", "tc-title", t("clearExportTitle")));
+    f.appendChild(el("p", "tc-line", t("clearExportLine", { nth: t("clearsNth", { n }), date: clearDate(rec), days: rec.days, found: rec.found, total: rec.total })));
+    f.appendChild(el("p", "tc-note", full ? t("clearExportFull", { n: steps }) : t(rec.full === "nospace" ? "clearExportNoRoom" : "clearExportNoFull")));
+    const box = el("textarea", "dev-box");
+    box.readOnly = true;
+    box.hidden = true;
+    const row = cardButtons([[t("devJson"), "red", () => devDownload(clearFileName(rec, n, "json"), clearExportJson(rec, n, full), "application/json")],
+      ...(full ? [[t("devCsv"), "gold", () => devDownload(clearFileName(rec, n, "csv"), devCsv(full.state.log || []), "text/csv;charset=utf-8")]] : []),
+      [t("devCopy"), "cream", () => devCopy(clearExportJson(rec, n, full), box)]]);
+    row.classList.add("dev-btns");
+    const back = cardButtons([[t("backToClears"), "cream", () => showClears()]]);
+    f.append(row, box, el("p", "tc-note", t("clearExportNote")), back);
+    return f;
+  } });
 }
 // 回顾菜单: the recipe book of that game, read only; closing it goes back to its summary
 function reviewBook(rec, from) {
@@ -4563,7 +4699,7 @@ function wordsOf(group, id, vars) {
 }
 function toolWords(id) {
   const x = TOOL_BY[id];
-  return wordsOf("toolTexts", id, { fee: x.fee, uses: x.uses, units: x.units, step: econ("JAR_FEE_STEP", 3),
+  return wordsOf("toolTexts", id, { fee: x.fee, uses: x.uses, units: x.units, step: econ("JAR_FEE_STEP", 3), max3: econ("JAR_MAX_RETRIES_3_STAR", 2),
     n: econ("JUICER_EXCLUSION_LIMIT", 3), q: qName(Math.max(0, econ("CONVERTER_INPUT_STARS", 1) - 1)) });
 }
 function itemWords(id) {
@@ -4709,7 +4845,7 @@ function offerCoins(n) {
   state.coins -= give;
   state.shrine = { ...(state.shrine || {}), given: before + give };
   const got = TOOLS.filter(x => x.cost > before && x.cost <= before + give);
-  logAction("offering", { coins: give, given: before + give, tools: got.map(x => x.id).join("|") });
+  logAction("offering", { offered: give, given: before + give, tools: got.map(x => x.id).join("|") });
   figEvent(got.length && before + give >= TOOLS[TOOLS.length - 1].cost ? "allTools" : got.length ? "toolGot" : "offering"); // (手办互动)
   sfx.pop();
   bumpCoins();
@@ -4992,6 +5128,11 @@ function doInfuse(dish, taste) {
 // first fee again. While the player decides, the dish waits on the tray (dish.jarRetry = the next retry's number); a game
 // closed meanwhile asks again when it is continued. Letting it go (or too few coins) ruins the dish as before.
 function jarFee(n) { return TOOL_BY.jar.fee + Math.max(0, n - 1) * econ("JAR_FEE_STEP", 3); }
+// (12/18, the user: "三星菜品调味罐最多2次": a 3★ dish gets at most JAR_MAX_RETRIES_3_STAR (2) jar retries in all, over both
+// its seasoning attempts (dish.jarUsed counts them; a merge makes a new dish); then a failure ruins it as without the jar.
+// 1★ and 2★ dishes as before, no limit. Not in the team's sheet yet: the key can be added there.)
+function jarCap(dish) { return dish.q + 1 >= 3 ? Math.max(0, econ("JAR_MAX_RETRIES_3_STAR", 2)) : Infinity; }
+function jarLeft(dish) { return jarCap(dish) - (dish.jarUsed || 0); }
 function askJar(dish) {
   if (!state.dishes.includes(dish) || state.over) { seasoning = false; return; }
   seasoning = true;
@@ -5004,6 +5145,7 @@ function buildJar(done, dish) {
   const top = el("div", "jar-top"), words = el("div", "jar-words"), art = dishArt(r, dish.q);
   art.classList.add("jar-dish");
   words.append(el("b", "", t("jarAsk")), el("span", "", t("jarFee", { n, fee })));
+  if (Number.isFinite(jarCap(dish))) words.appendChild(el("span", "jar-cap", t("jarCapLine", { max: jarCap(dish), left: jarLeft(dish) })));
   if (!can) words.appendChild(el("span", "tc-warn", t("jarPoor", { fee })));
   top.append(art, words);
   f.appendChild(top);
@@ -5013,8 +5155,9 @@ function buildJar(done, dish) {
 }
 function jarRetry(dish) {
   const fee = jarFee(dish.jarRetry || 1);
-  if (!state.dishes.includes(dish) || state.over || state.coins < fee) return jarGiveUp(dish);
+  if (!state.dishes.includes(dish) || state.over || state.coins < fee || jarLeft(dish) <= 0) return jarGiveUp(dish);
   state.coins -= fee;
+  dish.jarUsed = (dish.jarUsed || 0) + 1;
   bumpCoins();
   rollSeason(dish, "jar", fee);
 }
@@ -5249,6 +5392,9 @@ function doRecharge(id) {
   sfx.pop();
   toast(t("rechargeDone", { name: toolWords(id).name }));
   render();
+  // (the day checked again, as after the converter: the testers' report of 12/18 (R4), the last ticket given to a tool that
+  // can't save the day left it waiting, with no hint, rescue or end, until a reload)
+  checkStuck();
   return true;
 }
 
@@ -5400,6 +5546,7 @@ function buildBag(done, run) {
     if (!run.choice || state.bags[0] !== bag || !bag.options.includes(run.choice)) return;
     state.bags.shift();
     addItem(run.choice);
+    run.took = true;
     logAction("lucky_bag", { options: bag.options.join("|"), chose: run.choice, left: state.bags.length });
     sfx.pop();
     toast(t("bagGot", { name: itemWords(run.choice).name }));
@@ -5412,7 +5559,9 @@ function buildBag(done, run) {
   };
   const later = el("button", "btn gold big bag-later", t("bagLater"));
   later.type = "button";
-  later.onclick = done;
+  // (a reward taken in this card and the next bag left for later: the day is checked again with it, as when the last bag is
+  // taken; the testers' report of 12/18 (R4): the emergency rescue's check was skipped)
+  later.onclick = () => { done(); if (run.took) checkStuck(); };
   const foot = el("div", "tc-btns");
   foot.append(later, take);
   f.append(head, row);
@@ -5642,7 +5791,7 @@ function fitFigCard() {
 }
 function buildFigCard(close, o) {
   const fig = figBy(o.key), isNew = o.mode === "new", special = !!fig.hidden, bb = boxArt();
-  const steamer = isNew && !!o.steamer && !!bb && fxOn() && !reducedMotion();
+  const steamer = (isNew && !!o.steamer && !!bb && fxOn() && !reducedMotion()) || (!!o.warm && !!bb);
   const f = document.createDocumentFragment(), root = el("div", "fs" + (special ? " special" : ""));
   const parts = { root };
   const head = el("div", "fs-head");
@@ -5688,6 +5837,15 @@ function buildFigCard(close, o) {
   const ok = el("button", "btn red fs-ok", isNew ? t(special ? "figShowLucky" : "figShowOk") : t("figClose"));
   ok.type = "button";
   root.appendChild(ok);
+  if (o.warm) { // (figWarmUp: every part showing at once, still; no button, sound or timer)
+    root.classList.add("anim", "go", "open", "rise", "landed");
+    for (const k of o.warm) if (figBy(k) && k !== o.key) figBox.appendChild(figArt(figBy(k), "fs-fig-art"));
+    const puff = el("i", "fs-puff warm-puff"), paper = el("i", "fs-paper warm-paper"), bit = fsStar("fs-bit warm-bit"), ring = el("i", "fs-ring warm-ring");
+    parts.fx.append(puff, paper, bit, ring);
+    if (parts.steam) parts.steam.appendChild(el("i", "fs-puff warm-puff"));
+    f.appendChild(root);
+    return f;
+  }
   const run = { done: false, okAt: 0, timers: [], anims: [], parts };
   ok.onclick = () => {
     if (!run.done || performance.now() < run.okAt) return; // (never with the click that skipped the animation)
@@ -5706,6 +5864,30 @@ function buildFigCard(close, o) {
   } else figShowEnd(run, true);
   f.appendChild(root);
   return f;
+}
+// The figurine's card rehearsed once (12/18, the testers' report: the first card stalled 119-179 ms, the next ones 9-18 ms; it
+// reproduces with software drawing, 1.2-1.7 s then 0.4 s: the first time the browser draws the card's effects (the rays, the
+// masks, the blur at the seam, the steam, the card's shadow) it builds their GPU programs and decodes the pictures at their
+// size). Once the fair has been in sight a moment (its own opening over), the card (a mystery box's steamer, open, the lid off,
+// the figurine rising, the fair's figurines, a puff, confetti and the ring) is drawn once, still, at 1% opacity and out of
+// the way of clicks, for a few frames, then removed. Once a page load; not while a figurine's card is up or without motion.
+let figWarmDone = false;
+function figWarmUp() {
+  if (figWarmDone || !fxOn() || reducedMotion() || figCardUp() || !boxArt() || state.over) return;
+  const m = $("modal"), today = fairToday();
+  if (m.classList.contains("hidden") || !(modalQueue[0] && modalQueue[0].cardClass === "shrine-card" && shrineTab === "fair")) return;
+  figWarmDone = true;
+  const keys = today ? today.slots.map(s => s.key).filter(k => figBy(k)) : [];
+  const key = keys.find(k => !figBy(k).hidden) || (figRegular()[0] || {}).key;
+  if (!key) return;
+  const box = el("div", "modal-card fig-card fig-warm");
+  box.setAttribute("aria-hidden", "true");
+  box.inert = true; // (nothing in it can be focused or clicked)
+  box.appendChild(buildFigCard(() => {}, { key, mode: "new", steamer: true, warm: keys }));
+  m.appendChild(box);
+  const gone = () => box.remove();
+  requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(gone, 250)));
+  setTimeout(gone, 1500); // (and in any case: a page where frames don't come, a hidden tab)
 }
 // "已收藏 3/11" and a bar, from n to `after` when go() runs
 function figProgress(n, after, total) {
@@ -6018,6 +6200,7 @@ function fairStateText() {
 // collection so far), open, partly sold, sold out, every figurine collected
 function drawFairPage(page) {
   const today = fairToday(), done = figsComplete(), stamp = today ? fairStamp(today) : "", motion = fxOn() && !reducedMotion();
+  if (today && !done && !figWarmDone) setTimeout(figWarmUp, 1400); // (the figurine's card rehearsed, once its opening is over)
   const open = !!today && !done, soldOut = open && today.slots.length > 0 && today.slots.every(s => s.sold);
   // (the line over the stall: 明早收摊 while a fair is open, the user's picture and the brief; none once every figurine is
   // collected: the stall says it)
@@ -7158,6 +7341,7 @@ function dishFacts(dish, short = false) {
   const extras = [];
   if (dish.qualityBonus > 0) extras.push(t("starBonus", { n: dish.qualityBonus }));
   if (dish.seasonBonus > 0) extras.push(t("seasonBonus", { n: dish.seasonBonus }));
+  if (toolOwned("jar") && Number.isFinite(jarCap(dish))) extras.push(t("jarStatus", { used: dish.jarUsed || 0, max: jarCap(dish) })); // (12/18)
   if (!state.soldRecipes.includes(r.id) && econ("DISCOVERY_BONUS", 0) > 0) extras.push(t("firstSaleTag", { n: econ("DISCOVERY_BONUS", 0) }));
   extras.push(t("seasonStatus", { used: dish.seasonUsed, max: SEASON_MAX }));
   box.appendChild(el("div", "bonus", extras.join(" · ")));
@@ -7223,7 +7407,8 @@ function askSeason(dishId) {
   const body = el("div", "season-ask-body");
   body.append(top, odds(SEASON_MIN_ROLL, 6, "ok", "seasonOkFaces"));
   if (SEASON_MIN_ROLL > 1) body.appendChild(odds(1, SEASON_MIN_ROLL - 1, "bad", "seasonBadFaces"));
-  if (toolOwned("jar")) body.appendChild(el("p", "season-jar-note", t("seasonJarNote", { fee: jarFee(1) }))); // (12/15)
+  if (toolOwned("jar")) body.appendChild(el("p", "season-jar-note", !Number.isFinite(jarCap(dish)) ? t("seasonJarNote", { fee: jarFee(1) }) // (12/15)
+    : t(jarLeft(dish) > 0 ? "seasonJarNote3" : "seasonJarNoneLeft", { fee: jarFee(1), max: jarCap(dish), left: jarLeft(dish) }))); // (3★: 12/18)
   if (itemCount("seasonTicket") > 0) { // a lucky seasoning ticket (a bag reward, 12/15): this attempt succeeds for sure
     const tk = el("button", "btn gold season-ticket-btn");
     tk.type = "button";
@@ -8225,10 +8410,11 @@ function renderShop() {
     (DAYTIME_MARKUP > 0 ? " " + t("marketPriceInfo", { pct: MARKUP_PCT }) : "");
 }
 
-function toast(msg, bad = false) {
+function toast(msg, bad = false, ms = 2600) {
   const n = starred(el("div", "toast" + (bad ? " bad" : "")), msg); // (a "★" is the game's star: the user, 12/12 night)
+  if (ms !== 2600) n.style.animationDuration = ms + "ms"; // (a longer one: the bags' hint, 12/18)
   $("toasts").appendChild(n);
-  setTimeout(() => n.remove(), 2600);
+  setTimeout(() => n.remove(), ms);
 }
 
 // ---------- setup ----------
@@ -8373,10 +8559,10 @@ function devJson() {
     day: state.day, coins: state.coins, over: !!state.over, recipes: knownInPool() + "/" + state.poolRecipes.length,
     steps: log, save: { v: SAVE_VERSION, savedAt: Date.now(), nextId, state: st } }, saveReplacer, 1);
 }
-function devCsv() {
+function devCsv(log = state.log) {
   const cell = v => { const s = v === undefined || v === null ? "" : String(v); return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
   const rows = [["#", "day", "time", "time_utc", "action", "coins", "details"]];
-  state.log.forEach((l, i) => rows.push([i + 1, l.day, devTime(l.time), l.time, l.action, l.coins, devDetails(l)]));
+  log.forEach((l, i) => rows.push([i + 1, l.day, devTime(l.time), l.time, l.action, l.coins, devDetails(l)]));
   return "﻿" + rows.map(r => r.map(cell).join(",")).join("\r\n");
 }
 function devFileName(ext) {

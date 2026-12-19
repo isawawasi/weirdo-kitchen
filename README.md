@@ -1941,3 +1941,52 @@ cells show too (until now the pantry showed "…" alone).
     original, before the picture's own onerror) to the picture itself; a failed logo copy had also left the plain text
     "Weirdo Kitchen". cdp_art.py (test only) now also looks for the logo and for any picture loaded but still hidden: none,
     in all four cases on a phone and a desktop.
+- 12/17 night, the user: "上一次的通关记录可以导出存档吗" — it could not: a won game's own save is removed (saveGame) and its
+  clear record holds the numbers, 厨房回忆, figurines and recipe book only, with no steps. "两项都加":
+  - `keepClearSave` (called by `recordClear`) keeps the whole won game, every step in it, apart from the records. At first
+    only the last 3; then the user: "不是只留最近三次 一直留着". Now every clear, for good: one key a clear,
+    "wk_clear_save:<gameId>", never removed, gzipped where the browser can (CompressionStream; a real 57-day game, 1314
+    steps: 256 KB -> 25 KB, 33 KB as stored text), so a site's few MB hold over a hundred. A clear is not kept only if that
+    would leave less than `CLEAR_SAVE_ROOM` (1,000,000 characters) for the game being played (a probe written and removed):
+    its record then says so (`full: "nospace"`; kept: `full: true`). The hour-old one-key format ("wk_clear_saves") is
+    still read. Clears won before this have their record only.
+  - 通关记录: 导出 beside 查看总结 opens a card (`showClearExport`, after unpacking the kept game): 下载 JSON
+    (`clearExportJson`: kind "clear", the record with its number and date, `steps` and `save` like developer mode's, or null
+    for a clear without its whole game), 下载表格 (the steps, developer mode's `devCsv`; only with the whole game), 复制 JSON
+    (the box to copy by hand), 返回通关记录. The card says which it has, and why not (won before this, or no room). A won game
+    still can't be loaded to play on (developer mode's 导入存档 refuses it).
+  - test_export (test only, 21 checks): the win keeps its game packed, the button and card, the JSON / table / copy, all 5
+    of 5 clears kept, the old format, no room, no gzip, a clear from before, English. Downloads inside claude.ai not tried
+    (copy is the fallback).
+
+## The testers' fifth round; at most 2 jar retries on a 3★ dish (12/18)
+The user sent the testers' report (a picture) with "修，然后三星菜品调味罐最多2次":
+- Developer mode's log: an offering wrote the amount given as `coins`, over the balance every step carries (8 coins, 3 given,
+  5 left: the line said 3). Now `offered: 3`, `coins: 5` (offerCoins).
+- The last Tool Recharge Ticket given to a tool that can't save the day left it waiting (no hint, rescue or end) until a
+  reload: `doRecharge` now checks the day again, as the converter does.
+- One bag's reward taken, the next bag left with 稍后再开: the day was not checked again, so the emergency rescue (or the next
+  step) could be missed. The bag card now checks it on 稍后再开 when a reward was taken in it (`run.took`).
+- With two or more bags the hint said neither how many nor which bag gives which ("打开福袋，选「厨具充能券」" for two). Now
+  `bagPicks` works out each bag's reward in the order they open (a bag offering only one of the two tickets serves that one
+  first), and the hint says it: "还有办法：按顺序打开 3 个福袋——第 1 个随便选，第 2 个选「厨具充能券」，第 3 个选「厨具充能券」。"
+  (7 s on screen; one bag first in line: the old one-line hint). Each way is now hinted once a day (`waysHinted`), not one
+  hint a day, so the next step is told: the tickets taken, which tool the Recharge Ticket is for.
+- The user: "三星菜品调味罐最多2次". A 3★ dish gets at most 2 Lucky Seasoning Jar retries in all, over both its seasoning
+  attempts (`dish.jarUsed`, `jarCap`, `jarLeft`; `JAR_MAX_RETRIES_3_STAR`, 2 in the code until the team's sheet has it). Then a
+  failure ruins it as without the jar ("……这道三星菜的 2 次幸运调味罐已经用完，菜没了。"). Said in the seasoning popup ("三星菜每道最多
+  2 次，这道还剩 N 次" / "已经用完：这次失败，菜就没了"), the jar's card ("三星菜每道最多重掷 2 次，这道还剩 N 次。"), the dish's facts
+  ("调味罐重掷 1/2", the jar owned) and the jar's rule. 1★ and 2★ dishes as before; a merge makes a new dish (count 0). My call:
+  2 for the whole dish, not 2 per attempt.
+- The fair's first figurine card stalled (the testers: 119-179 ms the first time, 9-18 ms after; reproduced here once on the
+  real GPU, and every time with software drawing: 1.2-1.7 s then 0.4 s; no long task in the page: the browser building the
+  GPU programs of the card's effects and decoding its pictures the first time). `figWarmUp`: 1.4 s after the fair is shown
+  (its opening over), the card (the steamer open, lid off, the figurine rising, the fair's figurines, steam, confetti, the
+  ring) is drawn once, still, at 1% opacity, inert and aria-hidden, for a few frames, then removed; once a page load, not
+  with motion off. With software drawing the first card then matches the second (worst frames after the largest ~140 ms
+  against ~350 ms); on the real GPU the fair page stays at 60 fps while it runs.
+- test_r5 (test only, 34 checks, Chinese and English; 9 of them fail on the code before): the offering line and table, the
+  ticket on the wrong / right tool, 稍后再开, the bags' hints and order, one hint per way, the jar on 3★ / 2★ / merged dishes,
+  the rehearsal. The other suites pass (stuck 77, dev 26, figs 134, shrine 101, tasting 73, smooth 36, exact 2, speed 12 on
+  desktop and phone, export 21).
+- Not done: the testers' suggestion of a free "再次放入相同食材" button (asked first).

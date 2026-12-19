@@ -2604,7 +2604,6 @@ html[lang="en"] .clear-sum .cs-small { grid-template-columns: repeat(2, minmax(0
 #stage.portrait .memo-grid, #stage.portrait .memo-friends { grid-template-columns: minmax(0, 1fr); }
 #stage.portrait .memo-cell.board { grid-column: auto; grid-row: auto; }
 #stage.portrait .clears-row { flex-direction: column; align-items: stretch; gap: calc(10 * var(--u)); }
-#stage.portrait #modal .clears-row .clears-view { align-self: flex-end; }
 /* 通关记录: the latest first, only the list scrolls; the note and 返回封面 stay */
 #stage #modal .modal-card.clears-card { width: min(calc(780 * var(--u)), calc(100% - 32 * var(--u))); }
 .clears-card .clears-list { flex: 1 1 auto; min-height: 0; width: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: calc(10 * var(--u));
@@ -2616,6 +2615,10 @@ html[lang="en"] .clear-sum .cs-small { grid-template-columns: repeat(2, minmax(0
 .clears-words time { white-space: nowrap; }
 .clears-words span { font-family: var(--body); font-weight: 700; font-size: calc(15 * var(--u)); line-height: 1.35; color: #7A5230; }
 #stage #modal .clears-row .clears-view { flex: none; margin: 0; padding: calc(9 * var(--u)) calc(18 * var(--u)); border-radius: 999px; font-size: calc(17 * var(--u)); white-space: nowrap; }
+/* 导出 beside 查看总结 (12/17 night) */
+.clears-btns { flex: none; display: flex; gap: calc(8 * var(--u)); }
+#stage.portrait #modal .clears-row .clears-btns { align-self: flex-end; }
+.modal-card.dev-card.clear-export { width: min(720px, 92%); }
 .clears-empty { margin: calc(30 * var(--u)) 0; text-align: center; font-family: var(--body); font-weight: 700; font-size: calc(18 * var(--u)); line-height: 1.5; color: #7A5230; }
 .clears-note { flex: none; margin: calc(12 * var(--u)) 0 0; font-family: var(--body); font-weight: 600; font-size: calc(13.5 * var(--u)); color: #8A6A4A; }
 /* the two small cards that ask (再玩一次？ 开始新游戏？) and 怎么玩 */
@@ -3389,6 +3392,7 @@ button.fig-cell:focus-visible { outline: 3px solid var(--gold); outline-offset: 
 .jar-words { display: flex; flex-direction: column; gap: 4px; }
 .jar-words b { font: 800 24px/1.25 var(--display); color: #3A2410; }
 .jar-words span { font-size: 17px; font-weight: 700; color: #5A3A1A; }
+.jar-words .jar-cap { color: #955600; } /* (a 3★ dish's jar retries left, 12/18) */
 /* the lens: the dish's picture alone (never its name) */
 .lens-card .lens-art { align-self: center; width: 200px; height: 200px; filter: drop-shadow(0 6px 10px rgba(40, 14, 4, .25)); }
 .explore-lens .lens-art { width: 58px; height: 58px; }
@@ -3447,6 +3451,18 @@ button.fig-cell:focus-visible { outline: 3px solid var(--gold); outline-offset: 
   background: var(--grain), #FFF6E5; box-shadow: 0 calc(16 * var(--u)) calc(40 * var(--u)) rgba(74, 38, 12, .42);
   font-size: calc(16 * var(--u)); color: #432811;
 }
+/* the figurine's card rehearsed once, unseen (figWarmUp, 12/18): every part showing, still, at 1% opacity, out of the way of
+   clicks, for a few frames, so its effects are ready the first time a figurine is bought */
+#stage #modal .modal-card.fig-card.fig-warm { position: absolute; left: 0; top: 0; opacity: .01; pointer-events: none; z-index: 3; }
+.fig-warm .fs :is(.fs-backglow, .fs-seam, .fs-light, .fs-rays, .fs-sparks, .fs-closed, .fs-lid, .fs-base, .fs-shadow) { opacity: 1 !important; }
+.fig-warm .fs :is(.fs-shake, .fs-lid, .fs-fig, .fs-puff, .fs-paper, .fs-bit, .fs-rays i) { will-change: transform; }
+.fig-warm .fs-shake { transform: rotate(3deg); }
+.fig-warm .fs-lid { transform: translate(calc(26 * var(--u)), calc(-118 * var(--u))) rotate(15deg); }
+.fig-warm .fs-fig { transform: translateY(calc(20 * var(--u))) scale(.8); }
+.fig-warm .warm-puff { left: 40%; top: 40%; width: calc(30 * var(--u)); height: calc(30 * var(--u)); opacity: .85; transform: scale(.9); }
+.fig-warm .warm-paper { left: 30%; top: 30%; width: calc(6 * var(--u)); height: calc(10 * var(--u)); background: #D31332; transform: rotate(40deg); }
+.fig-warm .warm-bit { left: 60%; top: 30%; width: calc(16 * var(--u)); height: calc(16 * var(--u)); transform: rotate(20deg) scale(.8); }
+.fig-warm .warm-ring { left: 30%; top: 30%; width: calc(80 * var(--u)); height: calc(80 * var(--u)); }
 #stage #modal .modal-card.fig-card.fig-photo-view { width: min(calc(780 * var(--u)), calc(100% - 32 * var(--u))); }
 #stage #modal .modal-card.fig-card .btn { margin: 0; }
 .fs { position: relative; display: flex; flex-direction: column; align-items: center; }
