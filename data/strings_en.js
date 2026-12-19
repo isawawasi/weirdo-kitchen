@@ -56,6 +56,12 @@ window.STRINGS_EN = {
   knownWith: "With {name}: {dish}, already discovered",
   triedWith: "already tried with {name}: no recipe",
   cook: "Cook!",
+  // the same foods again (the testers' fifth round, 12/18): the button on the stove, its tooltip and its toasts
+  recookBtn: "Same foods again",
+  recookTitle: "Put the {a} and the {b} of your last dish ({dish}) back in the wok, free. Then press Cook!",
+  recookMissing: "You have no {name} left, so nothing went in the wok.",
+  recookMissing2: "You have no {a} or {b} left, so nothing went in the wok.",
+  recookStars: "No {want} {name} left, so a {got} one went in.",
   noDishes: "Nothing yet: go and cook!",
   trayTitle: "Ready dishes",
   trayHint: "Drag a dish onto the same dish (same ★) to merge",

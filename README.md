@@ -1989,4 +1989,25 @@ The user sent the testers' report (a picture) with "修，然后三星菜品调�
   ticket on the wrong / right tool, 稍后再开, the bags' hints and order, one hint per way, the jar on 3★ / 2★ / merged dishes,
   the rehearsal. The other suites pass (stuck 77, dev 26, figs 134, shrine 101, tasting 73, smooth 36, exact 2, speed 12 on
   desktop and phone, export 21).
-- Not done: the testers' suggestion of a free "再次放入相同食材" button (asked first).
+- The testers' suggestion of a free "再次放入相同食材" button: asked first, then built (next section).
+
+## 再次放入相同食材: one tap puts the last dish's two foods back in the wok (12/18)
+The testers (round 5): making a 3★ dish took 12 taps and 3 drags (11.6 s; two in a row 22.85 s); they suggested a free button
+that puts the last two foods in again, says what's missing, and keeps cooking, merging and seasoning by hand. The user: "加上".
+- `recook` / `drawRecook`: a cream pill like 价目表 on the stove's brick front, under the wok, while the wok is empty and a
+  dish has been made: a turning arrow, the two foods' pictures, "再次放入相同食材" ("Same foods again"). One tap puts the two
+  foods in their spots; 开炒！ is still pressed by hand. Free, no unlock, logged (`recook`: the foods, their stars, what was
+  missing). The tooltip names the foods and the dish.
+- What it remembers (`state.lastPair`, saved): the last pair that made a dish. A pair that made nothing is not remembered
+  (cooking it again would make nothing again); after one the button still offers the last dish's foods. A new game: none.
+- Stars: the same as last time; else the nearest below; else the nearest above, and a toast says so ("「咖啡」没有 2★ 的了，放了
+  1★ 的。").
+- A food not on hand (Jay's cart counts as not yet): its picture on the button is faded, and a tap puts nothing in and names it
+  ("食材柜里没有「扇贝」了，放不进锅里。"; both: "……「咖啡」和「扇贝」……"). Bought again, one more tap does it.
+- Hidden while the wok has a food, while the stir-fry runs and when the game is over. A tap on a pile still waiting to go in
+  (the 300 ms that tells one tap from two) is dropped: the button's two foods go in.
+- On a phone the stove is drawn small: the words at 18 on the stage like the other small labels there, the arrow left out.
+- test_recook (test only, 37 checks, Chinese and English); the other suites pass (r5 34 in both languages, stuck 77, dev 26,
+  figs 134, shrine 101, tasting 73, smooth 36, exact 2, export 21, speed 12 on desktop and phone).
+- My calls: the button on the stove (one place for the desktop, phone and landscape layouts); only a pair that made a dish
+  remembered; the star order; nothing put in when a food is missing; the words on the phone without the arrow; no new tip.

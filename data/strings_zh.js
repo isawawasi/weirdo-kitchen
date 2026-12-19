@@ -52,6 +52,12 @@ window.STRINGS_ZH = {
   knownWith: "和{name}一起：{dish}，已经发现过了",
   triedWith: "和{name}试过了，没有这道菜",
   cook: "开炒！",
+  // 再次放入相同食材 (the testers' fifth round, 12/18; the user: "加上"): the button on the stove, its tooltip and its toasts
+  recookBtn: "再次放入相同食材",
+  recookTitle: "把上一道菜（{dish}）的「{a}」和「{b}」再放进锅里，免费。放好后点「开炒！」",
+  recookMissing: "食材柜里没有「{name}」了，放不进锅里。",
+  recookMissing2: "食材柜里没有「{a}」和「{b}」了，放不进锅里。",
+  recookStars: "「{name}」没有 {want} 的了，放了 {got} 的。",
   noDishes: "还没有菜，先去开炒吧。", // (was "做好的菜会放在这里。", the same words as the tray's title: 12/13)
   trayTitle: "做好的菜",
   trayHint: "把菜拖到一样的菜上（同一道菜、同样星级）可以合成",

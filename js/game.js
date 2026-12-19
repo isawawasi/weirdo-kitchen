@@ -1297,6 +1297,39 @@ function removeFromPot(slot) {
   render(stackKey(item.type, item.q));
 }
 
+// 再次放入相同食材 (the testers' fifth round, 12/18: making a 3★ dish took 12 taps and 3 drags; the user: "加上"). Free, no
+// unlock: one tap on the button on the stove puts the two foods of the last dish made back into the wok. Cooking stays by
+// hand (开炒！), and merging and seasoning are as before. It is there while the wok is empty and a dish has been made (a
+// pair that made nothing is not remembered: cooking it again would make nothing again); the button shows the two foods.
+// Stars: the same as last time, else the nearest below, else the nearest above (a toast says so). A food not on hand:
+// nothing goes in, a toast names what's missing (its picture on the button is faded), and once it is bought one more tap
+// does it. A food on Jay's cart is not on hand yet.
+function recookPick(type, q) {
+  const have = onHand().filter(i => i.type === type);
+  return have.find(i => i.q === q) || have.filter(i => i.q < q).sort((x, y) => y.q - x.q)[0] ||
+    have.sort((x, y) => x.q - y.q)[0] || null;
+}
+function recook() {
+  const p = state && state.lastPair;
+  if (!p || cookAnim || state.over || state.pot.some(Boolean)) return;
+  clearTimeout(pileTap.timer); // (a tap on a pile still waiting to go in: the button's two foods go in instead)
+  pileTap.key = ""; pileTap.pending = null;
+  const ia = recookPick(p.a, p.aq), ib = recookPick(p.b, p.bq);
+  const missing = [[p.a, ia], [p.b, ib]].filter(([, i]) => !i).map(([k]) => k);
+  logAction("recook", { a: p.a, b: p.b, aQuality: ia ? qName(ia.q) : "", bQuality: ib ? qName(ib.q) : "", missing: missing.join("|") });
+  if (missing.length) {
+    sfx.miss();
+    return toast(missing.length > 1 ? t("recookMissing2", { a: ingName(missing[0]), b: ingName(missing[1]) })
+      : t("recookMissing", { name: ingName(missing[0]) }), true);
+  }
+  state.inventory = state.inventory.filter(i => i !== ia && i !== ib);
+  state.pot = [ia, ib];
+  const off = [[ia, p.aq], [ib, p.bq]].filter(([i, q]) => i.q !== q);
+  if (off.length) toast(off.map(([i, q]) => t("recookStars", { name: ingName(i.type), want: qName(q), got: qName(i.q) })).join(" "));
+  sfx.pop();
+  render();
+}
+
 // Order-independent key for a pair of ingredient types.
 function pairKey(typeA, typeB) { return [typeA, typeB].sort().join("+"); }
 function stackKey(type, q) { return type + "|" + q; }
@@ -1398,6 +1431,7 @@ function finishCook(a, b, recipe, animated) {
   if (isNew) { state.knownRecipes.push(recipe.id); noteTastingFind(recipe); dropDeadTastings(); }
   logAction("cook", { a: a.type, b: b.type, aQuality: qName(a.q), bQuality: qName(b.q),
     result: "hit", dish: recipe.id, quality: qName(q), price: dish.price, newRecipe: isNew });
+  state.lastPair = { a: a.type, b: b.type, aq: a.q, bq: b.q, dish: recipe.id }; // (for 再次放入相同食材: the last dish made)
   state.failStreak = 0;
   figEvent([...(isNew ? [...recipeMilestones(), "newDish"] : []), ...recipe.ingredients.map(k => FIG_DISH_EVENTS[k])]); // (手办互动)
   if (isNew) {
@@ -7235,6 +7269,33 @@ function renderPot() {
     stamp.append(dishArt(recipe), el("span", "", t("knownStamp")));
     stamp.title = t("potKnown", { dish: dishName(recipe) });
   } else stamp.textContent = t(failedBefore ? "triedStamp" : "ruledOutStamp");
+  drawRecook();
+}
+// The 再次放入相同食材 button on the stove's front (recook): a turning arrow, the two foods (faded when none is on hand) and
+// its words; drawn anew only when what it shows changes.
+function drawRecook() {
+  const btn = $("recook-btn"), p = state.lastPair;
+  const show = !!(p && D.ingredients[p.a] && D.ingredients[p.b] && !cookAnim && !state.over && !state.pot.some(Boolean));
+  btn.hidden = !show;
+  if (!show) return;
+  const has = [p.a, p.b].map(k => onHand().some(i => i.type === k));
+  const key = [lang, p.a, p.b, p.dish, ...has].join("|");
+  if (btn.dataset.key === key) return;
+  btn.dataset.key = key;
+  btn.innerHTML = '<svg class="recook-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/>' +
+    '<path d="M18.6 2.8l-.9 4.6-4.6-.9"/></svg>';
+  const pics = el("span", "recook-pics");
+  [p.a, p.b].forEach((k, i) => {
+    const pic = fitArt(ingredientArt(k));
+    if (!has[i]) pic.classList.add("gone");
+    pics.appendChild(pic);
+  });
+  btn.append(pics, el("span", "recook-word", t("recookBtn")));
+  const r = recipeById(p.dish);
+  btn.title = t("recookTitle", { a: ingName(p.a), b: ingName(p.b), dish: r ? dishName(r) : "?" }) +
+    (has.every(Boolean) ? "" : " · " + (has.some(Boolean) ? t("recookMissing", { name: ingName(has[0] ? p.b : p.a) })
+      : t("recookMissing2", { a: ingName(p.a), b: ingName(p.b) })));
+  btn.setAttribute("aria-label", btn.title);
 }
 
 // The dish tray (UI brief v2, 12/10), right next to the wok: each ready dish is its picture on a plate with a
@@ -8718,6 +8779,7 @@ function init() {
     slotNode.addEventListener("click", () => removeFromPot(slot));
   });
   $("cook-btn").addEventListener("click", cook);
+  $("recook-btn").addEventListener("click", recook);
   $("wok").addEventListener("click", e => { if (cookAnim && !e.target.closest(".pot-slot")) cookAnim.finish(); });
   $("recipe-btn").addEventListener("click", () => showRecipeBook());
   // the God of Food's shrine (12/15): on the page with something new (12/16, the user: "红点应该直接跳转"), else where it
